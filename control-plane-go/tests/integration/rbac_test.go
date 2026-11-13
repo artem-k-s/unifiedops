@@ -35,7 +35,7 @@ func TestRBAC_OrgAdminCanOnlySeeOwnOrganizations(t *testing.T) {
 	env.LoginUser(t, orgAdmin)
 
 	// Test: Request user list (should see only users from org1 and org2)
-	resp := env.MakeAuthenticatedRequest(t, "GET", "/api/users", orgAdmin)
+	resp := env.MakeAuthenticatedRequest(t, "GET", "/api/v1/users", orgAdmin)
 	defer resp.Body.Close()
 
 	AssertHTTPStatus(t, resp, 200)
@@ -80,7 +80,7 @@ func TestRBAC_GlobalAdminSeesAllOrganizations(t *testing.T) {
 	env.LoginUser(t, admin)
 
 	// Test: Request user list (should see all users)
-	resp := env.MakeAuthenticatedRequest(t, "GET", "/api/users", admin)
+	resp := env.MakeAuthenticatedRequest(t, "GET", "/api/v1/users", admin)
 	defer resp.Body.Close()
 
 	AssertHTTPStatus(t, resp, 200)
@@ -122,7 +122,7 @@ func TestRBAC_OrgAdminCannotAccessOtherOrgs(t *testing.T) {
 	env.LoginUser(t, orgAdmin1)
 
 	// Test: orgAdmin1 should see only users from org1
-	resp := env.MakeAuthenticatedRequest(t, "GET", "/api/users", orgAdmin1)
+	resp := env.MakeAuthenticatedRequest(t, "GET", "/api/v1/users", orgAdmin1)
 	defer resp.Body.Close()
 
 	AssertHTTPStatus(t, resp, 200)
@@ -169,3 +169,4 @@ func TestRBAC_OrgUserCannotManageUsers(t *testing.T) {
 		t.Errorf("Expected status 403 or 302, got %d", resp.StatusCode)
 	}
 }
+

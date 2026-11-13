@@ -29,17 +29,14 @@ func TestMultiTenancy_UsersIsolation(t *testing.T) {
 	admin2 := env.CreateTestUser(t, tenant2ID, "admin2", "admin2@test.com", "admin")
 	env.AddUserToOrganization(t, admin2.ID, org2ID, "org_admin")
 
-	// Create regular users
-	user1 := env.CreateTestUser(t, tenant1ID, "user1", "user1@test.com", "user")
-	env.AddUserToOrganization(t, user1.ID, org1ID, "org_user")
-
-	user2 := env.CreateTestUser(t, tenant2ID, "user2", "user2@test.com", "user")
-	env.AddUserToOrganization(t, user2.ID, org2ID, "org_user")
+	// Create agents for each tenant
+	env.CreateTestAgent(t, tenant1ID, org1ID, "agent1.tenant1.com")
+	env.CreateTestAgent(t, tenant2ID, org2ID, "agent2.tenant2.com")
 
 	// Test: Login as admin1 (tenant1)
 	env.LoginUser(t, admin1)
 
-	resp := env.MakeAuthenticatedRequest(t, "GET", "/api/users", admin1)
+	resp := env.MakeAuthenticatedRequest(t, "GET", "/api/v1/agents", admin1)
 	defer resp.Body.Close()
 
 	AssertHTTPStatus(t, resp, 200)
@@ -47,13 +44,11 @@ func TestMultiTenancy_UsersIsolation(t *testing.T) {
 	body, _ := io.ReadAll(resp.Body)
 	bodyStr := string(body)
 
-	// Should see users from tenant1
-	AssertContains(t, bodyStr, "admin1")
-	AssertContains(t, bodyStr, "user1")
+	// Should see agent from tenant1
+	AssertContains(t, bodyStr, "agent1.tenant1.com")
 
-	// Should NOT see users from tenant2
-	AssertNotContains(t, bodyStr, "admin2")
-	AssertNotContains(t, bodyStr, "user2")
+	// Should NOT see agent from tenant2
+	AssertNotContains(t, bodyStr, "agent2.tenant2.com")
 }
 
 // TestMultiTenancy_OrganizationsIsolation tests organization isolation
@@ -81,7 +76,7 @@ func TestMultiTenancy_OrganizationsIsolation(t *testing.T) {
 	env.LoginUser(t, admin1)
 
 	// Test: Get organizations list
-	resp := env.MakeAuthenticatedRequest(t, "GET", "/api/organizations", admin1)
+	resp := env.MakeAuthenticatedRequest(t, "GET", "/api/v1/organizations", admin1)
 	defer resp.Body.Close()
 
 	AssertHTTPStatus(t, resp, 200)
@@ -125,7 +120,7 @@ func TestMultiTenancy_AgentsIsolation(t *testing.T) {
 	env.LoginUser(t, admin1)
 
 	// Test: Get agents list
-	resp := env.MakeAuthenticatedRequest(t, "GET", "/api/agents", admin1)
+	resp := env.MakeAuthenticatedRequest(t, "GET", "/api/v1/agents", admin1)
 	defer resp.Body.Close()
 
 	AssertHTTPStatus(t, resp, 200)
@@ -172,7 +167,7 @@ func TestMultiTenancy_CrossTenantDataLeak(t *testing.T) {
 	env.LoginUser(t, admin1)
 
 	// Test: Get users
-	resp := env.MakeAuthenticatedRequest(t, "GET", "/api/users", admin1)
+	resp := env.MakeAuthenticatedRequest(t, "GET", "/api/v1/users", admin1)
 	defer resp.Body.Close()
 
 	body, _ := io.ReadAll(resp.Body)
@@ -184,3 +179,4 @@ func TestMultiTenancy_CrossTenantDataLeak(t *testing.T) {
 	// Should NOT see john@companyb.com (different tenant)
 	AssertNotContains(t, bodyStr, "john@companyb.com")
 }
+

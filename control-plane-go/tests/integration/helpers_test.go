@@ -21,12 +21,14 @@ func (env *TestEnvironment) LoginUser(t *testing.T, user *TestUser) string {
 	}
 
 	// Create session
+	sessionID := uuid.New().String()
 	sessionToken := uuid.New().String()
+	
 	query := `
-		INSERT INTO sessions (id, user_id, created_at, expires_at)
-		VALUES ($1, $2, NOW(), NOW() + INTERVAL '24 hours')
+		INSERT INTO sessions (id, user_id, session_token, created_at, expires_at)
+		VALUES ($1, $2, $3, NOW(), NOW() + INTERVAL '24 hours')
 	`
-	_, err = env.DB.Pool.Exec(ctx, query, sessionToken, dbUser.ID)
+	_, err = env.DB.Pool.Exec(ctx, query, sessionID, dbUser.ID, sessionToken)
 	if err != nil {
 		t.Fatalf("Failed to create session: %v", err)
 	}
