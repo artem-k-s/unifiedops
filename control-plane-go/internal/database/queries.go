@@ -143,6 +143,41 @@ func (db *Database) ListAgents(ctx context.Context) ([]Agent, error) {
 	return agents, nil
 }
 
+// ListAgentsByTenant returns agents filtered by tenant_id (for multi-tenancy isolation)
+func (db *Database) ListAgentsByTenant(ctx context.Context, tenantID string) ([]Agent, error) {
+	query := `
+		SELECT a.id, a.organization_id, COALESCE(o.name, 'Unknown') as organization_name,
+		       a.hostname, a.platform, COALESCE(a.architecture, ''), COALESCE(a.os_name, ''), 
+		       COALESCE(a.os_version, ''), COALESCE(a.agent_version, ''), COALESCE(a.ip_address::text, ''), 
+		       CASE WHEN a.last_heartbeat IS NULL THEN 'pending'
+		            WHEN a.last_heartbeat < NOW() - INTERVAL '2 minutes' THEN 'inactive'
+		            ELSE a.status END as status,
+		       COALESCE(a.cpu_count, 0), COALESCE(a.memory_total, 0), a.created_at, a.last_heartbeat
+		FROM agents a
+		LEFT JOIN organizations o ON a.organization_id = o.id
+		WHERE a.tenant_id = $1
+		ORDER BY a.created_at DESC`
+	
+	rows, err := db.Pool.Query(ctx, query, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var agents []Agent
+	for rows.Next() {
+		var a Agent
+		err := rows.Scan(&a.ID, &a.OrganizationID, &a.OrganizationName, &a.Hostname, &a.Platform, &a.Architecture,
+			&a.OSName, &a.OSVersion, &a.AgentVersion, &a.IPAddress, &a.Status,
+			&a.CPUCount, &a.MemoryTotal, &a.CreatedAt, &a.LastHeartbeat)
+		if err != nil {
+			return nil, err
+		}
+		agents = append(agents, a)
+	}
+	return agents, nil
+}
+
 // ListAgentsByOrganizations lists agents filtered by multiple organization IDs
 func (db *Database) ListAgentsByOrganizations(ctx context.Context, orgIDs []string) ([]Agent, error) {
 	if len(orgIDs) == 0 {

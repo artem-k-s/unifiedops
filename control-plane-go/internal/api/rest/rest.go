@@ -362,9 +362,11 @@ func (api *API) listAgents(w http.ResponseWriter, r *http.Request) {
 	var agents []database.Agent
 	var err error
 
-	// If user is admin, show all agents
+	// IMPORTANT: Always filter by tenant_id for multi-tenancy isolation
+	// Admin sees all agents in their tenant, non-admin sees only their organization's agents
 	if user.Role == "admin" {
-		agents, err = api.db.ListAgents(r.Context())
+		// Admin sees all agents in their tenant
+		agents, err = api.db.ListAgentsByTenant(r.Context(), user.TenantID)
 	} else {
 		// Get user's organization IDs
 		orgIDs, err := api.db.GetUserOrganizationIDs(r.Context(), user.ID)
