@@ -6,6 +6,9 @@
 *.dylib
 bin/
 dist/
+control-plane
+infra-agent-linux
+infra-agent-windows
 
 # Go
 *.test
@@ -47,6 +50,8 @@ certs/
 tmp/
 temp/
 *.tmp
+.vibe/
+prototype/
 
 # Docker
 docker-compose.override.yml
@@ -54,3 +59,4 @@ docker-compose.override.yml
 # Build artifacts
 coverage.txt
 coverage.html
+
