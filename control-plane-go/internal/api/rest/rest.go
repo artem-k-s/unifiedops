@@ -75,6 +75,9 @@ func (api *API) RegisterRoutes(r chi.Router) {
 		// New unified Settings page
 		r.Get("/settings", api.handleSettingsPage)
 		
+		// Settings sub-routes with RBAC
+		r.Get("/settings/users", api.handleSettingsUsersPage)
+		
 		// Settings sub-routes
 		r.Post("/settings/profile", api.handleProfile)
 		r.Post("/settings/password", api.handleChangePassword)

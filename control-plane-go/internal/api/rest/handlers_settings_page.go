@@ -192,3 +192,37 @@ func (api *API) handleRevokeSession(w http.ResponseWriter, r *http.Request) {
 	// TODO: Implement session revocation
 	http.Redirect(w, r, "/settings#security?error=not_implemented", http.StatusSeeOther)
 }
+
+// handleSettingsUsersPage handles access to the users management page with RBAC
+func (api *API) handleSettingsUsersPage(w http.ResponseWriter, r *http.Request) {
+	user := auth.GetUserFromContext(r.Context())
+	if user == nil {
+		http.Redirect(w, r, "/login", http.StatusSeeOther)
+		return
+	}
+
+	// Get user's organizations with roles
+	userOrgs, err := api.db.GetUserOrganizations(r.Context(), user.ID)
+	if err != nil {
+		log.Printf("Error getting user organizations: %v", err)
+		userOrgs = []*database.UserOrganization{}
+	}
+
+	// Check if user is org_admin in any organization
+	isOrgAdmin := false
+	for _, uo := range userOrgs {
+		if uo.Role == "org_admin" && uo.OrganizationID != "" {
+			isOrgAdmin = true
+			break
+		}
+	}
+
+	// RBAC: Only admin and org_admin can access user management
+	if user.Role != "admin" && !isOrgAdmin {
+		http.Error(w, "Forbidden: You don't have permission to manage users", http.StatusForbidden)
+		return
+	}
+
+	// Redirect to settings page with users tab
+	http.Redirect(w, r, "/settings#users", http.StatusSeeOther)
+}
