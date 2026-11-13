@@ -89,10 +89,20 @@ export TEST_DATABASE_URL="postgresql://aidevops:aidevops_pass_123@localhost:5433
 
 ## 🎯 Roadmap
 
-### Week 2: Integration Tests
-- [ ] `tests/integration/auth_test.go` - Auth flow
-- [ ] `tests/integration/rbac_test.go` - RBAC scenarios
-- [ ] `tests/integration/multitenancy_test.go` - Tenant isolation
+### Week 2: Integration Tests ✅ COMPLETED
+- ✅ `tests/integration/setup_test.go` - test environment & helpers
+- ✅ `tests/integration/rbac_test.go` - RBAC scenarios (4 tests)
+- ✅ `tests/integration/multitenancy_test.go` - Tenant isolation (4 tests)
+
+**Integration Tests (8 tests):**
+- `TestRBAC_OrgAdminCanOnlySeeOwnOrganizations`
+- `TestRBAC_GlobalAdminSeesAllOrganizations`
+- `TestRBAC_OrgAdminCannotAccessOtherOrgs`
+- `TestRBAC_OrgUserCannotManageUsers`
+- `TestMultiTenancy_UsersIsolation`
+- `TestMultiTenancy_OrganizationsIsolation`
+- `TestMultiTenancy_AgentsIsolation`
+- `TestMultiTenancy_CrossTenantDataLeak`
 
 ### Week 3: E2E Tests
 - [ ] `tests/e2e/agent_lifecycle_test.go` - Full agent flow
