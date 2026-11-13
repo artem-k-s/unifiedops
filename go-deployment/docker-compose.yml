@@ -1,7 +1,7 @@
 version: '3.8'
 
 services:
-  # PostgreSQL Database
+  # PostgreSQL Database (Production)
   postgres:
     image: postgres:15-alpine
     container_name: aidevops-postgres-go
@@ -21,6 +21,29 @@ services:
       interval: 5s
       timeout: 5s
       retries: 5
+
+  # PostgreSQL Database (Test)
+  postgres-test:
+    image: postgres:15-alpine
+    container_name: aidevops-postgres-test
+    environment:
+      POSTGRES_DB: aidevops_test
+      POSTGRES_USER: aidevops
+      POSTGRES_PASSWORD: aidevops_pass_123
+    ports:
+      - "5434:5432"
+    volumes:
+      - postgres_test_data:/var/lib/postgresql/data
+      - ./configs/init-db.sql:/docker-entrypoint-initdb.d/init-db.sql
+    networks:
+      - aidevops-go
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U aidevops"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    profiles:
+      - test
 
   # Redis Cache
   redis:
@@ -153,6 +176,7 @@ services:
 
 volumes:
   postgres_data_go:
+  postgres_test_data:
   prometheus_data_go:
   grafana_data_go:
   portainer_data:

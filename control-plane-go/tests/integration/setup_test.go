@@ -220,6 +220,7 @@ func getTestDatabaseURL() string {
 	if url := os.Getenv("TEST_DATABASE_URL"); url != "" {
 		return url
 	}
-	return "postgresql://aidevops:aidevops_pass_123@localhost:5433/aidevops"
+	// Используем отдельную тестовую БД на порту 5434
+	return "postgresql://aidevops:aidevops_pass_123@localhost:5434/aidevops_test"
 }
 

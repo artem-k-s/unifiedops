@@ -1,4 +1,4 @@
-.PHONY: build run test test-unit test-short test-integration test-coverage clean docker deps proto help
+.PHONY: build run test test-unit test-short test-integration test-coverage clean docker deps proto test-db-up test-db-down test-db-status help
 
 help:
 	@echo "Available targets:"
@@ -7,8 +7,11 @@ help:
 	@echo "  test             - Run all tests"
 	@echo "  test-unit        - Run unit tests"
 	@echo "  test-short       - Run short tests (skip DB)"
-	@echo "  test-integration - Run integration tests (requires DB)"
+	@echo "  test-integration - Run integration tests (requires test DB)"
 	@echo "  test-coverage    - Generate coverage report"
+	@echo "  test-db-up       - Start test database"
+	@echo "  test-db-down     - Stop test database"
+	@echo "  test-db-status   - Check test database status"
 	@echo "  clean            - Clean build artifacts"
 	@echo "  docker           - Build Docker image"
 	@echo "  deps             - Download dependencies"
@@ -34,11 +37,24 @@ test-short:
 	@echo "🧪 Running short tests (skip DB)..."
 	go test -v -short ./internal/...
 
-test-integration:
+test-db-up:
+	@echo "🐳 Starting test database..."
+	cd ../go-deployment && docker-compose --profile test up -d postgres-test
+	@echo "⏳ Waiting for database to be ready..."
+	@sleep 5
+	@echo "✅ Test database is ready on localhost:5434"
+
+test-db-down:
+	@echo "🛑 Stopping test database..."
+	cd ../go-deployment && docker-compose --profile test down postgres-test
+
+test-db-status:
+	@echo "📊 Test database status:"
+	@cd ../go-deployment && docker-compose ps postgres-test
+
+test-integration: test-db-up
 	@echo "🔗 Running integration tests..."
-	@echo "📦 Checking database connection..."
-	@docker ps | grep aidevops-postgres-go || (echo "❌ Database not running. Start with: cd ../go-deployment && docker-compose up -d postgres" && exit 1)
-	@echo "✅ Database is running"
+	@echo "📦 Using test database: localhost:5434/aidevops_test"
 	go test -v ./tests/integration/...
 
 test-coverage:

@@ -215,3 +215,67 @@ VALUES (
     (SELECT id FROM users WHERE username = 'admin' LIMIT 1)
 )
 ON CONFLICT (key) DO NOTHING;
+
+-- Create user_organizations table (many-to-many relationship)
+CREATE TABLE IF NOT EXISTS user_organizations (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    organization_id UUID NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    role VARCHAR(50) NOT NULL DEFAULT 'org_user',
+    is_primary BOOLEAN DEFAULT false,
+    created_at TIMESTAMP NOT NULL DEFAULT NOW(),
+    UNIQUE(user_id, organization_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_user_organizations_primary ON user_organizations(user_id, is_primary) WHERE is_primary = true;
+
+-- Create agent_commands table
+CREATE TABLE IF NOT EXISTS agent_commands (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    agent_id UUID NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
+    command TEXT NOT NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'pending',
+    exit_code INTEGER,
+    stdout TEXT,
+    stderr TEXT,
+    error TEXT,
+    timeout_seconds INTEGER NOT NULL DEFAULT 30,
+    created_at TIMESTAMP NOT NULL DEFAULT NOW(),
+    started_at TIMESTAMP,
+    completed_at TIMESTAMP,
+    created_by VARCHAR(255) DEFAULT 'system'
+);
+
+COMMENT ON TABLE agent_commands IS 'Queue of commands to execute on agents';
+COMMENT ON COLUMN agent_commands.status IS 'pending, running, completed, failed, timeout';
+COMMENT ON COLUMN agent_commands.timeout_seconds IS 'Command timeout in seconds (max 300)';
+
+CREATE INDEX IF NOT EXISTS idx_agent_commands_agent_id ON agent_commands(agent_id);
+CREATE INDEX IF NOT EXISTS idx_agent_commands_status ON agent_commands(status);
+CREATE INDEX IF NOT EXISTS idx_agent_commands_created_at ON agent_commands(created_at DESC);
+
+-- Create services table
+CREATE TABLE IF NOT EXISTS services (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    agent_id UUID NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
+    name VARCHAR(255) NOT NULL,
+    display_name VARCHAR(255),
+    status VARCHAR(50) NOT NULL,
+    enabled BOOLEAN NOT NULL DEFAULT false,
+    description TEXT,
+    service_type VARCHAR(50),
+    discovered_at TIMESTAMP NOT NULL DEFAULT NOW(),
+    last_seen_at TIMESTAMP NOT NULL DEFAULT NOW(),
+    UNIQUE(agent_id, name)
+);
+
+COMMENT ON TABLE services IS 'Discovered services on agents (systemd, Windows Services, etc)';
+COMMENT ON COLUMN services.status IS 'running, stopped, failed, unknown';
+COMMENT ON COLUMN services.service_type IS 'systemd, windows-service, docker, etc';
+COMMENT ON COLUMN services.last_seen_at IS 'Last time service was seen during discovery scan';
+
+CREATE INDEX IF NOT EXISTS idx_services_agent_id ON services(agent_id);
+CREATE INDEX IF NOT EXISTS idx_services_status ON services(status);
+CREATE INDEX IF NOT EXISTS idx_services_name ON services(name);
+CREATE INDEX IF NOT EXISTS idx_services_agent_status ON services(agent_id, status);
+CREATE INDEX IF NOT EXISTS idx_services_last_seen ON services(last_seen_at DESC);
