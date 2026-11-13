@@ -220,6 +220,6 @@ func getTestDatabaseURL() string {
 	if url := os.Getenv("TEST_DATABASE_URL"); url != "" {
 		return url
 	}
-	return "postgresql://aidevops:aidevops_pass_123@localhost:5432/aidevops"
+	return "postgresql://aidevops:aidevops_pass_123@localhost:5433/aidevops"
 }
 

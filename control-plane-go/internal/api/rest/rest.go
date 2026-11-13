@@ -154,6 +154,10 @@ func (api *API) RegisterRoutes(r chi.Router) {
 			r.Get("/agents/{id}", api.getAgent)
 			r.Get("/agents/{id}/activity", api.getAgentActivity)
 
+			// Users (all authenticated users can view)
+			r.Get("/users", api.listUsers)
+			r.Get("/users/{id}", api.getUser)
+
 			// Agent management (admin/operator)
 			r.With(api.authService.RequireWrite).Group(func(r chi.Router) {
 				r.Post("/agents/{id}/execute", api.executeCommand)
@@ -485,6 +489,72 @@ func (api *API) getStats(w http.ResponseWriter, r *http.Request) {
 	}
 
 	respondJSON(w, http.StatusOK, stats)
+}
+
+// Users handlers
+func (api *API) listUsers(w http.ResponseWriter, r *http.Request) {
+	user := auth.GetUserFromContext(r.Context())
+	if user == nil {
+		respondError(w, http.StatusUnauthorized, "Unauthorized")
+		return
+	}
+
+	// RBAC: Admin sees all users in their tenant, non-admin sees only their organization's users
+	if user.Role == "admin" {
+		// Global Admin sees all users in their tenant
+		users, err := api.db.ListUsersByTenant(r.Context(), user.TenantID)
+		if err != nil {
+			respondError(w, http.StatusInternalServerError, "Failed to fetch users")
+			return
+		}
+
+		respondJSON(w, http.StatusOK, map[string]interface{}{
+			"data":  users,
+			"total": len(users),
+		})
+	} else {
+		// Org Admin/User sees only users from their organizations
+		orgIDs, err := api.db.GetUserOrganizationIDs(r.Context(), user.ID)
+		if err != nil {
+			respondError(w, http.StatusInternalServerError, "Failed to get user organizations")
+			return
+		}
+
+		// Filter users by user's organizations
+		users, err := api.db.ListUsersByOrganizations(r.Context(), orgIDs)
+		if err != nil {
+			respondError(w, http.StatusInternalServerError, "Failed to fetch users")
+			return
+		}
+
+		respondJSON(w, http.StatusOK, map[string]interface{}{
+			"data":  users,
+			"total": len(users),
+		})
+	}
+}
+
+func (api *API) getUser(w http.ResponseWriter, r *http.Request) {
+	user := auth.GetUserFromContext(r.Context())
+	if user == nil {
+		respondError(w, http.StatusUnauthorized, "Unauthorized")
+		return
+	}
+
+	userID := chi.URLParam(r, "id")
+
+	// Validate that the user belongs to the current tenant context before fetching
+	fetchedUser, err := api.db.GetUserByIDByTenant(r.Context(), userID, user.TenantID)
+	if err != nil {
+		if err.Error() == "user not found or tenant mismatch" {
+			respondError(w, http.StatusForbidden, "User does not belong to your tenant")
+			return
+		}
+		respondError(w, http.StatusNotFound, "User not found")
+		return
+	}
+
+	respondJSON(w, http.StatusOK, fetchedUser)
 }
 
 // Helper functions
