@@ -110,6 +110,44 @@ func (db *Database) ListAgentsByOrganization(ctx context.Context, orgID string) 
 	return agents, nil
 }
 
+// ListUsersByTenant returns users filtered by tenant_id (for multi-tenancy isolation)
+func (db *Database) ListUsersByTenant(ctx context.Context, tenantID string) ([]User, error) {
+	query := `
+		SELECT id, tenant_id, username, email, first_name, last_name, organization_id, role, status, created_at 
+		FROM users 
+		WHERE tenant_id = $1
+		ORDER BY created_at DESC`
+	
+	rows, err := db.Pool.Query(ctx, query, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var users []User
+	for rows.Next() {
+		var u User
+		err := rows.Scan(&u.ID, &u.TenantID, &u.Username, &u.Email, &u.FirstName, &u.LastName, &u.OrganizationID, &u.Role, &u.Status, &u.CreatedAt)
+		if err != nil {
+			return nil, err
+		}
+		users = append(users, u)
+	}
+	return users, rows.Err()
+}
+
+// GetUserByIDByTenant returns a single user by ID and checks if they belong to the given tenant (for security).
+func (db *Database) GetUserByIDByTenant(ctx context.Context, userID string, tenantID string) (*User, error) {
+	query := `SELECT id, tenant_id, username, email, first_name, last_name, organization_id, role, status, created_at FROM users WHERE id = $1 AND tenant_id = $2 LIMIT 1`
+	var user User
+	err := db.Pool.QueryRow(ctx, query, userID, tenantID).Scan(&user.ID, &user.TenantID, &user.Username, &user.Email, &user.FirstName, &user.LastName, &user.OrganizationID, &user.Role, &user.Status, &user.CreatedAt)
+	if err == sql.ErrNoRows {
+		return nil, fmt.Errorf("user not found or tenant mismatch")
+	} else if err != nil {
+		return nil, err
+	}
+	return &user, nil
+}
 func (db *Database) ListAgents(ctx context.Context) ([]Agent, error) {
 	query := `
 		SELECT a.id, a.organization_id, COALESCE(o.name, 'Unknown') as organization_name,
