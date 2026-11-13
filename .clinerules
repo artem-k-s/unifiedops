@@ -49,7 +49,93 @@ if !hasAccessToOrganization(user, resourceOrgID) {
 }
 ```
 
-### 3. Структура проекта
+### 3. Тестирование (ОБЯЗАТЕЛЬНО!)
+
+⚠️ **ВАЖНО:** При добавлении любого нового функционала **ОБЯЗАТЕЛЬНО** создавать тесты!
+
+#### Типы тестов:
+
+**1. Unit Tests** - для database layer и бизнес-логики
+```go
+// internal/database/users_test.go
+func TestListUsersByTenant(t *testing.T) {
+    // Проверка фильтрации по tenant_id
+    // Проверка изоляции данных
+}
+```
+
+**2. Integration Tests** - для API endpoints
+```go
+// tests/integration/rbac_test.go
+func TestRBAC_OrgAdminCanOnlySeeOwnOrganizations(t *testing.T) {
+    // Проверка RBAC логики
+    // Проверка HTTP handlers
+    // Проверка multi-tenancy
+}
+```
+
+**3. E2E Tests** (планируется) - для полных workflow
+
+#### Обязательные проверки в тестах:
+
+✅ **Multi-tenancy изоляция:**
+- Пользователь видит только данные своего tenant
+- Cross-tenant доступ запрещён
+- Проверка фильтрации по tenant_id
+
+✅ **RBAC сценарии:**
+- Admin видит всё в своём tenant
+- Org Admin видит только свои организации
+- Org User имеет ограниченный доступ
+
+✅ **Защита от утечек данных:**
+- Cross-tenant data leak тесты
+- Проверка доступа к чужим ресурсам
+
+#### Процесс разработки:
+
+```
+1. Реализовать функционал
+2. Написать тесты:
+   - Unit tests для database методов
+   - Integration tests для API endpoints
+   - Проверить все RBAC сценарии
+3. Убедиться, что ВСЕ тесты проходят (100% PASS)
+4. Зафиксировать в git
+5. Обновить документацию
+```
+
+#### Команды для запуска:
+
+```bash
+# Быстрые тесты (без БД)
+make test-short
+
+# Unit тесты с БД
+make test-unit
+
+# Integration тесты
+make test-integration
+
+# Все тесты
+make test-all
+
+# Coverage report
+make test-coverage
+```
+
+#### Пример хорошей практики:
+
+```
+✅ Users API Implementation:
+   - 2 database методов с multi-tenancy
+   - 2 REST API endpoints с RBAC
+   - 1 UI endpoint с проверкой прав
+   - 8 integration tests (100% PASS)
+   - Результат: ГОТОВО К PRODUCTION
+```
+
+### 4. Структура проекта
 
 ```
 ai-devops/

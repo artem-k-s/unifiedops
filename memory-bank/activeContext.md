@@ -2,132 +2,95 @@
 
 ## 🎯 Текущая задача
 
-### Автоматическое тестирование
+### ✅ Users API с Multi-tenancy и RBAC - ЗАВЕРШЕНО (2026-11-13)
 
-**Цель:** Создать полную структуру автотестов для проверки RBAC и multi-tenancy.
+**Статус:** ✅ Все тесты проходят (8/8 PASS - 100%)
 
-**Статус:** ✅ Phase 1 завершена (Unit Tests) - 2026-11-13
+## 📝 Недавние изменения (2026-11-13)
 
-## 📝 Недавние изменения
+### 1. Users API с Multi-tenancy
 
-### 1. Unit Tests для Database Layer (2026-11-13)
+**Database Layer:**
+- ✅ `ListUsersByTenant()` - фильтрация по tenant_id
+- ✅ `GetUserByIDByTenant()` - проверка принадлежности к тенанту
+- ✅ Защита от cross-tenant data leak
 
-**Файлы:**
-- `control-plane-go/internal/database/test_helpers.go` - утилиты для тестов
-- `control-plane-go/internal/database/users_test.go` - тесты для users
-- `control-plane-go/internal/database/organizations_test.go` - тесты для organizations
-- `control-plane-go/Makefile` - команды для запуска тестов
-- `control-plane-go/TESTING.md` - документация по тестам
+**REST API:**
+- ✅ `GET /api/v1/users` - список с RBAC (admin видит всех, org_admin только своих)
+- ✅ `GET /api/v1/users/{id}` - получение с проверкой tenant
 
-**Реализованные тесты:**
-- ✅ `TestGetUserByUsername` - получение пользователя по username
-- ✅ `TestGetUserByEmail` - проверка email uniqueness
-- ✅ `TestMultiTenancyIsolation` - изоляция пользователей по tenant_id
-- ✅ `TestListUsersByOrganizations` - фильтрация пользователей по организациям (для org_admin)
-- ✅ `TestGetUserOrganizations` - получение организаций пользователя
+**UI Endpoint:**
+- ✅ `GET /settings/users` - доступ только admin и org_admin (403 для org_user)
 
-**Результаты:**
+**Integration Tests: 8/8 PASS**
 ```
-PASS: TestListUsersByOrganizations (0.11s)
-PASS: TestGetUserOrganizations (0.07s)
-PASS: TestGetUserByUsername (0.06s)
-PASS: TestGetUserByEmail (0.06s)
-PASS: TestMultiTenancyIsolation (0.05s)
-ok      github.com/ai-devops/control-plane/internal/database    0.446s
+Multi-tenancy: 4/4 PASS
+✅ TestMultiTenancy_UsersIsolation (0.24s)
+✅ TestMultiTenancy_OrganizationsIsolation (0.14s)
+✅ TestMultiTenancy_AgentsIsolation (0.15s)
+✅ TestMultiTenancy_CrossTenantDataLeak (0.26s)
+
+RBAC: 4/4 PASS
+✅ TestRBAC_OrgAdminCanOnlySeeOwnOrganizations (0.20s)
+✅ TestRBAC_GlobalAdminSeesAllOrganizations (0.26s)
+✅ TestRBAC_OrgAdminCannotAccessOtherOrgs (0.19s)
+✅ TestRBAC_OrgUserCannotManageUsers (0.14s)
+```
+
+**Git commits:**
+```
+78dd139 feat: добавлен RBAC для /settings/users endpoint
+36dcd4f feat: добавлен Users API с полной поддержкой multi-tenancy и RBAC
+248974c fix: устранены дубликаты методов в queries.go
+```
+
+## 🔑 ВАЖНОЕ ПРАВИЛО: Обязательное тестирование
+
+### ⚠️ При добавлении ЛЮБОГО нового функционала ОБЯЗАТЕЛЬНО создавать тесты!
+
+**Типы тестов:**
+1. **Unit tests** - для database layer
+2. **Integration tests** - для API endpoints и RBAC
+3. **E2E tests** - для полных workflow (планируется)
+
+**Процесс разработки:**
+```
+1. Реализовать функционал
+2. Написать тесты (unit + integration)
+3. Убедиться, что ВСЕ тесты проходят (100% PASS)
+4. Зафиксировать в git
+5. Обновить документацию
 ```
 
 **Команды:**
 ```bash
-make test-short      # Быстрые тесты (без БД)
-make test-unit       # Unit тесты с БД
-make test-coverage   # Coverage report
+make test-unit           # Unit тесты
+make test-integration    # Integration тесты
+make test-all           # Все тесты
+make test-coverage      # Coverage report
 ```
-
-### 2. Расширение прав Org Admin (завершено ранее)
-
-**Изменения:**
-- ✅ Org Admin может создавать пользователей в своих организациях
-- ✅ Проверка доступа к организациям
-- ✅ Проверка уникальности email (добавлена функция `GetUserByEmail`)
-- ✅ Вкладка Users видна для Org Admin
-- ✅ Список пользователей фильтруется по организациям Org Admin
-
-
-## 🔑 Принятые решения
-
-### 1. Структура тестов
-- **Unit tests** в `internal/*/` рядом с кодом
-- **Integration tests** в `tests/integration/` (планируется)
-- **E2E tests** в `tests/e2e/` (планируется)
-- **Test helpers** в `test_helpers.go` для переиспользования
-
-### 2. Подход к тестированию
-- Использование стандартной библиотеки `testing`
-- `-short` флаг для пропуска DB тестов
-- Автоматическая очистка данных после тестов
-- Изоляция тестов через уникальные UUID
-
-### 3. Двухуровневая система ролей
-- **Global roles** (admin, user, viewer) - системный уровень
-- **Organization roles** (org_admin, org_user, org_viewer) - уровень организации
-- Пользователь может иметь разные роли в разных организациях
-
-### 4. Изоляция данных
-- Все ресурсы привязаны к `tenant_id`
-- Ресурсы могут быть привязаны к `organization_id`
-- Фильтрация на уровне БД и API
 
 ## 📋 Следующие шаги
 
-### Week 2: Integration Tests (планируется)
-- 📋 `tests/integration/setup_test.go` - test environment
-- 📋 `tests/integration/auth_test.go` - Auth flow tests
-- 📋 `tests/integration/rbac_test.go` - RBAC scenarios
-- 📋 `tests/integration/multitenancy_test.go` - Tenant isolation
+### Приоритет 1: E2E Tests
+- 📋 Full agent lifecycle test
+- 📋 User management workflow test
 
-### Week 3: E2E Tests (планируется)
-- 📋 `tests/e2e/docker-compose.test.yml` - Test environment
-- 📋 `tests/e2e/agent_lifecycle_test.go` - Full agent flow
-- 📋 `tests/e2e/user_management_test.go` - User CRUD workflow
+### Приоритет 2: CI/CD
+- 📋 GitHub Actions для автотестов
+- 📋 Pre-commit hooks
 
-### Week 4: CI/CD (планируется)
-- 📋 `.github/workflows/tests.yml` - GitHub Actions
-- 📋 Coverage tracking
-- 📋 Automated PR checks
-
-### Другие задачи
-- 📋 VictoriaMetrics вместо Prometheus
-- 📋 Update/Delete пользователей для Org Admin
-- 📋 Audit log для действий Org Admin
-
-## 🐛 Известные проблемы
-
-### Решенные
-- ✅ NewDatabase принимает только databaseURL - исправлено
-- ✅ Tenants/Organizations требуют slug - добавлено в test_helpers
-- ✅ Org Admin видел всех пользователей - добавлена фильтрация
-
-### В процессе
-- Нет активных проблем
-
-## 📚 Документация
-
-### Созданные файлы
-- ✅ `.clinerules` - правила работы с проектом
-- ✅ `memory-bank/*.md` - вся документация
-- ✅ `control-plane-go/TESTING.md` - документация по тестам
+### Приоритет 3: Новая функциональность (С ТЕСТАМИ!)
+- 📋 Update/Delete users для org_admin + тесты
+- 📋 Job scheduling + тесты
+- 📋 Audit log + тесты
 
 ## 🔄 Git Status
 
-**Последние commits:**
-```
-9c5f421 test: добавлены unit tests для database layer и RBAC
-5a4ed11 chore: очистка проекта от промежуточной документации
-497dc06 feat: добавлена полная документация проекта
-```
+**HEAD:** 78dd139 feat: добавлен RBAC для /settings/users endpoint
 
 **Статистика:**
-- 5 unit tests - ✅ PASS
-- Coverage: ~70% для database layer
-- Время выполнения: 0.446s
-
+- Unit tests: 5/5 PASS
+- Integration tests: 8/8 PASS
+- Coverage: ~70%
+- Total: 13 tests, 100% success rate

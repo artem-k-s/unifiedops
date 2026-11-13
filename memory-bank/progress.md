@@ -40,6 +40,15 @@
 - ✅ Добавление в организации с ролями
 - ✅ UI для управления пользователями
 - ✅ Org Admin может создавать пользователей в своих организациях
+- ✅ REST API `/api/v1/users` с multi-tenancy и RBAC
+- ✅ RBAC для UI endpoint `/settings/users`
+
+### Multi-tenancy для Users
+- ✅ `ListUsersByTenant()` - изоляция по tenant_id
+- ✅ `GetUserByIDByTenant()` - проверка принадлежности тенанту
+- ✅ `ListUsersByOrganizations()` - фильтрация для org_admin
+- ✅ Защита от cross-tenant data leak
+- ✅ Integration tests для проверки изоляции
 
 ### API Keys Management
 - ✅ Создание API keys (admin + org_admin)
@@ -147,9 +156,10 @@
 - **Templates:** 15+ HTML templates
 
 ### Test Coverage
-- **Manual testing:** ✅ Основные сценарии покрыты
-- **Automated tests:** ❌ Пока нет (планируется)
-- **E2E tests:** ❌ Пока нет (планируется)
+- **Unit tests:** ✅ 5 тестов для database layer
+- **Integration tests:** ✅ 8 тестов (multi-tenancy + RBAC)
+- **E2E tests:** 📋 Планируется
+- **Coverage:** ~70% для критических компонентов
 
 ### Database
 - **Tenants:** 1 (Default)
