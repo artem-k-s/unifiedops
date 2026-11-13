@@ -1,0 +1,322 @@
+package database
+
+import (
+	"context"
+	"encoding/json"
+	"time"
+)
+
+type Agent struct {
+	ID             string     `json:"id"`
+	OrganizationID string     `json:"organization_id"`
+	Hostname       string     `json:"hostname"`
+	Platform       string     `json:"platform"`
+	Architecture   string     `json:"architecture"`
+	OSName         string     `json:"os_name"`
+	OSVersion      string     `json:"os_version"`
+	AgentVersion   string     `json:"agent_version"`
+	IPAddress      string     `json:"ip_address"`
+	Status         string     `json:"status"`
+	CPUCount       int        `json:"cpu_count"`
+	MemoryTotal    int64      `json:"memory_total"`
+	CreatedAt      time.Time  `json:"created_at"`
+	LastHeartbeat  *time.Time `json:"last_heartbeat"`
+}
+
+type Stats struct {
+	TotalAgents    int `json:"total_agents"`
+	ActiveAgents   int `json:"active_agents"`
+	PendingAgents  int `json:"pending_agents"`
+	InactiveAgents int `json:"inactive_agents"`
+}
+
+type Organization struct {
+	ID        string    `json:"id"`
+	Name      string    `json:"name"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// ListOrganizations returns all organizations
+func (db *Database) ListOrganizations(ctx context.Context) ([]Organization, error) {
+	query := `SELECT id, name, created_at, updated_at FROM organizations ORDER BY name`
+	rows, err := db.Pool.Query(ctx, query)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	
+	var orgs []Organization
+	for rows.Next() {
+		var org Organization
+		if err := rows.Scan(&org.ID, &org.Name, &org.CreatedAt, &org.UpdatedAt); err != nil {
+			return nil, err
+		}
+		orgs = append(orgs, org)
+	}
+	return orgs, nil
+}
+
+// CreateOrganization creates new organization
+func (db *Database) CreateOrganization(ctx context.Context, name string) (*Organization, error) {
+	query := `
+		INSERT INTO organizations (name) 
+		VALUES ($1) 
+		RETURNING id, name, created_at, updated_at
+	`
+	var org Organization
+	err := db.Pool.QueryRow(ctx, query, name).Scan(
+		&org.ID, &org.Name, &org.CreatedAt, &org.UpdatedAt,
+	)
+	return &org, err
+}
+
+// GetOrganization returns organization by ID
+func (db *Database) GetOrganization(ctx context.Context, id string) (*Organization, error) {
+	query := `SELECT id, name, created_at, updated_at FROM organizations WHERE id = $1`
+	var org Organization
+	err := db.Pool.QueryRow(ctx, query, id).Scan(
+		&org.ID, &org.Name, &org.CreatedAt, &org.UpdatedAt,
+	)
+	if err != nil {
+		return nil, err
+	}
+	return &org, nil
+}
+
+// ListAgentsByOrganization returns agents for specific organization
+func (db *Database) ListAgentsByOrganization(ctx context.Context, orgID string) ([]Agent, error) {
+	query := `
+		SELECT id, organization_id, hostname, platform, COALESCE(architecture, ''), COALESCE(os_name, ''), 
+		       COALESCE(os_version, ''), COALESCE(agent_version, ''), 
+		       COALESCE(host(ip_address), ''), 
+		       CASE 
+		           WHEN last_heartbeat IS NULL THEN 'pending'
+		           WHEN last_heartbeat < NOW() - INTERVAL '2 minutes' THEN 'inactive'
+		           ELSE status
+		       END as status,
+	
+	rows, err := db.Pool.Query(ctx, query)
+		FROM agents
+		WHERE organization_id = $1
+		ORDER BY created_at DESC
+	`
+	
+	rows, err := db.Pool.Query(ctx, query, orgID)
+	if err != nil {
+		return nil, err
+	}
+			&a.ID, &a.OrganizationID, &a.Hostname, &a.Platform, &a.Architecture,
+
+	var agents []Agent
+	for rows.Next() {
+		var a Agent
+		if err != nil {
+			return nil, err
+			&a.OSName, &a.OSVersion, &a.AgentVersion, &a.IPAddress,
+			&a.Status, &a.CPUCount, &a.MemoryTotal,
+			&a.CreatedAt, &a.LastHeartbeat,
+		)
+		if err != nil {
+			return nil, err
+		}
+		agents = append(agents, a)
+	}
+
+	return agents, nil
+}
+
+func (db *Database) ListAgents(ctx context.Context) ([]Agent, error) {
+	query := `
+		SELECT id, hostname, platform, COALESCE(architecture, ''), COALESCE(os_name, ''), 
+		       COALESCE(os_version, ''), COALESCE(agent_version, ''), 
+		       COALESCE(host(ip_address), ''), 
+		       CASE 
+		           WHEN last_heartbeat IS NULL THEN 'pending'
+		           WHEN last_heartbeat < NOW() - INTERVAL '2 minutes' THEN 'inactive'
+		           ELSE status
+		       END as status,
+		       COALESCE(cpu_count, 0), COALESCE(memory_total, 0),
+		       created_at, last_heartbeat
+		FROM agents
+		ORDER BY created_at DESC
+	`
+			&a.ID, &a.OrganizationID, &a.Hostname, &a.Platform, &a.Architecture,
+			&a.ID, &a.OrganizationID, &a.Hostname, &a.Platform, &a.Architecture,
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var agents []Agent
+	for rows.Next() {
+		var a Agent
+		err := rows.Scan(
+			&a.ID, &a.Hostname, &a.Platform, &a.Architecture,
+			&a.OSName, &a.OSVersion, &a.AgentVersion, &a.IPAddress,
+			&a.Status, &a.CPUCount, &a.MemoryTotal,
+			&a.CreatedAt, &a.LastHeartbeat,
+		)
+		SELECT id, organization_id, hostname, platform, COALESCE(architecture, ''), COALESCE(os_name, ''), 
+			return nil, err
+		}
+		agents = append(agents, a)
+	}
+
+	return agents, nil
+}
+
+func (db *Database) GetAgent(ctx context.Context, id string) (*Agent, error) {
+	query := `
+		SELECT id, hostname, platform, COALESCE(architecture, ''), COALESCE(os_name, ''), 
+		       COALESCE(os_version, ''), COALESCE(agent_version, ''), 
+		       COALESCE(host(ip_address), ''),
+		       CASE 
+		           WHEN last_heartbeat IS NULL THEN 'pending'
+		&a.ID, &a.OrganizationID, &a.Hostname, &a.Platform, &a.Architecture,
+		           ELSE status
+		       END as status,
+		       COALESCE(cpu_count, 0), COALESCE(memory_total, 0),
+		       created_at, last_heartbeat
+		FROM agents
+		WHERE id = $1
+	`
+	
+	var a Agent
+	err := db.Pool.QueryRow(ctx, query, id).Scan(
+		&a.ID, &a.Hostname, &a.Platform, &a.Architecture,
+		&a.OSName, &a.OSVersion, &a.AgentVersion, &a.IPAddress,
+		&a.Status, &a.CPUCount, &a.MemoryTotal,
+		&a.CreatedAt, &a.LastHeartbeat,
+	)
+	
+	if err != nil {
+		return nil, err
+	}
+
+	return &a, nil
+}
+
+func (db *Database) GetStats(ctx context.Context) (*Stats, error) {
+	query := `
+		SELECT 
+			COUNT(*) as total,
+			COUNT(*) FILTER (WHERE 
+				status = 'active' AND 
+				last_heartbeat IS NOT NULL AND 
+				last_heartbeat >= NOW() - INTERVAL '2 minutes'
+			) as active,
+			COUNT(*) FILTER (WHERE status = 'pending' OR last_heartbeat IS NULL) as pending,
+			COUNT(*) FILTER (WHERE 
+				status = 'active' AND 
+				last_heartbeat < NOW() - INTERVAL '2 minutes'
+			) as inactive
+		FROM agents
+	`
+	
+	var stats Stats
+	err := db.Pool.QueryRow(ctx, query).Scan(
+		&stats.TotalAgents,
+		&stats.ActiveAgents,
+		&stats.PendingAgents,
+		&stats.InactiveAgents,
+	)
+	
+	if err != nil {
+		return nil, err
+	}
+
+	return &stats, nil
+}
+
+type ActivityLogEntry struct {
+	ID           string                 `json:"id"`
+	AgentID      string                 `json:"agent_id"`
+	EventType    string                 `json:"event_type"`
+	EventMessage string                 `json:"event_message"`
+	Metadata     map[string]interface{} `json:"metadata,omitempty"`
+	CreatedAt    time.Time              `json:"created_at"`
+}
+
+// LogAgentActivity logs an activity event for an agent
+func (db *Database) LogAgentActivity(ctx context.Context, agentID, eventType, message string, metadata map[string]interface{}) error {
+	var metadataJSON []byte
+	var err error
+	
+	if metadata != nil {
+		metadataJSON, err = json.Marshal(metadata)
+		if err != nil {
+			return err
+		}
+	}
+	
+	query := `
+		INSERT INTO agent_activity_log (agent_id, event_type, event_message, metadata)
+		VALUES ($1, $2, $3, $4)
+	`
+	
+	_, err = db.Pool.Exec(ctx, query, agentID, eventType, message, metadataJSON)
+	return err
+}
+
+// GetAgentActivityLog retrieves activity log for an agent
+func (db *Database) GetAgentActivityLog(ctx context.Context, agentID string, limit int) ([]ActivityLogEntry, error) {
+	if limit <= 0 {
+		limit = 50
+	}
+	
+	query := `
+		SELECT id, agent_id, event_type, COALESCE(event_message, ''), 
+		       COALESCE(metadata::text, '{}')::jsonb, created_at
+		FROM agent_activity_log
+		WHERE agent_id = $1
+		ORDER BY created_at DESC
+		LIMIT $2
+	`
+	
+	rows, err := db.Pool.Query(ctx, query, agentID, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	
+	var entries []ActivityLogEntry
+	for rows.Next() {
+		var entry ActivityLogEntry
+		var metadataJSON []byte
+		
+		err := rows.Scan(
+			&entry.ID, &entry.AgentID, &entry.EventType,
+			&entry.EventMessage, &metadataJSON, &entry.CreatedAt,
+		)
+		if err != nil {
+			return nil, err
+		}
+		
+		if len(metadataJSON) > 0 {
+			json.Unmarshal(metadataJSON, &entry.Metadata)
+		}
+		
+		entries = append(entries, entry)
+	}
+	
+	return entries, nil
+}
+
+func (db *Database) ApproveAgent(ctx context.Context, id string) error {
+	query := `
+		UPDATE agents
+		SET status = 'active'
+		WHERE id = $1
+	`
+	
+	_, err := db.Pool.Exec(ctx, query, id)
+	if err != nil {
+		return err
+	}
+	
+	// Log approval event
+	_ = db.LogAgentActivity(ctx, id, "approved", "Agent approved and set to active", nil)
+	
+	return nil
+}

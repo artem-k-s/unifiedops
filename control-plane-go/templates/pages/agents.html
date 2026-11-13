@@ -1,0 +1,154 @@
+{{define "content"}}
+<div x-data="agentsPage()">
+    <!-- Filters -->
+    <div class="row mb-4">
+        <div class="col-md-3">
+            <select class="form-select" x-model="filter.status" @change="loadAgents()">
+                <option value="">All Status</option>
+                <option value="active">Active</option>
+                <option value="pending">Pending</option>
+                <option value="inactive">Inactive</option>
+            </select>
+        </div>
+        <div class="col-md-3">
+            <select class="form-select" x-model="filter.platform" @change="loadAgents()">
+                <option value="">All Platforms</option>
+                <option value="windows">Windows</option>
+                <option value="linux">Linux</option>
+                <option value="darwin">macOS</option>
+            </select>
+        </div>
+        <div class="col-md-4">
+            <input type="text" class="form-control" placeholder="Search hostname..." 
+                   x-model="filter.search" @input="loadAgents()">
+        </div>
+        <div class="col-md-2 text-end">
+            <button class="btn btn-primary" @click="loadAgents()">
+                <i class="fas fa-sync"></i> Refresh
+            </button>
+        </div>
+    </div>
+    
+    <!-- Agents Table -->
+    <div class="table-responsive">
+        <table class="table table-hover">
+            <thead>
+                <tr>
+                    <th>Hostname</th>
+                    <th>Organization</th>
+                    <th>Platform</th>
+                    <th>Status</th>
+                    <th>IP Address</th>
+                    <th>Resources</th>
+                    <th>Last Seen</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                <template x-for="agent in filteredAgents" :key="agent.id">
+                    <tr>
+                        <td>
+                            <strong x-text="agent.hostname"></strong>
+                            <br>
+                            <small class="text-muted" x-text="agent.id.substring(0, 8)"></small>
+                        </td>
+                        <td>
+                            <span class="badge bg-info" x-text="agent.organization_name || 'Unknown'"></span>
+                        </td>
+                        <td>
+                            <i class="fab" :class="getPlatformIcon(agent.platform)"></i>
+                            <span x-text="agent.platform"></span>
+                        </td>
+                        <td>
+                            <span class="badge-status" :class="agent.status" x-text="agent.status"></span>
+                        </td>
+                        <td x-text="agent.ip_address"></td>
+                        <td>
+                            <small>
+                                CPU: <span x-text="agent.cpu_count"></span><br>
+                                RAM: <span x-text="formatBytes(agent.memory_total)"></span>
+                            </small>
+                        </td>
+                        <td x-text="formatDate(agent.last_heartbeat)"></td>
+                        <td>
+                            <div class="btn-group btn-group-sm">
+                                <a :href="'/agents/' + agent.id" class="btn btn-outline-primary" title="View Details">
+                                    <i class="fas fa-eye"></i>
+                                </a>
+                                <button x-show="agent.status === 'pending'" 
+                                        @click="approveAgent(agent.id)"
+                                        class="btn btn-success" title="Approve">
+                                    <i class="fas fa-check"></i>
+                                </button>
+                                <button @click="deleteAgent(agent.id)" 
+                                        class="btn btn-outline-danger" title="Delete">
+                                    <i class="fas fa-trash"></i>
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+                </template>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<script>
+function agentsPage() {
+    return {
+        agents: [],
+        filter: { status: '', platform: '', search: '' },
+        
+        init() {
+            this.loadAgents();
+            setInterval(() => this.loadAgents(), 10000);
+        },
+        
+        get filteredAgents() {
+            return this.agents.filter(agent => {
+                if (this.filter.status && agent.status !== this.filter.status) return false;
+                if (this.filter.platform && agent.platform.toLowerCase() !== this.filter.platform) return false;
+                if (this.filter.search && !agent.hostname.toLowerCase().includes(this.filter.search.toLowerCase())) return false;
+                return true;
+            });
+        },
+        
+        async loadAgents() {
+            const res = await fetch('/api/v1/agents');
+            const data = await res.json();
+            this.agents = data.data || [];
+        },
+        
+        getPlatformIcon(platform) {
+            const icons = { 'windows': 'fa-windows', 'linux': 'fa-linux', 'darwin': 'fa-apple' };
+            return icons[platform.toLowerCase()] || 'fa-server';
+        },
+        
+        formatDate(dateStr) {
+            if (!dateStr) return 'Never';
+            const diff = Math.floor((new Date() - new Date(dateStr)) / 1000);
+            if (diff < 60) return 'Just now';
+            if (diff < 3600) return Math.floor(diff / 60) + 'm ago';
+            if (diff < 86400) return Math.floor(diff / 3600) + 'h ago';
+            return Math.floor(diff / 86400) + 'd ago';
+        },
+        
+        formatBytes(bytes) {
+            return (bytes / 1024 / 1024 / 1024).toFixed(1) + ' GB';
+        },
+        
+        async approveAgent(id) {
+            if (!confirm('Approve this agent?')) return;
+            const res = await fetch('/api/v1/agents/' + id + '/approve', { method: 'POST' });
+            if (res.ok) this.loadAgents();
+        },
+        
+        async deleteAgent(id) {
+            if (!confirm('Delete this agent?')) return;
+            const res = await fetch('/api/v1/agents/' + id, { method: 'DELETE' });
+            if (res.ok) this.loadAgents();
+        }
+    }
+}
+</script>
+{{end}}

@@ -1,0 +1,446 @@
+# Control Plane REST API
+
+## Базовая информация
+
+**Base URL**: `https://control-plane.example.com:8443/api/v1`
+
+**Authentication**: Bearer token (JWT)
+
+**Content-Type**: `application/json`
+
+**Versioning**: URL path (`/api/v1`, `/api/v2`)
+
+---
+
+## Authentication
+
+### POST /auth/login
+
+Аутентификация пользователя.
+
+**Request**:
+```json
+{
+  "username": "admin",
+  "password": "secure-password"
+}
+```
+
+**Response** (200 OK):
+```json
+{
+  "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+  "refresh_token": "refresh-token-here",
+  "expires_in": 86400,
+  "token_type": "Bearer"
+}
+```
+
+### POST /auth/refresh
+
+Обновление access token.
+
+**Request**:
+```json
+{
+  "refresh_token": "refresh-token-here"
+}
+```
+
+**Response** (200 OK):
+```json
+{
+  "access_token": "new-access-token",
+  "expires_in": 86400
+}
+```
+
+---
+
+## Agents
+
+### GET /agents
+
+Получить список агентов.
+
+**Query Parameters**:
+- `status` (string, optional) - фильтр по статусу: `pending`, `approved`, `rejected`
+- `platform` (string, optional) - фильтр по платформе: `linux`, `windows`
+- `page` (int, default: 1)
+- `per_page` (int, default: 50, max: 100)
+
+**Response** (200 OK):
+```json
+{
+  "data": [
+    {
+      "id": "550e8400-e29b-41d4-a716-446655440000",
+      "tenant_id": "tenant-uuid",
+      "hostname": "web-01.example.com",
+      "ip_address": "10.0.1.5",
+      "platform": "linux",
+      "architecture": "amd64",
+      "os_name": "Ubuntu",
+      "os_version": "22.04",
+      "agent_version": "0.1.0",
+      "status": "approved",
+      "last_heartbeat": "2026-11-11T10:30:00Z",
+      "registered_at": "2026-11-10T08:00:00Z",
+      "approved_at": "2026-11-10T09:00:00Z",
+      "tags": ["production", "web"],
+      "metadata": {
+        "datacenter": "dc1",
+        "environment": "prod"
+      }
+    }
+  ],
+  "pagination": {
+    "total": 150,
+    "page": 1,
+    "per_page": 50,
+    "total_pages": 3
+  }
+}
+```
+
+### GET /agents/:id
+
+Получить информацию об агенте.
+
+**Response** (200 OK):
+```json
+{
+  "id": "550e8400-e29b-41d4-a716-446655440000",
+  "tenant_id": "tenant-uuid",
+  "hostname": "web-01.example.com",
+  "ip_address": "10.0.1.5",
+  "platform": "linux",
+  "architecture": "amd64",
+  "os_name": "Ubuntu",
+  "os_version": "22.04",
+  "agent_version": "0.1.0",
+  "status": "approved",
+  "last_heartbeat": "2026-11-11T10:30:00Z",
+  "registered_at": "2026-11-10T08:00:00Z",
+  "approved_at": "2026-11-10T09:00:00Z",
+  "components": {
+    "salt_minion": {
+      "status": "running",
+      "version": "3006.0"
+    },
+    "otel_collector": {
+      "status": "running",
+      "version": "0.90.0"
+    },
+    "glpi_agent": {
+      "status": "running",
+      "version": "1.5"
+    }
+  },
+  "tags": ["production", "web"],
+  "metadata": {}
+}
+```
+
+### POST /agents/:id/approve
+
+Утвердить агента.
+
+**Request**:
+```json
+{
+  "notes": "Approved by John Doe"
+}
+```
+
+**Response** (200 OK):
+```json
+{
+  "id": "550e8400-e29b-41d4-a716-446655440000",
+  "status": "approved",
+  "certificate": "-----BEGIN CERTIFICATE-----\n...",
+  "approved_at": "2026-11-11T10:30:00Z"
+}
+```
+
+### POST /agents/:id/reject
+
+Отклонить агента.
+
+**Request**:
+```json
+{
+  "reason": "Unauthorized agent"
+}
+```
+
+**Response** (200 OK):
+```json
+{
+  "id": "550e8400-e29b-41d4-a716-446655440000",
+  "status": "rejected",
+  "rejected_at": "2026-11-11T10:30:00Z"
+}
+```
+
+### DELETE /agents/:id
+
+Удалить агента.
+
+**Response** (204 No Content)
+
+### PUT /agents/:id/tags
+
+Обновить теги агента.
+
+**Request**:
+```json
+{
+  "tags": ["production", "web", "nginx"]
+}
+```
+
+**Response** (200 OK):
+```json
+{
+  "id": "550e8400-e29b-41d4-a716-446655440000",
+  "tags": ["production", "web", "nginx"]
+}
+```
+
+---
+
+## Inventory
+
+### GET /inventory
+
+Получить агрегированные данные инвентаризации.
+
+**Query Parameters**:
+- `agent_id` (uuid, optional)
+- `type` (string, optional): `hardware`, `software`, `network`
+
+**Response** (200 OK):
+
+
+---
+
+## Jobs
+
+### POST /jobs
+
+Создать задание.
+
+**Request**:
+```json
+{
+  "job_type": "salt.cmd.run",
+  "target_type": "agent_ids",
+  "target_ids": ["agent-uuid-1", "agent-uuid-2"],
+  "payload": {
+    "command": "systemctl restart nginx",
+    "timeout": 30
+  },
+  "approval_required": false,
+  "scheduled_at": null
+}
+```
+
+**Job Types**:
+- `salt.cmd.run` - выполнить команду
+- `salt.service.restart` - перезапустить сервис
+- `salt.pkg.install` - установить пакет
+- `salt.state.apply` - применить Salt state
+- `inventory.refresh` - обновить инвентаризацию
+
+**Target Types**:
+- `agent_ids` - конкретные агенты по ID
+- `tags` - агенты с определенными тегами
+- `all` - все агенты
+
+**Response** (201 Created):
+```json
+{
+  "id": "job-uuid",
+  "job_type": "salt.cmd.run",
+  "status": "pending",
+  "target_count": 2,
+  "created_at": "2026-11-11T10:30:00Z",
+  "created_by": "user-uuid"
+}
+```
+
+### GET /jobs
+
+Получить список заданий.
+
+**Query Parameters**:
+- `status` (string, optional): `pending`, `running`, `completed`, `failed`
+- `job_type` (string, optional)
+- `page` (int, default: 1)
+- `per_page` (int, default: 50)
+
+**Response** (200 OK):
+```json
+{
+  "data": [
+    {
+      "id": "job-uuid",
+      "job_type": "salt.cmd.run",
+      "status": "completed",
+      "target_count": 2,
+      "success_count": 2,
+      "failed_count": 0,
+      "created_at": "2026-11-11T10:30:00Z",
+      "completed_at": "2026-11-11T10:30:15Z"
+    }
+  ],
+  "pagination": {
+    "total": 100,
+    "page": 1,
+    "per_page": 50
+  }
+}
+```
+
+### GET /jobs/:id
+
+Получить детали задания.
+
+**Response** (200 OK):
+```json
+{
+  "id": "job-uuid",
+  "job_type": "salt.cmd.run",
+  "status": "completed",
+  "executions": [
+    {
+      "id": "exec-uuid-1",
+      "agent_id": "agent-uuid-1",
+      "hostname": "web-01.example.com",
+      "status": "completed",
+      "output": {
+        "stdout": "Job for nginx.service finished successfully.",
+        "exit_code": 0
+      }
+    }
+  ]
+}
+```
+
+### POST /jobs/:id/cancel
+
+Отменить задание.
+
+**Response** (200 OK):
+```json
+{
+  "id": "job-uuid",
+  "status": "cancelled",
+  "cancelled_at": "2026-11-11T10:35:00Z"
+}
+```
+
+---
+
+## Policies
+
+### GET /policies
+
+Получить список политик.
+
+**Response** (200 OK):
+```json
+{
+  "data": [
+    {
+      "id": "policy-uuid",
+      "name": "Production Changes Approval",
+      "policy_type": "approval",
+      "enabled": true,
+      "rules": {
+        "conditions": [
+          {
+            "field": "agent.tags",
+            "operator": "contains",
+            "value": "production"
+          }
+        ]
+      }
+    }
+  ]
+}
+```
+
+### POST /policies
+
+Создать политику.
+
+**Response** (201 Created)
+
+---
+
+## Error Responses
+
+Все ошибки возвращаются в едином формате:
+
+```json
+{
+  "error": {
+    "code": "RESOURCE_NOT_FOUND",
+    "message": "Agent not found",
+    "details": {
+      "agent_id": "550e8400-e29b-41d4-a716-446655440000"
+    }
+  }
+}
+```
+
+**HTTP Status Codes**:
+- `400 Bad Request` - невалидные данные
+- `401 Unauthorized` - не аутентифицирован
+- `403 Forbidden` - недостаточно прав
+- `404 Not Found` - ресурс не найден
+- `409 Conflict` - конфликт
+- `422 Unprocessable Entity` - валидация не прошла
+- `429 Too Many Requests` - rate limit exceeded
+- `500 Internal Server Error` - внутренняя ошибка
+
+```json
+{
+  "data": [
+    {
+      "id": "inv-uuid",
+      "agent_id": "agent-uuid",
+      "hostname": "web-01.example.com",
+      "inventory_type": "full",
+      "hardware": {
+        "manufacturer": "Dell",
+        "model": "PowerEdge R640",
+        "serial_number": "SN12345",
+        "cpu_count": 16,
+        "cpu_model": "Intel Xeon Gold 6130",
+        "memory_total": 68719476736
+      },
+      "os": {
+        "name": "Ubuntu",
+        "version": "22.04",
+        "kernel": "5.15.0-84-generic"
+      },
+      "collected_at": "2026-11-11T10:00:00Z"
+    }
+  ]
+}
+```
+
+### POST /inventory/:agent_id/refresh
+
+Запросить обновление инвентаризации.
+
+**Response** (202 Accepted):
+```json
+{
+  "message": "Inventory refresh scheduled",
+  "job_id": "job-uuid"
+}
+```

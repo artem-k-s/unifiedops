@@ -1,0 +1,27 @@
+# Control Plane connection
+control_plane:
+  endpoint: "https://control-plane.example.com:8443"
+  grpc_endpoint: "control-plane.example.com:9443"
+  
+  tls:
+    ca_cert: "/etc/infra-agent/certs/ca.pem"
+    client_cert: "/etc/infra-agent/certs/client.pem"
+    client_key: "/etc/infra-agent/certs/client-key.pem"
+
+# Agent identity
+identity:
+  tenant_id: ""
+  agent_id: ""
+  hostname: ""  # Auto-detect if empty
+
+# Storage paths
+storage:
+  data_dir: /var/lib/infra-agent
+  cache_dir: /var/lib/infra-agent/cache
+  certs_dir: /etc/infra-agent/certs
+
+# Logging
+logging:
+  level: info
+  format: json
+  output: /var/log/infra-agent/agent.log

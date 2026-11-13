@@ -1,0 +1,294 @@
+# AI-DevOps Project Rules
+
+## 📋 Базовые принципы
+
+### 1. Multi-tenancy (изоляция данных)
+- **Все таблицы БД содержат `tenant_id`** и фильтруются по нему
+- При создании любой сущности проверяйте `tenant_id` текущего пользователя
+- Примеры: agents, organizations, api_keys, jobs, users
+
+```go
+// Всегда фильтруем по tenant_id
+query := `SELECT * FROM agents WHERE tenant_id = $1`
+```
+
+### 2. RBAC (Role-Based Access Control)
+
+#### Два уровня ролей:
+
+**Global Roles (users.role):**
+- `admin` - полный доступ ко всей системе
+- `user` - стандартный доступ
+- `viewer` - только чтение
+
+**Organization Roles (user_organizations.role):**
+- `org_admin` - управление организацией (пользователи, настройки, агенты)
+- `org_user` - стандартный доступ к ресурсам организации
+- `org_viewer` - только чтение в организации
+
+#### Правила проверки доступа:
+
+```go
+// 1. Global admin видит всё
+if user.Role == "admin" {
+    // Полный доступ
+}
+
+// 2. Org admin видит только свои организации
+userOrgs, _ := api.db.GetUserOrganizations(ctx, user.ID)
+for _, uo := range userOrgs {
+    if uo.Role == "org_admin" {
+        allowedOrgIDs = append(allowedOrgIDs, uo.OrganizationID)
+    }
+}
+
+// 3. Проверка доступа к ресурсу
+if !hasAccessToOrganization(user, resourceOrgID) {
+    http.Error(w, "Forbidden", http.StatusForbidden)
+    return
+}
+```
+
+### 3. Структура проекта
+
+```
+ai-devops/
+├── control-plane-go/          # Control Plane (Go)
+│   ├── cmd/                   # Entrypoint
+│   ├── internal/
+│   │   ├── api/rest/          # REST API handlers
+│   │   ├── auth/              # Authentication & middleware
+│   │   ├── database/          # Database queries
+│   │   └── services/          # Business logic
+│   ├── templates/             # HTML templates
+│   └── migrations/            # DB migrations
+├── infra-agent-go/            # Infrastructure Agent (Go)
+│   ├── cmd/
+│   └── internal/
+├── go-deployment/             # Docker configs
+│   ├── configs/
+│   │   ├── init-db.sql        # Начальная схема БД
+│   │   └── migrations/        # Миграции
+│   └── docker-compose.yml
+└── memory-bank/               # Документация проекта
+```
+
+## 🛠 Стек технологий
+
+### Backend
+- **Go 1.26** - основной язык
+- **Chi v5** - HTTP router
+- **pgx/v5** - PostgreSQL driver
+- **bcrypt** - хеширование паролей
+- **OpenTelemetry** - трассировка и метрики
+
+### Database
+- **PostgreSQL 15** - основная БД
+- **Redis 7** - кэширование (будущее)
+
+### Monitoring
+- **Jaeger** - distributed tracing
+- **Prometheus** - metrics
+- **Grafana** - dashboards
+- **Portainer** - Docker management
+
+
+## 🚀 Инструкции по работе
+
+### Деплой и тестирование
+
+**Полная пересборка Control Plane:**
+```powershell
+cd d:/project/ai-devops/go-deployment
+docker-compose stop control-plane
+docker-compose rm -f control-plane
+docker-compose build --no-cache control-plane
+docker-compose up -d control-plane
+docker-compose logs -f control-plane
+```
+
+**Быстрая пересборка (без кэша):**
+```powershell
+cd d:/project/ai-devops/go-deployment
+docker-compose build control-plane
+docker-compose up -d control-plane
+```
+
+**Проверка логов:**
+```powershell
+docker-compose logs -f control-plane
+```
+
+**Подключение к БД:**
+```powershell
+docker exec -it aidevops-postgres-go psql -U aidevops -d aidevops
+```
+
+### Тестирование изменений
+
+**1. После изменения API:**
+- Пересоберите control-plane
+- Проверьте логи на ошибки
+- Протестируйте в браузере (http://localhost:8444)
+- **Если изменили endpoints для агентов** - проверьте infra-agent-go
+
+**2. После изменения БД:**
+- Создайте миграцию в `go-deployment/configs/migrations/`
+- Примените миграцию через пересборку
+- Проверьте схему: `\d table_name` в psql
+
+**3. После изменения RBAC:**
+- Проверьте доступ под разными пользователями:
+  - `admin` (Global Admin)
+  - `test3` (Org Admin в Client A, Client B, test1)
+  - `test4` (Org User в Client A)
+  - `test5` (Org User в test1)
+
+## 🤖 Работа с агентами
+
+### Infrastructure Agent (infra-agent-go)
+
+**Когда нужно обновить агент:**
+- Изменились API endpoints (добавили/удалили маршруты)
+- Изменилась структура запросов/ответов
+- Изменилась логика аутентификации (API keys)
+
+**Файлы агента для проверки:**
+```
+infra-agent-go/
+├── cmd/agent/main.go          # Entrypoint
+├── internal/
+│   ├── api/client.go          # HTTP клиент для Control Plane
+│   ├── auth/                  # API key authentication
+│   └── collector/             # Сбор метрик
+```
+
+**Тестирование агента:**
+```powershell
+cd d:/project/ai-devops/go-deployment
+docker-compose restart agent
+docker-compose logs -f agent
+```
+
+## 📝 Git Workflow
+
+### Правила коммитов
+
+**После каждого изменения делайте commit:**
+```powershell
+git add .
+git commit -m "feat: добавлена возможность создания пользователей для org_admin"
+```
+
+**Формат сообщений:**
+- `feat:` - новая функциональность
+- `fix:` - исправление бага
+- `refactor:` - рефакторинг кода
+- `docs:` - обновление документации
+- `chore:` - обновление зависимостей, конфигов
+
+**Примеры:**
+```
+feat: добавлен RBAC для Org Admin
+fix: исправлена проверка email на уникальность
+refactor: упрощена логика фильтрации по организациям
+docs: обновлена документация RBAC
+chore: обновлены зависимости Go
+```
+
+### Перед коммитом
+
+
+## ⚠️ Важные правила
+
+### Безопасность
+
+1. **Никогда не коммитить:**
+   - Пароли и секреты
+   - API keys production
+   - Приватные сертификаты
+
+2. **Всегда проверять:**
+   - tenant_id при создании/чтении данных
+   - Права доступа пользователя
+   - Валидацию входных данных
+
+### Производительность
+
+1. **Используйте индексы:**
+```sql
+CREATE INDEX idx_agents_tenant_id ON agents(tenant_id);
+CREATE INDEX idx_agents_organization_id ON agents(organization_id);
+```
+
+2. **Избегайте N+1 запросов:**
+```go
+// ❌ Плохо
+for _, user := range users {
+    orgs, _ := db.GetUserOrganizations(ctx, user.ID)
+}
+
+// ✅ Хорошо
+userOrgs, _ := db.GetUserOrganizationsForUsers(ctx, userIDs)
+```
+
+### Код-стайл
+
+1. **Именование:**
+   - Handlers: `handleCreateUser`, `handleListAgents`
+   - Database: `GetUserByID`, `ListOrganizations`
+   - Middleware: `AuthMiddleware`, `RequireAdmin`
+
+2. **Комментарии:**
+```go
+// GetUserByID retrieves a user by their unique ID
+func (db *Database) GetUserByID(ctx context.Context, userID string) (*User, error) {
+    // ...
+}
+```
+
+3. **Обработка ошибок:**
+```go
+if err != nil {
+    log.Printf("Error getting user: %v", err)
+    http.Error(w, "Internal server error", http.StatusInternalServerError)
+    return
+}
+```
+
+## 🔍 Debugging
+
+### Логирование
+
+```go
+log.Printf("User %s attempting to create user in org %s", user.Username, orgID)
+log.Printf("Org Admin allowed orgs: %v", allowedOrgIDs)
+```
+
+### SQL запросы
+
+```sql
+-- Проверить организации пользователя
+SELECT u.username, uo.organization_id, o.name, uo.role 
+FROM users u 
+LEFT JOIN user_organizations uo ON u.id = uo.user_id 
+LEFT JOIN organizations o ON uo.organization_id = o.id 
+WHERE u.username = 'test3';
+
+-- Проверить все API keys
+SELECT name, organization_id, status FROM api_keys;
+
+-- Проверить агентов по организациям
+SELECT hostname, organization_id, status FROM agents;
+```
+
+## 📚 Дополнительная документация
+
+Детальная техническая документация находится в папке `memory-bank/`:
+- `projectbrief.md` - обзор проекта
+- `systemPatterns.md` - архитектура и паттерны
+- `techContext.md` - технический стек
+- `activeContext.md` - текущая работа
+- `progress.md` - прогресс разработки
+
+

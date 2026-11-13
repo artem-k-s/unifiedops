@@ -1,0 +1,87 @@
+{{define "org-modals"}}
+<!-- Create Organization Modal -->
+<div class="modal fade" id="createOrgModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form method="POST" action="/settings/organizations/create">
+                <div class="modal-header">
+                    <h5 class="modal-title"><i class="fas fa-plus"></i> Create Organization</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label">Name <span class="text-danger">*</span></label>
+                        <input type="text" class="form-control" name="name" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Slug <span class="text-danger">*</span></label>
+                        <input type="text" class="form-control" name="slug" required pattern="[a-z0-9-]+" placeholder="lowercase-with-dashes">
+                        <small class="text-muted">Lowercase letters, numbers, and dashes only</small>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Description</label>
+                        <textarea class="form-control" name="description" rows="3"></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary"><i class="fas fa-save"></i> Create</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Edit Organization Modal -->
+<div class="modal fade" id="editOrgModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form method="POST" action="/settings/organizations/update">
+                <input type="hidden" name="id" id="edit_org_id">
+                <div class="modal-header">
+                    <h5 class="modal-title"><i class="fas fa-edit"></i> Edit Organization</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label">Name <span class="text-danger">*</span></label>
+                        <input type="text" class="form-control" name="name" id="edit_org_name" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Slug <span class="text-danger">*</span></label>
+                        <input type="text" class="form-control" name="slug" id="edit_org_slug" required pattern="[a-z0-9-]+">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Description</label>
+                        <textarea class="form-control" name="description" id="edit_org_description" rows="3"></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary"><i class="fas fa-save"></i> Update</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+function editOrg(id, name, slug, description) {
+    document.getElementById('edit_org_id').value = id;
+    document.getElementById('edit_org_name').value = name;
+    document.getElementById('edit_org_slug').value = slug;
+    document.getElementById('edit_org_description').value = description;
+    new bootstrap.Modal(document.getElementById('editOrgModal')).show();
+}
+
+function deleteOrg(id, name) {
+    if (confirm('Are you sure you want to delete organization "' + name + '"?')) {
+        const form = document.createElement('form');
+        form.method = 'POST';
+        form.action = '/settings/organizations/' + id + '/delete';
+        document.body.appendChild(form);
+        form.submit();
+    }
+}
+</script>
+{{end}}

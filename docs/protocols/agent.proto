@@ -1,0 +1,275 @@
+syntax = "proto3";
+
+package agent.v1;
+
+option go_package = "github.com/ai-devops/platform/api/proto/agent/v1;agentv1";
+
+import "google/protobuf/timestamp.proto";
+
+// AgentService - gRPC сервис для коммуникации между агентами и Control Plane
+service AgentService {
+  // Register регистрирует новый агент в системе
+  rpc Register(RegisterRequest) returns (RegisterResponse);
+  
+  // Heartbeat отправляет статус агента и получает команды
+  rpc Heartbeat(HeartbeatRequest) returns (HeartbeatResponse);
+  
+  // ReportInventory отправляет данные инвентаризации
+  rpc ReportInventory(InventoryReport) returns (InventoryResponse);
+  
+  // GetJob получает задание для выполнения
+  rpc GetJob(GetJobRequest) returns (Job);
+  
+  // ReportJobStatus отправляет статус выполнения задания
+  rpc ReportJobStatus(JobStatusReport) returns (JobStatusResponse);
+  
+  // GetConfiguration получает конфигурацию агента
+  rpc GetConfiguration(GetConfigRequest) returns (ConfigResponse);
+  
+  // ExecuteCommand выполняет команду на агенте (для быстрых операций)
+  rpc ExecuteCommand(CommandRequest) returns (CommandResponse);
+}
+
+// =====================
+// Registration Messages
+// =====================
+
+message RegisterRequest {
+  string hostname = 1;
+  string platform = 2;  // linux, windows
+  string architecture = 3;  // amd64, arm64
+  string agent_version = 4;
+  string csr = 5;  // Certificate Signing Request (PEM)
+  map<string, string> metadata = 6;
+  
+  // OS information
+  string os_name = 7;
+  string os_version = 8;
+  string kernel_version = 9;
+  
+  // Hardware basic info
+  int32 cpu_count = 10;
+  int64 memory_total = 11;
+}
+
+message RegisterResponse {
+  string agent_id = 1;
+  string status = 2;  // pending, approved, rejected
+  string certificate = 3;  // Signed certificate (PEM), empty if pending
+  string message = 4;
+  
+  // Server configuration
+  ServerConfig server_config = 5;
+}
+
+message ServerConfig {
+  int32 heartbeat_interval_seconds = 1;
+  int32 inventory_interval_seconds = 2;
+  ComponentsConfig components = 3;
+}
+
+// =====================
+// Heartbeat Messages
+// =====================
+
+message HeartbeatRequest {
+  string agent_id = 1;
+  string status = 2;  // healthy, degraded, unhealthy
+  google.protobuf.Timestamp timestamp = 3;
+  
+  // Resource metrics
+  map<string, string> metrics = 4;
+  
+  // Active components status
+  repeated ComponentStatus components = 5;
+}
+
+message ComponentStatus {
+  string name = 1;  // salt_minion, otel_collector, glpi_agent
+  string status = 2;  // running, stopped, error
+  string version = 3;
+  string error_message = 4;
+}
+
+message HeartbeatResponse {
+  string status = 1;  // ok, reconfigure, shutdown
+  google.protobuf.Timestamp server_time = 2;
+  
+  // Configuration updates
+  ConfigUpdate config_update = 3;
+  
+  // Pending jobs
+  repeated string pending_job_ids = 4;
+  
+  // New certificate (if renewal needed)
+  string new_certificate = 5;
+}
+
+message ConfigUpdate {
+  bool has_update = 1;
+  string config_version = 2;
+  ComponentsConfig components = 3;
+}
+
+message ComponentsConfig {
+  ComponentConfig salt_minion = 1;
+  ComponentConfig otel_collector = 2;
+  ComponentConfig glpi_agent = 3;
+}
+
+message ComponentConfig {
+  bool enabled = 1;
+  bool auto_install = 2;
+  string version = 3;
+  map<string, string> config_params = 4;
+}
+
+// =====================
+// Inventory Messages
+// =====================
+
+message InventoryReport {
+  string agent_id = 1;
+  google.protobuf.Timestamp collected_at = 2;
+  
+  Hardware hardware = 3;
+  OperatingSystem operating_system = 4;
+  repeated NetworkInterface network_interfaces = 5;
+  repeated Package packages = 6;
+  repeated Service services = 7;
+}
+
+message Hardware {
+  string manufacturer = 1;
+  string model = 2;
+  string serial_number = 3;
+  string uuid = 4;
+  
+  int32 cpu_count = 5;
+  string cpu_model = 6;
+  int32 cpu_cores = 7;
+  int32 cpu_threads = 8;
+  
+  int64 memory_total = 9;  // bytes
+  
+  repeated Disk disks = 10;
+}
+
+message Disk {
+  string name = 1;
+  string model = 2;
+  string serial_number = 3;
+  int64 size = 4;  // bytes
+  string type = 5;  // hdd, ssd, nvme
+}
+
+message OperatingSystem {
+  string name = 1;
+  string version = 2;
+  string kernel = 3;
+  string architecture = 4;
+  string distribution = 5;
+  google.protobuf.Timestamp boot_time = 6;
+}
+
+message NetworkInterface {
+  string name = 1;
+  string mac_address = 2;
+  repeated string ip_addresses = 3;
+  string status = 4;  // up, down
+  int64 speed = 5;  // Mbps
+}
+
+message Package {
+  string name = 1;
+  string version = 2;
+  string architecture = 3;
+  string source = 4;  // apt, yum, pip, etc.
+}
+
+message Service {
+  string name = 1;
+  string status = 2;  // running, stopped, failed
+  string type = 3;  // systemd, sysvinit, windows_service
+  bool enabled = 4;
+}
+
+message InventoryResponse {
+  string status = 1;  // accepted, rejected
+  string message = 2;
+}
+
+// =====================
+// Job Messages
+// =====================
+
+message GetJobRequest {
+  string agent_id = 1;
+}
+
+message Job {
+  string job_id = 1;
+  string job_type = 2;  // salt.cmd.run, salt.service.restart, etc.
+  map<string, string> payload = 3;
+  int32 timeout_seconds = 4;
+  google.protobuf.Timestamp created_at = 5;
+}
+
+message JobStatusReport {
+  string agent_id = 1;
+  string job_id = 2;
+  string execution_id = 3;
+  string status = 4;  // running, completed, failed
+  
+  google.protobuf.Timestamp started_at = 5;
+  google.protobuf.Timestamp completed_at = 6;
+  
+  JobOutput output = 7;
+  string error_message = 8;
+}
+
+message JobOutput {
+  string stdout = 1;
+  string stderr = 2;
+  int32 exit_code = 3;
+  map<string, string> metadata = 4;
+}
+
+message JobStatusResponse {
+  string status = 1;  // acknowledged
+}
+
+// =====================
+// Configuration Messages
+// =====================
+
+message GetConfigRequest {
+  string agent_id = 1;
+  string current_version = 2;
+}
+
+message ConfigResponse {
+  bool has_update = 1;
+  string version = 2;
+  ServerConfig config = 3;
+}
+
+// =====================
+// Command Execution Messages
+// =====================
+
+message CommandRequest {
+  string agent_id = 1;
+  string command = 2;
+  int32 timeout_seconds = 3;  // default 30, max 300
+  string working_directory = 4;  // optional
+  map<string, string> environment = 5;  // optional environment variables
+}
+
+message CommandResponse {
+  int32 exit_code = 1;
+  string stdout = 2;
+  string stderr = 3;
+  string error = 4;  // error message if command execution failed
+  int32 execution_time_ms = 5;  // how long command took
+}

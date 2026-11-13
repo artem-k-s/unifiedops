@@ -1,0 +1,120 @@
+{{define "content"}}
+<div class="container-fluid">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2><i class="fas fa-cog"></i> System Settings</h2>
+    </div>
+
+    {{if .Success}}
+    <div class="alert alert-success alert-dismissible fade show" role="alert">
+        <i class="fas fa-check-circle"></i> {{.Success}}
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+    {{end}}
+
+    {{if .Error}}
+    <div class="alert alert-danger alert-dismissible fade show" role="alert">
+        <i class="fas fa-exclamation-circle"></i> {{.Error}}
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+    {{end}}
+
+    <!-- Tabs Navigation -->
+    <ul class="nav nav-tabs mb-4" id="settingsTabs" role="tablist">
+        <li class="nav-item" role="presentation">
+            <button class="nav-link active" id="profile-tab" data-bs-toggle="tab" data-bs-target="#profile" type="button" role="tab">
+                <i class="fas fa-user"></i> Profile
+            </button>
+        </li>
+        {{if or (eq .User.Role "admin") .IsOrgAdmin}}
+        <li class="nav-item" role="presentation">
+            <button class="nav-link" id="users-tab" data-bs-toggle="tab" data-bs-target="#users" type="button" role="tab">
+                <i class="fas fa-users"></i> Users
+            </button>
+        </li>
+        {{end}}
+        {{if or (eq .User.Role "admin") .IsOrgAdmin}}
+        <li class="nav-item" role="presentation">
+            <button class="nav-link" id="organizations-tab" data-bs-toggle="tab" data-bs-target="#organizations" type="button" role="tab">
+                <i class="fas fa-building"></i> Organizations
+            </button>
+        </li>
+        <li class="nav-item" role="presentation">
+            <button class="nav-link" id="apikeys-tab" data-bs-toggle="tab" data-bs-target="#apikeys" type="button" role="tab">
+                <i class="fas fa-key"></i> API Keys
+            </button>
+        </li>
+        {{end}}
+        <li class="nav-item" role="presentation">
+            <button class="nav-link" id="security-tab" data-bs-toggle="tab" data-bs-target="#security" type="button" role="tab">
+                <i class="fas fa-shield-alt"></i> Security
+            </button>
+        </li>
+    </ul>
+
+    <!-- Tabs Content -->
+    <div class="tab-content" id="settingsTabsContent">
+        <!-- Profile Tab -->
+        <div class="tab-pane fade show active" id="profile" role="tabpanel">
+            {{template "profile-content" .}}
+        </div>
+
+        {{if or (eq .User.Role "admin") .IsOrgAdmin}}
+        <!-- Users Tab -->
+        <div class="tab-pane fade" id="users" role="tabpanel">
+            {{template "users-content" .}}
+        </div>
+        {{end}}
+
+        {{if or (eq .User.Role "admin") .IsOrgAdmin}}
+        <!-- Organizations Tab -->
+        <div class="tab-pane fade" id="organizations" role="tabpanel">
+            {{template "organizations-content" .}}
+        </div>
+
+        <!-- API Keys Tab -->
+        <div class="tab-pane fade" id="apikeys" role="tabpanel">
+            {{template "apikeys-content" .}}
+        </div>
+        {{end}}
+
+        <!-- Security Tab -->
+        <div class="tab-pane fade" id="security" role="tabpanel">
+            {{template "security-content" .}}
+        </div>
+    </div>
+</div>
+
+<script>
+// Handle tab switching via URL hash
+document.addEventListener('DOMContentLoaded', function() {
+    // Fix for collapsed tab content - force layout recalculation
+    const tabContent = document.querySelector('.tab-content');
+    if (tabContent) {
+        ['#organizations', '#apikeys', '#security'].forEach(selector => {
+            const tab = document.querySelector(selector);
+            if (tab) {
+                // Temporarily move to body and back to trigger layout
+                document.body.appendChild(tab);
+                setTimeout(() => tabContent.appendChild(tab), 10);
+            }
+        });
+    }
+    
+    const hash = window.location.hash;
+    if (hash) {
+        const tab = document.querySelector('button[data-bs-target="' + hash + '"]');
+        if (tab) {
+            new bootstrap.Tab(tab).show();
+        }
+    }
+    
+    // Update URL hash on tab change
+    document.querySelectorAll('button[data-bs-toggle="tab"]').forEach(tab => {
+        tab.addEventListener('shown.bs.tab', function(e) {
+            window.location.hash = e.target.getAttribute('data-bs-target');
+        });
+    });
+});
+</script>
+{{end}}
+

@@ -1,0 +1,56 @@
+# Binaries
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+bin/
+dist/
+
+# Go
+*.test
+*.out
+go.work
+
+# IDEs
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Environment
+.env
+.env.local
+*.local
+
+# Logs
+*.log
+logs/
+
+# Certificates
+*.pem
+*.key
+*.crt
+*.csr
+certs/
+
+# Database
+*.db
+*.sqlite
+
+# Temp
+tmp/
+temp/
+*.tmp
+
+# Docker
+docker-compose.override.yml
+
+# Build artifacts
+coverage.txt
+coverage.html

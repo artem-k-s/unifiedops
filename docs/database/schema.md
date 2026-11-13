@@ -1,0 +1,311 @@
+# Database Schema
+
+## Overview
+
+PostgreSQL 15+ с использованием UUID для primary keys и Row-Level Security для multi-tenancy.
+
+---
+
+## Core Tables
+
+### tenants
+
+Организации/команды в системе.
+
+```sql
+CREATE TABLE tenants (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    name VARCHAR(255) NOT NULL,
+    slug VARCHAR(255) UNIQUE NOT NULL,
+    status VARCHAR(50) NOT NULL DEFAULT 'active',
+    settings JSONB DEFAULT '{}',
+    
+    -- Limits
+    max_agents INTEGER DEFAULT 1000,
+    max_jobs_per_hour INTEGER DEFAULT 10000,
+    
+    created_at TIMESTAMP NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMP NOT NULL DEFAULT NOW(),
+    
+    CONSTRAINT tenants_status_check CHECK (status IN ('active', 'suspended', 'deleted'))
+);
+
+CREATE INDEX idx_tenants_slug ON tenants(slug);
+CREATE INDEX idx_tenants_status ON tenants(status);
+```
+
+### users
+
+Пользователи системы.
+
+```sql
+CREATE TABLE users (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    
+    username VARCHAR(255) NOT NULL,
+    email VARCHAR(255) NOT NULL,
+    password_hash VARCHAR(255) NOT NULL,
+    
+    full_name VARCHAR(255),
+    role VARCHAR(50) NOT NULL DEFAULT 'viewer',
+    
+    status VARCHAR(50) NOT NULL DEFAULT 'active',
+    last_login TIMESTAMP,
+    
+    created_at TIMESTAMP NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMP NOT NULL DEFAULT NOW(),
+    
+    CONSTRAINT users_username_tenant_unique UNIQUE (tenant_id, username),
+    CONSTRAINT users_email_tenant_unique UNIQUE (tenant_id, email),
+    CONSTRAINT users_role_check CHECK (role IN ('admin', 'operator', 'viewer')),
+    CONSTRAINT users_status_check CHECK (status IN ('active', 'suspended', 'deleted'))
+);
+
+CREATE INDEX idx_users_tenant_id ON users(tenant_id);
+CREATE INDEX idx_users_username ON users(username);
+```
+
+### agents
+
+Зарегистрированные агенты.
+
+```sql
+CREATE TABLE agents (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    
+    -- Identity
+    hostname VARCHAR(255) NOT NULL,
+    ip_address INET,
+    
+    -- Platform info
+    platform VARCHAR(50) NOT NULL,
+    architecture VARCHAR(50) NOT NULL,
+    os_name VARCHAR(255),
+    os_version VARCHAR(255),
+    
+    -- Agent info
+    agent_version VARCHAR(50) NOT NULL,
+    
+    -- Status
+    status VARCHAR(50) NOT NULL DEFAULT 'pending',
+    last_heartbeat TIMESTAMP,
+    
+    -- Registration
+    csr TEXT,
+    certificate TEXT,
+    certificate_expires_at TIMESTAMP,
+    registered_at TIMESTAMP NOT NULL DEFAULT NOW(),
+    approved_at TIMESTAMP,
+    approved_by UUID REFERENCES users(id),
+    
+    -- Hardware basics
+    cpu_count INTEGER,
+    memory_total BIGINT,
+    
+    -- Metadata
+    tags TEXT[] DEFAULT '{}',
+    metadata JSONB DEFAULT '{}',
+    
+    created_at TIMESTAMP NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMP NOT NULL DEFAULT NOW(),
+    
+    CONSTRAINT agents_status_check CHECK (status IN ('pending', 'approved', 'rejected', 'offline', 'deleted'))
+);
+
+CREATE INDEX idx_agents_tenant_id ON agents(tenant_id);
+CREATE INDEX idx_agents_hostname ON agents(hostname);
+CREATE INDEX idx_agents_status ON agents(status);
+CREATE INDEX idx_agents_last_heartbeat ON agents(last_heartbeat);
+
+
+### inventory
+
+Данные инвентаризации агентов.
+
+```sql
+CREATE TABLE inventory (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    agent_id UUID NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
+    
+    inventory_type VARCHAR(50) NOT NULL DEFAULT 'full',
+    
+    -- Data
+    hardware JSONB,
+    operating_system JSONB,
+    network_interfaces JSONB,
+    packages JSONB,
+    services JSONB,
+    
+    -- Sync status
+    synced_to_glpi BOOLEAN DEFAULT FALSE,
+    glpi_computer_id INTEGER,
+    
+    collected_at TIMESTAMP NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX idx_inventory_agent_id ON inventory(agent_id);
+CREATE INDEX idx_inventory_collected_at ON inventory(collected_at);
+```
+
+### jobs
+
+Задания для выполнения.
+
+```sql
+CREATE TABLE jobs (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    
+    job_type VARCHAR(100) NOT NULL,
+    target_type VARCHAR(50) NOT NULL,
+    target_ids UUID[],
+    
+    payload JSONB NOT NULL,
+    status VARCHAR(50) NOT NULL DEFAULT 'pending',
+    
+    scheduled_at TIMESTAMP,
+    started_at TIMESTAMP,
+    completed_at TIMESTAMP,
+    
+    target_count INTEGER DEFAULT 0,
+    success_count INTEGER DEFAULT 0,
+    failed_count INTEGER DEFAULT 0,
+    
+    created_by UUID REFERENCES users(id),
+    created_at TIMESTAMP NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMP NOT NULL DEFAULT NOW(),
+    
+    CONSTRAINT jobs_status_check CHECK (status IN ('pending', 'running', 'completed', 'failed', 'cancelled'))
+);
+
+CREATE INDEX idx_jobs_tenant_id ON jobs(tenant_id);
+CREATE INDEX idx_jobs_status ON jobs(status);
+
+-- Row-level security
+ALTER TABLE jobs ENABLE ROW LEVEL SECURITY;
+CREATE POLICY tenant_isolation ON jobs
+    USING (tenant_id = current_setting('app.tenant_id')::uuid);
+```
+
+### job_executions
+
+Выполнения заданий на конкретных агентах.
+
+```sql
+CREATE TABLE job_executions (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    job_id UUID NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+    agent_id UUID NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
+    
+    status VARCHAR(50) NOT NULL DEFAULT 'pending',
+    started_at TIMESTAMP,
+    completed_at TIMESTAMP,
+    
+    stdout TEXT,
+    stderr TEXT,
+    exit_code INTEGER,
+    
+    created_at TIMESTAMP NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMP NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX idx_job_executions_job_id ON job_executions(job_id);
+CREATE INDEX idx_job_executions_agent_id ON job_executions(agent_id);
+```
+
+### policies
+
+Политики и правила.
+
+```sql
+CREATE TABLE policies (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    
+    name VARCHAR(255) NOT NULL,
+    description TEXT,
+    policy_type VARCHAR(50) NOT NULL,
+    rules JSONB NOT NULL,
+    enabled BOOLEAN DEFAULT TRUE,
+    
+    created_at TIMESTAMP NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMP NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX idx_policies_tenant_id ON policies(tenant_id);
+
+-- Row-level security
+ALTER TABLE policies ENABLE ROW LEVEL SECURITY;
+CREATE POLICY tenant_isolation ON policies
+    USING (tenant_id = current_setting('app.tenant_id')::uuid);
+```
+
+### audit_log
+
+Аудит всех операций.
+
+```sql
+CREATE TABLE audit_log (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    tenant_id UUID REFERENCES tenants(id),
+    user_id UUID REFERENCES users(id),
+    
+    action VARCHAR(100) NOT NULL,
+    resource_type VARCHAR(50),
+    resource_id UUID,
+    
+    details JSONB,
+    ip_address INET,
+    result VARCHAR(50) NOT NULL,
+    
+    created_at TIMESTAMP NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX idx_audit_log_tenant_id ON audit_log(tenant_id);
+CREATE INDEX idx_audit_log_created_at ON audit_log(created_at);
+
+-- Row-level security
+ALTER TABLE audit_log ENABLE ROW LEVEL SECURITY;
+CREATE POLICY tenant_isolation ON audit_log
+    USING (tenant_id = current_setting('app.tenant_id')::uuid);
+```
+
+### integrations
+
+Настройки интеграций.
+
+```sql
+CREATE TABLE integrations (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    
+    integration_type VARCHAR(50) NOT NULL,
+    name VARCHAR(255) NOT NULL,
+    config JSONB NOT NULL,
+    status VARCHAR(50) NOT NULL DEFAULT 'active',
+    
+    last_sync TIMESTAMP,
+    
+    created_at TIMESTAMP NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMP NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX idx_integrations_tenant_id ON integrations(tenant_id);
+
+-- Row-level security
+ALTER TABLE integrations ENABLE ROW LEVEL SECURITY;
+CREATE POLICY tenant_isolation ON integrations
+    USING (tenant_id = current_setting('app.tenant_id')::uuid);
+```
+
+CREATE INDEX idx_agents_tags ON agents USING GIN(tags);
+
+-- Row-level security
+ALTER TABLE agents ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY tenant_isolation ON agents
+    USING (tenant_id = current_setting('app.tenant_id')::uuid);
+```

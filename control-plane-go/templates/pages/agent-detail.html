@@ -1,0 +1,624 @@
+{{define "content"}}
+<div x-data="agentDetail()">
+    <div class="row mb-4">
+        <div class="col-md-12">
+            <a href="/agents" class="btn btn-outline-secondary"><i class="fas fa-arrow-left"></i> Back to Agents</a>
+        </div>
+    </div>
+    <template x-if="!agent">
+        <div class="text-center py-5"><div class="spinner-border text-primary"></div></div>
+    </template>
+    <template x-if="agent">
+        <div>
+            <div class="row mb-4">
+                <div class="col-md-8">
+                    <div class="stat-card">
+                        <h2 x-text="agent.hostname"></h2>
+                        <p class="text-muted mb-2"><small>ID: <code x-text="agent.id"></code></small></p>
+                        <div class="d-flex gap-2 align-items-center">
+                            <span class="badge-status" :class="agent.status" x-text="agent.status"></span>
+                            <span>|</span>
+                            <i class="fab" :class="getPlatformIcon(agent.platform)"></i>
+                            <span x-text="agent.platform + ' / ' + agent.architecture"></span>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="stat-card">
+                        <h6>Actions</h6>
+                        <div class="d-grid gap-2">
+                            <button x-show="agent.status === 'pending'" @click="approveAgent()" class="btn btn-success">
+                                <i class="fas fa-check"></i> Approve
+                            </button>
+                            <button @click="deleteAgent()" class="btn btn-danger"><i class="fas fa-trash"></i> Delete</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="row mb-4">
+                <div class="col-md-6">
+                    <div class="stat-card">
+                        <h5><i class="fas fa-server"></i> System Info</h5>
+                        <table class="table table-sm">
+                            <tr><th>IP:</th><td x-text="agent.ip_address"></td></tr>
+                            <tr><th>Hostname:</th><td x-text="agent.hostname"></td></tr>
+                            <tr><th>Platform:</th><td x-text="agent.platform"></td></tr>
+                            <tr><th>Architecture:</th><td x-text="agent.architecture"></td></tr>
+                        </table>
+                    </div>
+                </div>
+                <div class="col-md-6">
+                    <div class="stat-card">
+                        <h5><i class="fas fa-microchip"></i> Resources</h5>
+                        <table class="table table-sm">
+                            <tr><th>CPU:</th><td x-text="agent.cpu_count + ' cores'"></td></tr>
+                            <tr><th>Memory:</th><td x-text="formatBytes(agent.memory_total)"></td></tr>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Command Execution Widget -->
+            <div class="row mt-4">
+                <div class="col-md-12">
+                    <div class="stat-card" x-data="commandExecutor()">
+                        <h5><i class="fas fa-terminal"></i> Execute Command</h5>
+                        <div class="mb-3">
+                            <label class="form-label">Command</label>
+                            <textarea 
+                                x-model="command" 
+                                class="form-control font-monospace" 
+                                rows="3" 
+                                placeholder="Windows: Get-Process | Select-Object -First 5&#10;Linux: ps aux | head -5"
+                                :disabled="executing"></textarea>
+                            <small class="text-muted">Examples: Get-Service, systemctl status nginx, df -h</small>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Timeout (seconds)</label>
+                            <input 
+                                type="number" 
+                                x-model="timeout" 
+                                class="form-control" 
+                                min="1" 
+                                max="300" 
+                                :disabled="executing">
+                            <small class="text-muted">Max: 300 seconds (5 minutes)</small>
+                        </div>
+                        <button 
+                            @click="execute()" 
+                            class="btn btn-primary" 
+                            :disabled="executing || !command.trim()">
+                            <i class="fas" :class="executing ? 'fa-spinner fa-spin' : 'fa-play'"></i>
+                            <span x-text="executing ? 'Executing...' : 'Execute'"></span>
+                        </button>
+                        
+                        <!-- Result Display -->
+                        <template x-if="result">
+                            <div class="mt-4">
+                                <div class="d-flex justify-content-between align-items-center mb-2">
+                                    <h6>Result</h6>
+                                    <span class="badge" :class="result.status === 'completed' ? 'bg-success' : 'bg-danger'">
+                                        <span x-text="result.status"></span>
+                                        <span x-show="result.exit_code !== undefined"> (exit: <span x-text="result.exit_code"></span>)</span>
+                                    </span>
+                                </div>
+                                
+                                <!-- Stdout -->
+                                <div x-show="result.stdout" class="mb-2">
+                                    <label class="form-label text-success">Output:</label>
+                                    <pre class="bg-dark text-light p-3 rounded" style="max-height: 300px; overflow-y: auto;"><code x-text="result.stdout"></code></pre>
+                                </div>
+                                
+                                <!-- Stderr -->
+                                <div x-show="result.stderr" class="mb-2">
+                                    <label class="form-label text-danger">Error Output:</label>
+                                    <pre class="bg-danger text-white p-3 rounded" style="max-height: 200px; overflow-y: auto;"><code x-text="result.stderr"></code></pre>
+                                </div>
+                                
+                                <!-- Error Message -->
+                                <div x-show="result.error" class="alert alert-danger">
+                                    <strong>Error:</strong> <span x-text="result.error"></span>
+                                </div>
+                                
+                                <!-- Timing -->
+                                <small class="text-muted">
+                                    Executed: <span x-text="new Date(result.completed_at).toLocaleString()"></span>
+                                </small>
+                            </div>
+                        </template>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Activity Log Section (moved above Services) -->
+            <div class="row mt-4">
+                <div class="col-12">
+                    <div class="card shadow-sm">
+                        <div class="card-header bg-light d-flex justify-content-between align-items-center">
+                            <h5 class="mb-0">
+                                <i class="fas fa-history"></i> Activity Log
+                            </h5>
+                            <span class="badge bg-secondary" x-text="activityLogs.length + ' entries'"></span>
+                        </div>
+                        <div class="card-body">
+                            <div class="table-responsive">
+                                <table class="table table-sm table-hover">
+                                    <thead>
+                                        <tr>
+                                            <th style="width: 15%">Time</th>
+                                            <th style="width: 20%">Service</th>
+                                            <th style="width: 10%">Action</th>
+                                            <th style="width: 10%">Status</th>
+                                            <th style="width: 35%">Message</th>
+                                            <th style="width: 10%">By</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <template x-if="activityLogs.length === 0">
+                                            <tr>
+                                                <td colspan="6" class="text-center text-muted py-3">No activity logs yet</td>
+                                            </tr>
+                                        </template>
+                                        <template x-for="log in activityLogs.slice(0, showAllLogs ? activityLogs.length : 3)" :key="log.id">
+                                            <tr>
+                                                <td class="small" x-text="new Date(log.timestamp).toLocaleString()"></td>
+                                                <td><code class="small" x-text="log.resource_name || log.event_type"></code></td>
+                                                <td>
+                                                    <span class="badge" 
+                                                          :class="{
+                                                              'bg-success': log.action === 'start',
+                                                              'bg-danger': log.action === 'stop',
+                                                              'bg-warning': log.action === 'restart'
+                                                          }"
+                                                          x-text="log.action"></span>
+                                                </td>
+                                                <td>
+                                                    <span class="badge"
+                                                          :class="{
+                                                              'bg-success': log.status === 'success',
+                                                              'bg-danger': log.status === 'failed',
+                                                              'bg-secondary': log.status === 'pending'
+                                                          }"
+                                                          x-text="log.status"></span>
+                                                </td>
+                                                <td class="small" x-text="log.message"></td>
+                                                <td class="small text-muted" x-text="log.actor"></td>
+                                            </tr>
+                                        </template>
+                                    </tbody>
+                                </table>
+                            </div>
+                            <div class="text-center mt-2" x-show="activityLogs.length > 3">
+                                <button class="btn btn-sm btn-outline-primary" @click="showAllLogs = !showAllLogs">
+                                    <span x-text="showAllLogs ? 'Show Less' : 'Show All (' + activityLogs.length + ')'"></span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Services Section with collapse button -->
+            <div class="row mt-4">
+                <div class="col-md-12">
+                    <div class="stat-card" x-data="servicesManager()" x-init="init()">
+                        <div class="d-flex justify-content-between align-items-center mb-3">
+                            <h5 class="mb-0"><i class="fas fa-cogs"></i> Services</h5>
+                            <button class="btn btn-sm btn-outline-secondary" @click="servicesCollapsed = !servicesCollapsed">
+                                <i class="fas" :class="servicesCollapsed ? 'fa-chevron-down' : 'fa-chevron-up'"></i>
+                                <span x-text="servicesCollapsed ? 'Expand' : 'Collapse'"></span>
+                            </button>
+                        </div>
+                        
+                        <div x-show="!servicesCollapsed" 
+                             x-transition:enter="transition ease-out duration-300"
+                             x-transition:enter-start="opacity-0 transform scale-95"
+                             x-transition:enter-end="opacity-100 transform scale-100"
+                             x-transition:leave="transition ease-in duration-200"
+                             x-transition:leave-start="opacity-100 transform scale-100"
+                             x-transition:leave-end="opacity-0 transform scale-95">
+
+            <div class="row mt-4">
+                <div class="col-md-12">
+                    <div class="stat-card" x-data="servicesManager()" x-init="init()">
+                        <h5><i class="fas fa-cogs"></i> Services</h5>
+                        
+                        <!-- Filter Bar -->
+                        <div class="row mb-3 align-items-center" x-show="!loading && services.length > 0">
+                            <div class="col-md-6 mb-2 mb-md-0">
+                                <div class="input-group">
+                                    <span class="input-group-text bg-white"><i class="fas fa-search"></i></span>
+                                    <input 
+                                        type="text" 
+                                        x-model="searchQuery" 
+                                        class="form-control" 
+                                        placeholder="Search by name or description...">
+                                </div>
+                            </div>
+                            <div class="col-md-3">
+                                <select x-model="statusFilter" class="form-select">
+                                    <option value="all">All Statuses</option>
+                                    <option value="running">Running</option>
+                                    <option value="stopped">Stopped</option>
+                                    <option value="unknown">Unknown</option>
+                                </select>
+                            </div>
+                            <div class="col-md-3 text-end">
+                                <span class="text-muted small">
+                                    Found: <span x-text="filteredServices.length"></span> / <span x-text="services.length"></span>
+                                </span>
+                            </div>
+                        </div>
+
+                        <template x-if="loading">
+                            <div class="text-center py-3">
+                                <div class="spinner-border spinner-border-sm text-primary"></div>
+                                <span class="ms-2">Loading services...</span>
+                            </div>
+                        </template>
+                        
+                        <template x-if="error">
+                            <div class="alert alert-warning">
+                                <i class="fas fa-exclamation-triangle"></i> <span x-text="error"></span>
+                            </div>
+                        </template>
+                        
+                        <template x-if="!loading && !error && services.length === 0">
+                            <div class="alert alert-info">
+                                <i class="fas fa-info-circle"></i> No services discovered yet. Services are scanned every 5 minutes.
+                            </div>
+                        </template>
+                        
+                        <template x-if="!loading && services.length > 0">
+                            <div>
+                                <div class="table-responsive">
+                                    <table class="table table-hover">
+                                        <thead>
+                                            <tr>
+                                                <th width="5%"><i class="fas fa-circle"></i></th>
+                                                <th width="25%">Service Name</th>
+                                                <th width="35%">Description</th>
+                                                <th width="10%">Status</th>
+                                                <th width="10%">Enabled</th>
+                                                <th width="15%">Actions</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            <!-- Используем filteredServices для вывода -->
+                                            <template x-for="service in filteredServices" :key="service.id">
+                                                <tr>
+                                                    <td>
+                                                        <i class="fas" :class="getServiceIcon(service.service_type)"></i>
+                                                    </td>
+                                                    <td>
+                                                        <!-- Применяем decodeText к имени -->
+                                                        <strong x-text="decodeText(service.name)"></strong>
+                                                    </td>
+                                                    <td>
+                                                        <!-- Применяем decodeText к описанию -->
+                                                        <small class="text-muted" x-text="decodeText(service.display_name || service.description)"></small>
+                                                    </td>
+                                                    <td>
+                                                        <span class="badge" :class="getStatusBadgeClass(service.status)" x-text="service.status"></span>
+                                                    </td>
+                                                    <td>
+                                                        <span x-show="service.enabled" class="text-success"><i class="fas fa-check"></i></span>
+                                                        <span x-show="!service.enabled" class="text-muted"><i class="fas fa-times"></i></span>
+                                                    </td>
+                                                    <td>
+                                                        <div class="btn-group btn-group-sm" role="group">
+                                                            <button 
+                                                                @click="controlService(service.id, 'start')" 
+                                                                class="btn btn-outline-success"
+                                                                :disabled="controlling === service.id || service.status === 'running'"
+                                                                title="Start">
+                                                                <i class="fas fa-play"></i>
+                                                            </button>
+                                                            <button 
+                                                                @click="controlService(service.id, 'restart')" 
+                                                                class="btn btn-outline-primary"
+                                                                :disabled="controlling === service.id"
+                                                                title="Restart">
+                                                                <i class="fas fa-redo"></i>
+                                                            </button>
+                                                            <button 
+                                                                @click="controlService(service.id, 'stop')" 
+                                                                class="btn btn-outline-danger"
+                                                                :disabled="controlling === service.id || service.status === 'stopped'"
+                                                                title="Stop">
+                                                                <i class="fas fa-stop"></i>
+                                                            </button>
+                                                        </div>
+                                                        <span x-show="controlling === service.id" class="ms-2">
+                                                            <div class="spinner-border spinner-border-sm"></div>
+                                                        </span>
+                                                    </td>
+                                                </tr>
+                                            </template>
+                                            
+                                            <!-- Сообщение, если фильтры ничего не нашли -->
+                                            <tr x-show="filteredServices.length === 0">
+                                                <td colspan="6" class="text-center text-muted py-3">
+                                                    No services match your search.
+                                                </td>
+                                            </tr>
+                                        </tbody>
+                                    </table>
+                                </div>
+                                <div class="text-muted small mt-2">
+                                    <i class="fas fa-info-circle"></i> Showing <span x-text="filteredServices.length"></span> services. Last updated: <span x-text="new Date().toLocaleTimeString()"></span>
+                                </div>
+                            </div>
+                        </template>
+                        </div> <!-- End of collapsible services section -->
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </template>
+</div>
+<script>
+function agentDetail() {
+    return {
+        agent: null,
+        activities: [],
+        activityLogs: [],
+        showAllLogs: false,
+        agentId: '{{.AgentID}}',
+        init() {
+            this.loadAgent();
+            this.loadActivities();
+            setInterval(() => {
+                this.loadAgent();
+                this.loadActivities();
+            }, 10000);
+        },
+        async loadAgent() {
+            const res = await fetch('/api/v1/agents/' + this.agentId);
+            const data = await res.json();
+            this.agent = data.data || data;
+        },
+        async loadActivities() {
+            const res = await fetch('/api/v1/agents/' + this.agentId + '/activity');
+            const data = await res.json();
+            this.activityLogs = data || [];
+        },
+        getActivityLabel(type) {
+            const labels = {
+                'registered': 'Agent Registered',
+                'approved': 'Agent Approved',
+                'connected': 'Agent Connected',
+                'disconnected': 'Agent Disconnected',
+                'reconnected': 'Agent Reconnected',
+                'status_changed': 'Status Changed'
+            };
+            return labels[type] || type;
+        },
+        getActivityColor(type) {
+            const colors = {
+                'registered': 'success',
+                'approved': 'primary',
+                'connected': 'info',
+                'disconnected': 'danger',
+                'reconnected': 'success',
+                'status_changed': 'warning'
+            };
+            return colors[type] || 'secondary';
+        },
+        getPlatformIcon(p) {
+            const i = {'windows':'fa-windows','linux':'fa-linux','darwin':'fa-apple'};
+            return i[(p || '').toLowerCase()] || 'fa-server';
+        },
+        formatBytes(b) {
+            if (!b || b <= 0) return 'N/A';
+            const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+            let i = 0;
+            let val = b;
+            while (val >= 1024 && i < units.length - 1) {
+                val /= 1024;
+                i++;
+            }
+            return val.toFixed(1) + ' ' + units[i];
+        },
+        formatDateFull(dateStr) {
+            if (!dateStr) return 'N/A';
+            return new Date(dateStr).toLocaleString();
+        },
+        async approveAgent() {
+            if (!confirm('Approve?')) return;
+            const res = await fetch('/api/v1/agents/'+this.agentId+'/approve', {method:'POST'});
+            if (res.ok) { this.loadAgent(); alert('Approved!'); }
+        },
+        async deleteAgent() {
+            if (!confirm('Delete?')) return;
+            const res = await fetch('/api/v1/agents/'+this.agentId, {method:'DELETE'});
+            if (res.ok) { window.location.href = '/agents'; }
+        }
+    }
+}
+
+function commandExecutor() {
+    return {
+        command: '',
+        timeout: 30,
+        executing: false,
+        result: null,
+        commandId: null,
+        pollInterval: null,
+
+        async execute() {
+            if (!this.command.trim()) return;
+
+            this.executing = true;
+            this.result = null;
+            this.commandId = null;
+
+            try {
+                // Create command
+                const createRes = await fetch('/api/v1/agents/{{.AgentID}}/execute', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({
+                        command: this.command,
+                        timeout_seconds: this.timeout
+                    })
+                });
+
+                if (!createRes.ok) {
+                    throw new Error('Failed to create command');
+                }
+
+                const createData = await createRes.json();
+                this.commandId = createData.data.id;
+
+                // Poll for result
+                this.pollForResult();
+
+            } catch (err) {
+                alert('Error: ' + err.message);
+                this.executing = false;
+            }
+        },
+
+        async pollForResult() {
+            const maxAttempts = 60; // 60 attempts * 2 seconds = 2 minutes max
+            let attempts = 0;
+
+            const poll = async () => {
+                if (attempts >= maxAttempts) {
+                    this.executing = false;
+                    this.result = {
+                        status: 'timeout',
+                        error: 'Polling timeout - command may still be running'
+                    };
+                    return;
+                }
+
+                attempts++;
+
+                try {
+                    const res = await fetch('/api/v1/commands/' + this.commandId);
+                    const data = await res.json();
+                    const cmd = data.data;
+
+                    if (cmd.status === 'completed' || cmd.status === 'failed') {
+                        this.result = cmd;
+                        this.executing = false;
+                    } else {
+                        // Keep polling
+                        setTimeout(poll, 2000);
+                    }
+                } catch (err) {
+                    console.error('Poll error:', err);
+                    setTimeout(poll, 2000);
+                }
+            };
+
+            poll();
+        }
+    };
+}
+
+function servicesManager() {
+    return {
+        services: [],
+        loading: true,
+        error: null,
+        controlling: null,
+        agentId: '{{.AgentID}}',
+        servicesCollapsed: false,  // Добавлено для сворачивания секции
+        
+        // Поля для фильтрации
+        searchQuery: '',
+        statusFilter: 'all',
+
+        // Вычисляемое свойство для отфильтрованного списка
+        get filteredServices() {
+            return this.services.filter(s => {
+                const searchLower = this.searchQuery.toLowerCase();
+                const nameMatch = (s.name || '').toLowerCase().includes(searchLower);
+                const descMatch = (s.description || '').toLowerCase().includes(searchLower);
+                
+                const matchesSearch = nameMatch || descMatch;
+                const matchesStatus = this.statusFilter === 'all' || s.status === this.statusFilter;
+                
+                return matchesSearch && matchesStatus;
+            });
+        },
+
+        async init() {
+            await this.loadServices();
+            setInterval(() => this.loadServices(), 30000);
+        },
+
+        async loadServices() {
+            try {
+                const response = await fetch(`/api/v1/agents/${this.agentId}/services`);
+                if (!response.ok) throw new Error('Failed to fetch services');
+                const json = await response.json();
+                this.services = json.data || json;
+                this.loading = false;
+            } catch (err) {
+                console.error('Error loading services:', err);
+                this.error = err.message;
+                this.loading = false;
+            }
+        },
+
+        async controlService(serviceId, action) {
+            if (!confirm(`Are you sure you want to ${action} this service?`)) return;
+
+            this.controlling = serviceId;
+            try {
+                const response = await fetch(`/api/v1/services/${serviceId}/${action}`, {
+                    method: 'POST'
+                });
+                if (!response.ok) throw new Error(`Failed to ${action} service`);
+                const result = await response.json();
+                alert(`Service ${action} command sent! Command ID: ${result.command_id}`);
+                setTimeout(() => this.loadServices(), 2000);
+            } catch (err) {
+                console.error(`Error ${action} service:`, err);
+                alert(`Error: ${err.message}`);
+            } finally {
+                this.controlling = null;
+            }
+        },
+
+        getStatusBadgeClass(status) {
+            const map = {
+                'running': 'bg-success',
+                'stopped': 'bg-secondary',
+                'failed': 'bg-danger',
+                'unknown': 'bg-warning'
+            };
+            return map[status] || 'bg-secondary';
+        },
+
+        getServiceIcon(type) {
+            const map = {
+                'systemd': 'fa-cog',
+                'windows-service': 'fa-server',
+                'docker': 'fa-docker'
+            };
+            return map[type] || 'fa-server';
+        },
+
+        // Функция для исправления кракозябр (Windows-1251 -> UTF-8)
+        decodeText(text) {
+            if (!text) return '';
+            // Если текст уже нормальный, в нем не будет символов-заменителей \uFFFD
+            // Простейшая эвристика: если есть символы с кодами > 127, пробуем перекодировать
+            try {
+                const bytes = new Uint8Array([...text].map(c => c.charCodeAt(0)));
+                // Декодируем как Windows-1251
+                return new TextDecoder('windows-1251').decode(bytes);
+            } catch (e) {
+                return text;
+            }
+        }
+    };
+}
+</script>
+{{end}}

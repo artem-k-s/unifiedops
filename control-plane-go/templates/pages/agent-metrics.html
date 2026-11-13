@@ -1,0 +1,140 @@
+{{define "content"}}
+<div x-data="agentMetrics()">
+    <div class="row mb-4">
+        <div class="col-md-12">
+            <a href="/metrics" class="btn btn-outline-secondary">
+                <i class="fas fa-arrow-left"></i> Back to Metrics
+            </a>
+        </div>
+    </div>
+
+    <template x-if="!agent">
+        <div class="text-center py-5"><div class="spinner-border text-primary"></div></div>
+    </template>
+
+    <template x-if="agent">
+        <div>
+            <!-- Agent Header -->
+            <div class="row mb-4">
+                <div class="col-md-12">
+                    <div class="stat-card">
+                        <h3 x-text="agent.hostname + ' - Performance Metrics'"></h3>
+                        <p class="text-muted mb-0">
+                            <i class="fab" :class="getPlatformIcon(agent.platform)"></i>
+                            <span x-text="agent.platform + ' / ' + agent.architecture"></span>
+                            <span class="ms-3">
+                                <span class="badge-status" :class="agent.status" x-text="agent.status"></span>
+                            </span>
+                        </p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Quick Stats -->
+            <div class="row mb-4">
+                <div class="col-md-3">
+                    <div class="stat-card">
+                        <h6><i class="fas fa-microchip"></i> CPU</h6>
+                        <div class="value text-primary" x-text="metrics.cpu_usage + '%'"></div>
+                        <div class="label">Current Usage</div>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <div class="stat-card">
+                        <h6><i class="fas fa-memory"></i> Memory</h6>
+                        <div class="value text-success" x-text="metrics.memory_usage + '%'"></div>
+                        <div class="label">Used</div>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <div class="stat-card">
+                        <h6><i class="fas fa-hdd"></i> Disk</h6>
+                        <div class="value text-warning" x-text="metrics.disk_usage + '%'"></div>
+                        <div class="label">Used</div>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <div class="stat-card">
+                        <h6><i class="fas fa-network-wired"></i> Network</h6>
+                        <div class="value text-info" x-text="formatBytesShort(metrics.network_rx)"></div>
+                        <div class="label">Received</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Grafana Embed (Coming soon) -->
+            <div class="row">
+                <div class="col-md-12">
+                    <div class="stat-card">
+                        <h5 class="mb-3"><i class="fas fa-chart-area"></i> Detailed Metrics</h5>
+                        <div class="alert alert-info">
+                            <i class="fas fa-info-circle"></i>
+                            Grafana dashboard integration coming soon. 
+                            Real-time metrics collection in progress.
+                        </div>
+                        <div class="text-center py-4">
+                            <a href="http://localhost:3001" target="_blank" class="btn btn-primary">
+                                <i class="fas fa-external-link-alt"></i> Open Grafana
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </template>
+</div>
+
+<script>
+function agentMetrics() {
+    return {
+        agent: null,
+        metrics: {
+            cpu_usage: 0,
+            memory_usage: 0,
+            disk_usage: 0,
+            network_rx: 0,
+            network_tx: 0
+        },
+        agentId: '{{.AgentID}}',
+        
+        init() {
+            this.loadAgent();
+            this.loadMetrics();
+            setInterval(() => {
+                this.loadAgent();
+                this.loadMetrics();
+            }, 5000);
+        },
+        
+        async loadAgent() {
+            const res = await fetch('/api/v1/agents/' + this.agentId);
+            const data = await res.json();
+            this.agent = data.data || data;
+        },
+        
+        async loadMetrics() {
+            // Simulate metrics for now
+            // TODO: Get real metrics from Prometheus or agent
+            this.metrics = {
+                cpu_usage: Math.floor(Math.random() * 100),
+                memory_usage: Math.floor(Math.random() * 100),
+                disk_usage: Math.floor(Math.random() * 100),
+                network_rx: Math.floor(Math.random() * 1000000000),
+                network_tx: Math.floor(Math.random() * 1000000000)
+            };
+        },
+        
+        getPlatformIcon(p) {
+            const i = {'windows':'fa-windows','linux':'fa-linux','darwin':'fa-apple'};
+            return i[p.toLowerCase()] || 'fa-server';
+        },
+        
+        formatBytesShort(bytes) {
+            if (bytes > 1073741824) return (bytes / 1073741824).toFixed(1) + ' GB';
+            if (bytes > 1048576) return (bytes / 1048576).toFixed(1) + ' MB';
+            return (bytes / 1024).toFixed(1) + ' KB';
+        }
+    }
+}
+</script>
+{{end}}

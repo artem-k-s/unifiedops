@@ -1,0 +1,217 @@
+-- AI-DevOps Database Initialization
+
+-- Create tenants table
+CREATE TABLE IF NOT EXISTS tenants (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    name VARCHAR(255) NOT NULL,
+    slug VARCHAR(255) UNIQUE NOT NULL,
+    status VARCHAR(50) NOT NULL DEFAULT 'active',
+    created_at TIMESTAMP NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMP NOT NULL DEFAULT NOW()
+);
+
+-- Create users table
+CREATE TABLE IF NOT EXISTS users (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    tenant_id UUID NOT NULL REFERENCES tenants(id),
+    username VARCHAR(255) NOT NULL,
+    email VARCHAR(255) NOT NULL,
+    first_name VARCHAR(255),
+    last_name VARCHAR(255),
+    organization VARCHAR(255), -- Deprecated: kept for backward compatibility
+    organization_id UUID, -- NEW: references organizations table
+    password_hash VARCHAR(255) NOT NULL,
+    role VARCHAR(50) NOT NULL DEFAULT 'viewer',
+    status VARCHAR(50) NOT NULL DEFAULT 'active',
+    last_login TIMESTAMP,
+    created_at TIMESTAMP NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMP NOT NULL DEFAULT NOW(),
+    UNIQUE(tenant_id, username)
+);
+
+-- Create organizations table
+CREATE TABLE IF NOT EXISTS organizations (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    tenant_id UUID NOT NULL REFERENCES tenants(id),
+    name VARCHAR(255) NOT NULL,
+    slug VARCHAR(255) NOT NULL,
+    description TEXT,
+    status VARCHAR(50) NOT NULL DEFAULT 'active',
+    created_at TIMESTAMP NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMP NOT NULL DEFAULT NOW(),
+    UNIQUE(tenant_id, slug)
+);
+
+CREATE INDEX IF NOT EXISTS idx_organizations_tenant_id ON organizations(tenant_id);
+CREATE INDEX IF NOT EXISTS idx_organizations_status ON organizations(status);
+
+-- Add foreign key to users after organizations table is created
+ALTER TABLE users ADD CONSTRAINT fk_users_organization 
+    FOREIGN KEY (organization_id) REFERENCES organizations(id);
+    
+CREATE INDEX IF NOT EXISTS idx_users_organization_id ON users(organization_id);
+
+-- Create sessions table for web authentication
+CREATE TABLE IF NOT EXISTS sessions (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    session_token VARCHAR(255) UNIQUE NOT NULL,
+    ip_address INET,
+    user_agent TEXT,
+    expires_at TIMESTAMP NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT NOW(),
+    last_activity TIMESTAMP NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_sessions_token ON sessions(session_token);
+CREATE INDEX IF NOT EXISTS idx_sessions_user_id ON sessions(user_id);
+CREATE INDEX IF NOT EXISTS idx_sessions_expires_at ON sessions(expires_at);
+
+-- Create agents table
+CREATE TABLE IF NOT EXISTS agents (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    tenant_id UUID NOT NULL REFERENCES tenants(id),
+    hostname VARCHAR(255) NOT NULL,
+    ip_address INET,
+    platform VARCHAR(50) NOT NULL,
+    architecture VARCHAR(50),
+    os_name VARCHAR(255),
+    os_version VARCHAR(255),
+    agent_version VARCHAR(50),
+    status VARCHAR(50) NOT NULL DEFAULT 'pending',
+    last_heartbeat TIMESTAMP,
+    csr TEXT,
+    certificate TEXT,
+    certificate_expires_at TIMESTAMP,
+    registered_at TIMESTAMP NOT NULL DEFAULT NOW(),
+    approved_at TIMESTAMP,
+    approved_by UUID REFERENCES users(id),
+    cpu_count INTEGER,
+    memory_total BIGINT,
+    tags TEXT[],
+    metadata JSONB,
+    created_at TIMESTAMP NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMP NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_agents_status ON agents(status);
+CREATE INDEX IF NOT EXISTS idx_agents_tenant_id ON agents(tenant_id);
+
+-- Create jobs table
+CREATE TABLE IF NOT EXISTS jobs (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    tenant_id UUID NOT NULL REFERENCES tenants(id),
+    job_type VARCHAR(100) NOT NULL,
+    target_type VARCHAR(50) NOT NULL,
+    target_ids UUID[],
+    payload JSONB NOT NULL,
+    status VARCHAR(50) NOT NULL DEFAULT 'pending',
+    created_by UUID REFERENCES users(id),
+    created_at TIMESTAMP NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMP NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_jobs_status ON jobs(status);
+
+-- Activity Log для агентов
+CREATE TABLE IF NOT EXISTS agent_activity_log (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    agent_id UUID NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
+    event_type VARCHAR(50) NOT NULL,
+    event_message TEXT,
+    metadata JSONB,
+    created_at TIMESTAMP NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_agent_activity_log_agent_id ON agent_activity_log(agent_id);
+CREATE INDEX IF NOT EXISTS idx_agent_activity_log_created_at ON agent_activity_log(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_agent_activity_log_event_type ON agent_activity_log(event_type);
+
+-- Create job_executions table
+CREATE TABLE IF NOT EXISTS job_executions (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    job_id UUID NOT NULL REFERENCES jobs(id),
+    agent_id UUID NOT NULL REFERENCES agents(id),
+    status VARCHAR(50) NOT NULL DEFAULT 'pending',
+    started_at TIMESTAMP,
+    completed_at TIMESTAMP,
+    stdout TEXT,
+    stderr TEXT,
+    exit_code INTEGER,
+    created_at TIMESTAMP NOT NULL DEFAULT NOW()
+);
+
+-- Create audit_log table
+CREATE TABLE IF NOT EXISTS audit_log (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    tenant_id UUID REFERENCES tenants(id),
+    user_id UUID REFERENCES users(id),
+    action VARCHAR(100) NOT NULL,
+    resource_type VARCHAR(50),
+    resource_id UUID,
+    details JSONB,
+    ip_address INET,
+    result VARCHAR(50) NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_audit_log_created_at ON audit_log(created_at);
+
+-- Insert default tenant
+INSERT INTO tenants (id, name, slug, status)
+VALUES ('00000000-0000-0000-0000-000000000001', 'Default', 'default', 'active')
+ON CONFLICT (id) DO NOTHING;
+
+-- Insert default organizations
+INSERT INTO organizations (id, tenant_id, name, slug, description, status)
+VALUES 
+    ('00000000-0000-0000-0000-000000000011', '00000000-0000-0000-0000-000000000001', 'Default Organization', 'default-organization', 'Default organization for initial setup', 'active'),
+    ('00000000-0000-0000-0000-000000000012', '00000000-0000-0000-0000-000000000001', 'Client A', 'client-a', 'Sample client organization A', 'active'),
+    ('00000000-0000-0000-0000-000000000013', '00000000-0000-0000-0000-000000000001', 'Client B', 'client-b', 'Sample client organization B', 'active'),
+    ('00000000-0000-0000-0000-000000000014', '00000000-0000-0000-0000-000000000001', 'Client C', 'client-c', 'Sample client organization C', 'active')
+ON CONFLICT (tenant_id, slug) DO NOTHING;
+
+-- Insert default admin user (password: admin123)
+INSERT INTO users (tenant_id, username, email, password_hash, role, organization_id)
+VALUES (
+    '00000000-0000-0000-0000-000000000001',
+    'admin',
+    'admin@localhost',
+    '$2a$10$ZrVmFpTetv4YyERnXWHHB.IXx9nXkacgt6qqoNc.GwSCqo.yu6h6W',
+    'admin',
+    '00000000-0000-0000-0000-000000000011' -- Default Organization
+)
+ON CONFLICT (tenant_id, username) DO NOTHING;
+
+-- Grant permissions
+GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO aidevops;
+GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO aidevops;
+
+-- Create API keys table for agent authentication
+CREATE TABLE IF NOT EXISTS api_keys (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    tenant_id UUID NOT NULL REFERENCES tenants(id),
+    key VARCHAR(255) UNIQUE NOT NULL,
+    name VARCHAR(255) NOT NULL,
+    description TEXT,
+    status VARCHAR(50) NOT NULL DEFAULT 'active',
+    expires_at TIMESTAMP,
+    created_by UUID REFERENCES users(id),
+    created_at TIMESTAMP NOT NULL DEFAULT NOW(),
+    last_used_at TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_api_keys_key ON api_keys(key);
+CREATE INDEX IF NOT EXISTS idx_api_keys_status ON api_keys(status);
+
+-- Insert default API key for agents
+INSERT INTO api_keys (tenant_id, key, name, description, status, created_by)
+VALUES (
+    '00000000-0000-0000-0000-000000000001',
+    'aidevops_default_agent_key_change_me_in_production',
+    'Default Agent API Key',
+    'Default API key for agent authentication. Change this in production!',
+    'active',
+    (SELECT id FROM users WHERE username = 'admin' LIMIT 1)
+)
+ON CONFLICT (key) DO NOTHING;

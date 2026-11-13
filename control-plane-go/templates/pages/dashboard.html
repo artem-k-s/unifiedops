@@ -1,0 +1,187 @@
+{{define "content"}}
+<div x-data="dashboard()" x-init="init()">
+    <!-- Organization Selector -->
+    <div class="row mb-3">
+        <div class="col-md-4">
+            <label class="form-label">Organization</label>
+            <select class="form-select" x-model="currentOrg" @change="loadAgents()">
+                <option value="">All Organizations</option>
+                <template x-for="org in organizations" :key="org.id">
+                    <option :value="org.id" x-text="org.name"></option>
+                </template>
+            </select>
+        </div>
+    </div>
+
+    <!-- Stats Cards -->
+    <div class="row mb-4">
+        <div class="col-md-3">
+            <div class="stat-card">
+                <h6>Total Agents</h6>
+                <div class="value" x-text="stats.total_agents || 0"></div>
+                <div class="label">Registered</div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="stat-card">
+                <h6>Active Agents</h6>
+                <div class="value text-success" x-text="stats.active_agents || 0"></div>
+                <div class="label">Online now</div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="stat-card">
+                <h6>Pending Approval</h6>
+                <div class="value text-warning" x-text="stats.pending_agents || 0"></div>
+                <div class="label">Awaiting</div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="stat-card">
+                <h6>System Health</h6>
+                <div class="value text-info">
+                    <i class="fas fa-heartbeat"></i>
+                </div>
+                <div class="label" x-text="uptime"></div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Recent Agents Table -->
+    <div class="table-responsive">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <h5 class="mb-0">Recent Agents</h5>
+            <a href="/agents" class="btn btn-sm btn-primary">View All</a>
+        </div>
+        
+        <table class="table table-hover">
+            <thead>
+                <tr>
+                    <th>Hostname</th>
+                    <th>Platform</th>
+                    <th>Status</th>
+                    <th>IP Address</th>
+                    <th>Last Seen</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                <template x-for="agent in agents" :key="agent.id">
+                    <tr>
+                        <td>
+                            <strong x-text="agent.hostname"></strong>
+                        </td>
+                        <td>
+                            <i class="fab" :class="getPlatformIcon(agent.platform)"></i>
+                            <span x-text="agent.platform"></span>
+                        </td>
+                        <td>
+                            <span class="badge-status" :class="agent.status" x-text="agent.status"></span>
+                        </td>
+                        <td x-text="agent.ip_address"></td>
+                        <td x-text="formatDate(agent.last_heartbeat)"></td>
+                        <td>
+                            <a :href="'/agents/' + agent.id" class="btn btn-sm btn-outline-primary">
+                                <i class="fas fa-eye"></i>
+                            </a>
+                            <button x-show="agent.status === 'pending'" 
+                                    @click="approveAgent(agent.id)"
+                                    class="btn btn-sm btn-success">
+                                <i class="fas fa-check"></i>
+                            </button>
+                        </td>
+                    </tr>
+                </template>
+                <tr x-show="agents.length === 0">
+                    <td colspan="6" class="text-center text-muted">No agents registered yet</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<script>
+function dashboard() {
+    return {
+        organizations: [],
+        currentOrg: '',
+        stats: {},
+        agents: [],
+        uptime: '-',
+        
+        init() {
+            this.loadOrganizations();
+            this.loadData();
+            setInterval(() => this.loadData(), 5000);
+        },
+        
+        async loadOrganizations() {
+            try {
+                const res = await fetch('/api/v1/organizations');
+                const data = await res.json();
+                this.organizations = data.data || [];
+            } catch (error) {
+                console.error('Failed to load organizations:', error);
+            }
+        },
+        
+        async loadData() {
+            try {
+                let agentsUrl = '/api/v1/agents';
+                let statsUrl = '/api/v1/stats';
+                if (this.currentOrg) {
+                    agentsUrl = `/api/v1/organizations/${this.currentOrg}/agents`;
+                    statsUrl = `/api/v1/stats?organization_id=${this.currentOrg}`;
+                }
+                
+                const [statsRes, agentsRes, metricsRes] = await Promise.all([
+                    fetch(statsUrl),
+                    fetch(agentsUrl),
+                    fetch('/api/v1/metrics')
+                ]);
+                
+                this.stats = await statsRes.json();
+                const agentsData = await agentsRes.json();
+                this.agents = (agentsData.data || []).slice(0, 10);
+                
+                const metrics = await metricsRes.json();
+                const hours = (metrics.system.uptime_seconds / 3600).toFixed(1);
+                this.uptime = `Uptime: ${hours}h`;
+            } catch (error) {
+                console.error('Failed to load data:', error);
+            }
+        },
+        
+        getPlatformIcon(platform) {
+            const icons = {
+                'windows': 'fa-windows',
+                'linux': 'fa-linux',
+                'darwin': 'fa-apple'
+            };
+            return icons[platform.toLowerCase()] || 'fa-server';
+        },
+        
+        formatDate(dateStr) {
+            if (!dateStr) return 'Never';
+            const date = new Date(dateStr);
+            const now = new Date();
+            const diff = Math.floor((now - date) / 1000);
+            
+            if (diff < 60) return 'Just now';
+            if (diff < 3600) return Math.floor(diff / 60) + 'm ago';
+            if (diff < 86400) return Math.floor(diff / 3600) + 'h ago';
+            return Math.floor(diff / 86400) + 'd ago';
+        },
+        
+        async approveAgent(id) {
+            try {
+                await fetch(`/api/v1/agents/${id}/approve`, { method: 'POST' });
+                this.loadData();
+            } catch (error) {
+                alert('Failed to approve agent');
+            }
+        }
+    }
+}
+</script>
+{{end}}
