@@ -3,8 +3,10 @@ package client
 import (
 	"context"
 	"crypto/tls"
+	"crypto/x509"
 	"fmt"
 	"log"
+	"os"
 	"time"
 
 	agentv1 "github.com/ai-devops/infra-agent/pkg/proto"
@@ -18,6 +20,8 @@ type GRPCClient struct {
 	client agentv1.AgentServiceClient
 }
 
+// NewGRPCClient creates a new gRPC client
+// Deprecated: Use NewGRPCClientWithMTLS for production
 func NewGRPCClient(serverAddr string, useTLS bool) (*GRPCClient, error) {
 	var opts []grpc.DialOption
 
@@ -33,6 +37,47 @@ func NewGRPCClient(serverAddr string, useTLS bool) (*GRPCClient, error) {
 	}
 
 	conn, err := grpc.Dial(serverAddr, opts...)
+	if err != nil {
+		return nil, fmt.Errorf("failed to connect: %w", err)
+	}
+
+	client := agentv1.NewAgentServiceClient(conn)
+
+	return &GRPCClient{
+		conn:   conn,
+		client: client,
+	}, nil
+}
+
+// NewGRPCClientWithMTLS creates a new gRPC client with mTLS support
+func NewGRPCClientWithMTLS(serverAddr, certFile, keyFile, caFile string) (*GRPCClient, error) {
+	// Load client certificate and key
+	cert, err := tls.LoadX509KeyPair(certFile, keyFile)
+	if err != nil {
+		return nil, fmt.Errorf("failed to load client certificate: %w", err)
+	}
+
+	// Load CA certificate for server verification
+	caCert, err := os.ReadFile(caFile)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read CA certificate: %w", err)
+	}
+
+	caCertPool := x509.NewCertPool()
+	if !caCertPool.AppendCertsFromPEM(caCert) {
+		return nil, fmt.Errorf("failed to parse CA certificate")
+	}
+
+	// TLS 1.3 configuration with mTLS
+	tlsConfig := &tls.Config{
+		Certificates: []tls.Certificate{cert},
+		RootCAs:      caCertPool,
+		MinVersion:   tls.VersionTLS13,
+	}
+
+	creds := credentials.NewTLS(tlsConfig)
+
+	conn, err := grpc.Dial(serverAddr, grpc.WithTransportCredentials(creds))
 	if err != nil {
 		return nil, fmt.Errorf("failed to connect: %w", err)
 	}
@@ -83,3 +128,4 @@ func (c *GRPCClient) StartHeartbeatLoop(agentID string, interval time.Duration) 
 		cancel()
 	}
 }
+

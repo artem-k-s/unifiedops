@@ -1,0 +1,17 @@
+{
+  "CN": "agent.aidevops.local",
+  "hosts": [],
+  "key": {
+    "algo": "rsa",
+    "size": 2048
+  },
+  "names": [
+    {
+      "C": "US",
+      "L": "San Francisco",
+      "O": "AI-DevOps",
+      "OU": "Infrastructure Agent",
+      "ST": "California"
+    }
+  ]
+}

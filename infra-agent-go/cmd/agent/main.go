@@ -33,7 +33,28 @@ func main() {
 	grpcAddr := flag.String("grpc", "localhost:9444", "Control Plane gRPC address")
 	otlpEndpoint := flag.String("otlp", "localhost:4317", "OpenTelemetry OTLP endpoint")
 	enableOtel := flag.Bool("enable-otel", true, "Enable OpenTelemetry")
+	
+	// TLS/mTLS flags
+	enableMTLS := flag.Bool("enable-mtls", false, "Enable mTLS for gRPC")
+	certFile := flag.String("cert", "/certs/clients/agent.pem", "Client certificate file")
+	keyFile := flag.String("key", "/certs/clients/agent-key.pem", "Client private key file")
+	caFile := flag.String("ca", "/certs/ca/ca.pem", "CA certificate file")
+	
 	flag.Parse()
+
+	// Override from environment variables
+	if env := os.Getenv("ENABLE_MTLS"); env != "" {
+		*enableMTLS = (env == "true" || env == "1")
+	}
+	if env := os.Getenv("CERT_FILE"); env != "" {
+		*certFile = env
+	}
+	if env := os.Getenv("KEY_FILE"); env != "" {
+		*keyFile = env
+	}
+	if env := os.Getenv("CA_FILE"); env != "" {
+		*caFile = env
+	}
 
 	// Load configuration
 	_, err := config.LoadConfig(*configPath)
@@ -86,10 +107,25 @@ func main() {
 
 	// Connect to Control Plane via gRPC
 	log.Printf("🔌 Connecting to Control Plane at %s...", *grpcAddr)
-	grpcClient, err := client.NewGRPCClient(*grpcAddr, false)
-	if err != nil {
-		log.Fatalf("Failed to connect: %v", err)
+	
+	var grpcClient *client.GRPCClient
+	var err error
+	
+	if *enableMTLS {
+		log.Println("🔒 Using mTLS for gRPC connection")
+		grpcClient, err = client.NewGRPCClientWithMTLS(*grpcAddr, *certFile, *keyFile, *caFile)
+		if err != nil {
+			log.Fatalf("Failed to connect with mTLS: %v", err)
+		}
+		log.Println("✅ Connected with mTLS (TLS 1.3 + client certificate)")
+	} else {
+		log.Println("⚠️  Using insecure gRPC connection (no mTLS)")
+		grpcClient, err = client.NewGRPCClient(*grpcAddr, false)
+		if err != nil {
+			log.Fatalf("Failed to connect: %v", err)
+		}
 	}
+	
 	defer grpcClient.Close()
 	log.Println("✅ Connected to Control Plane")
 

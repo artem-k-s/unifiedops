@@ -15,10 +15,13 @@ import (
 	"github.com/ai-devops/control-plane/internal/api/rest"
 	"github.com/ai-devops/control-plane/internal/database"
 	"github.com/ai-devops/control-plane/internal/telemetry"
+	"github.com/ai-devops/control-plane/internal/tlsconfig"
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/go-chi/cors"
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
+	grpclib "google.golang.org/grpc"
+	"google.golang.org/grpc/credentials"
 )
 
 func main() {
@@ -95,18 +98,52 @@ func main() {
 
 	go func() {
 		log.Printf("🌐 REST API listening on :%s", config.HTTPPort)
-		if err := httpServer.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-			log.Fatalf("HTTP server error: %v", err)
+		
+		if config.EnableTLS {
+			// HTTPS with TLS (no mTLS for web UI)
+			tlsConf, err := tlsconfig.HTTPServerConfig(config.TLSCertFile, config.TLSKeyFile)
+			if err != nil {
+				log.Fatalf("Failed to load TLS config: %v", err)
+			}
+			httpServer.TLSConfig = tlsConf
+			
+			log.Println("🔒 HTTPS enabled (TLS 1.3)")
+			if err := httpServer.ListenAndServeTLS("", ""); err != nil && err != http.ErrServerClosed {
+				log.Fatalf("HTTPS server error: %v", err)
+			}
+		} else {
+			log.Println("⚠️  Running in HTTP mode (insecure)")
+			if err := httpServer.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+				log.Fatalf("HTTP server error: %v", err)
+			}
 		}
 	}()
 
-	// Start gRPC server with telemetry
+	// Start gRPC server with telemetry and mTLS
 	lis, err := net.Listen("tcp", fmt.Sprintf(":%s", config.GRPCPort))
 	if err != nil {
 		log.Fatalf("Failed to listen on gRPC port: %v", err)
 	}
 
-	grpcServer := grpc.NewServerWithTelemetry(db, otel)
+	var grpcServer *grpc.Server
+	
+	if config.EnableTLS && config.EnableMTLS {
+		// mTLS for agent authentication
+		tlsConf, err := tlsconfig.ServerConfig(config.TLSCertFile, config.TLSKeyFile, config.TLSCAFile)
+		if err != nil {
+			log.Fatalf("Failed to load mTLS config: %v", err)
+		}
+		
+		log.Println("🔒 gRPC mTLS enabled (TLS 1.3 + client certificate verification)")
+		
+		// Convert tls.Config to grpc.ServerOption
+		creds := credentials.NewTLS(tlsConf)
+		grpcServer = grpc.NewServerWithTLS(db, otel, grpclib.Creds(creds))
+	} else {
+		log.Println("⚠️  gRPC running without mTLS (insecure)")
+		grpcServer = grpc.NewServerWithTelemetry(db, otel)
+	}
+	
 	go func() {
 		log.Printf("🔌 gRPC server listening on :%s", config.GRPCPort)
 		if err := grpcServer.Serve(lis); err != nil {
@@ -140,6 +177,12 @@ type Config struct {
 	HTTPPort    string
 	GRPCPort    string
 	JWTSecret   string
+	// TLS Configuration
+	EnableTLS       bool
+	TLSCertFile     string
+	TLSKeyFile      string
+	TLSCAFile       string
+	EnableMTLS      bool // mTLS for gRPC (agents)
 }
 
 func loadConfig() *Config {
@@ -149,6 +192,12 @@ func loadConfig() *Config {
 		HTTPPort:    getEnv("HTTP_PORT", "8443"),
 		GRPCPort:    getEnv("GRPC_PORT", "9443"),
 		JWTSecret:   getEnv("JWT_SECRET", "change-this-secret"),
+		// TLS Configuration
+		EnableTLS:       getEnvBool("ENABLE_TLS", false),
+		TLSCertFile:     getEnv("TLS_CERT_FILE", "/certs/server/server.pem"),
+		TLSKeyFile:      getEnv("TLS_KEY_FILE", "/certs/server/server-key.pem"),
+		TLSCAFile:       getEnv("TLS_CA_FILE", "/certs/ca/ca.pem"),
+		EnableMTLS:      getEnvBool("ENABLE_MTLS", false),
 	}
 }
 

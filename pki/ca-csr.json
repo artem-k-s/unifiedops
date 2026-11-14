@@ -1,0 +1,19 @@
+{
+  "CN": "AI-DevOps Root CA",
+  "key": {
+    "algo": "rsa",
+    "size": 4096
+  },
+  "names": [
+    {
+      "C": "US",
+      "L": "San Francisco",
+      "O": "AI-DevOps",
+      "OU": "Security",
+      "ST": "California"
+    }
+  ],
+  "ca": {
+    "expiry": "87600h"
+  }
+}

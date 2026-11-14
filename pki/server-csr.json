@@ -1,0 +1,23 @@
+{
+  "CN": "control-plane.aidevops.local",
+  "hosts": [
+    "control-plane",
+    "control-plane.aidevops.local",
+    "localhost",
+    "127.0.0.1",
+    "aidevops-control-plane-go"
+  ],
+  "key": {
+    "algo": "rsa",
+    "size": 2048
+  },
+  "names": [
+    {
+      "C": "US",
+      "L": "San Francisco",
+      "O": "AI-DevOps",
+      "OU": "Control Plane",
+      "ST": "California"
+    }
+  ]
+}

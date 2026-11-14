@@ -73,9 +73,18 @@ services:
       JWT_SECRET: change_this_in_production
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
       OTEL_SERVICE_NAME: ai-devops-control-plane
+      # TLS/mTLS Configuration
+      ENABLE_TLS: "false"    # Set to "true" to enable TLS
+      ENABLE_MTLS: "false"   # Set to "true" to enable mTLS for agents
+      TLS_CERT_FILE: /certs/server/server.pem
+      TLS_KEY_FILE: /certs/server/server-key.pem
+      TLS_CA_FILE: /certs/ca/ca.pem
     ports:
       - "8444:8444"
       - "9444:9444"
+    volumes:
+      # Mount PKI certificates (uncomment when TLS is enabled)
+      # - ../pki:/certs:ro
     depends_on:
       postgres:
         condition: service_healthy
