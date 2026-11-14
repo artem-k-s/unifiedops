@@ -82,7 +82,7 @@ services:
     ports:
       - "8444:8444"
       - "9444:9444"
-    volumes:
+    # volumes:
       # Mount PKI certificates (uncomment when TLS is enabled)
       # - ../pki:/certs:ro
     depends_on:

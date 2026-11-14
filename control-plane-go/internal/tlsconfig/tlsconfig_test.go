@@ -9,7 +9,7 @@ import (
 
 // Test certificate paths
 var (
-	testDataDir   = "../testdata/certs"
+	testDataDir   = "../../testdata/certs"
 	caCert        = filepath.Join(testDataDir, "ca/ca.pem")
 	serverCert    = filepath.Join(testDataDir, "server/server.pem")
 	serverKey     = filepath.Join(testDataDir, "server/server-key.pem")

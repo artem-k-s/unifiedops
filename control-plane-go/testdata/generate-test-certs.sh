@@ -4,8 +4,6 @@
 
 set -e
 
-TESTDATA_DIR="control-plane-go/testdata/certs"
-
 echo "🧪 Generating test certificates..."
 
 # Check if openssl is available
@@ -14,7 +12,8 @@ if ! command -v openssl &> /dev/null; then
     exit 1
 fi
 
-cd "$TESTDATA_DIR"
+# We're already in testdata directory
+cd certs
 
 # 1. Generate CA
 echo "1️⃣  Generating test CA..."
@@ -22,31 +21,32 @@ openssl req -x509 -newkey rsa:2048 -nodes \
     -keyout ca/ca-key.pem \
     -out ca/ca.pem \
     -days 365 \
-    -subj "/C=US/ST=Test/L=Test/O=AI-DevOps-Test/CN=Test CA"
+    -subj "//C=US/ST=Test/L=Test/O=AI-DevOps-Test/CN=Test CA"
 
 # 2. Generate Server Certificate
 echo "2️⃣  Generating test server certificate..."
 openssl req -newkey rsa:2048 -nodes \
     -keyout server/server-key.pem \
     -out server/server.csr \
-    -subj "/C=US/ST=Test/L=Test/O=AI-DevOps-Test/CN=localhost"
+    -subj "//C=US/ST=Test/L=Test/O=AI-DevOps-Test/CN=localhost"
 
-# Sign server certificate
+# Sign server certificate with SAN
+echo "subjectAltName=DNS:localhost,DNS:control-plane,IP:127.0.0.1" > server/server-ext.cnf
 openssl x509 -req -in server/server.csr \
     -CA ca/ca.pem -CAkey ca/ca-key.pem \
     -CAcreateserial \
     -out server/server.pem \
     -days 365 \
-    -extfile <(printf "subjectAltName=DNS:localhost,DNS:control-plane,IP:127.0.0.1")
+    -extfile server/server-ext.cnf
 
-rm server/server.csr
+rm server/server.csr server/server-ext.cnf
 
 # 3. Generate Client Certificate
 echo "3️⃣  Generating test client certificate..."
 openssl req -newkey rsa:2048 -nodes \
     -keyout client/client-key.pem \
     -out client/client.csr \
-    -subj "/C=US/ST=Test/L=Test/O=AI-DevOps-Test/CN=test-agent"
+    -subj "//C=US/ST=Test/L=Test/O=AI-DevOps-Test/CN=test-agent"
 
 # Sign client certificate
 openssl x509 -req -in client/client.csr \
@@ -63,17 +63,16 @@ openssl req -x509 -newkey rsa:2048 -nodes \
     -keyout client/invalid-key.pem \
     -out client/invalid.pem \
     -days 365 \
-    -subj "/C=US/ST=Test/L=Test/O=Evil-Org/CN=evil-agent"
-
-cd ../../..
+    -subj "//C=US/ST=Test/L=Test/O=Evil-Org/CN=evil-agent"
 
 echo ""
 echo "✅ Test certificates generated!"
 echo ""
 echo "📁 Files:"
-echo "   CA:      $TESTDATA_DIR/ca/ca.pem"
-echo "   Server:  $TESTDATA_DIR/server/server.pem + server-key.pem"
-echo "   Client:  $TESTDATA_DIR/client/client.pem + client-key.pem"
-echo "   Invalid: $TESTDATA_DIR/client/invalid.pem + invalid-key.pem"
+echo "   CA:      certs/ca/ca.pem"
+echo "   Server:  certs/server/server.pem + server-key.pem"
+echo "   Client:  certs/client/client.pem + client-key.pem"
+echo "   Invalid: certs/client/invalid.pem + invalid-key.pem"
 echo ""
 echo "⚠️  These are TEST certificates only - do not use in production!"
+
