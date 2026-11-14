@@ -72,18 +72,43 @@ make test-coverage      # Coverage report
 
 ## 📋 Следующие шаги
 
-### Приоритет 1: E2E Tests
-- 📋 Full agent lifecycle test
-- 📋 User management workflow test
+### 🔴 КРИТИЧЕСКИЙ ПРИОРИТЕТ: SECURITY (Phase 1)
+**Статус:** 🔴 NOT STARTED  
+**Срок:** 3 недели  
+**См. детали:** memory-bank/ROADMAP.md
 
-### Приоритет 2: CI/CD
-- 📋 GitHub Actions для автотестов
-- 📋 Pre-commit hooks
+**Week 1: TLS/mTLS Infrastructure**
+- [ ] Настроить CA (Certificate Authority)
+- [ ] Генерация сертификатов для Control Plane
+- [ ] Генерация клиентских сертификатов для агентов
+- [ ] Реализовать mTLS handshake
+- [ ] Миграция HTTP → HTTPS
 
-### Приоритет 3: Новая функциональность (С ТЕСТАМИ!)
-- 📋 Update/Delete users для org_admin + тесты
-- 📋 Job scheduling + тесты
-- 📋 Audit log + тесты
+**Week 2: Command Execution Security**
+- [ ] Whitelist команд (CRITICAL!)
+- [ ] Unprivileged user для агента
+- [ ] SELinux/AppArmor profiles
+- [ ] Audit log для всех команд
+- [ ] Rate limiting
+
+**Week 3: API Security**
+- [ ] API Key auth для gRPC
+- [ ] JWT tokens для Web API
+- [ ] Input validation middleware
+- [ ] Security audit
+
+### 🟠 Phase 2: Architecture Refactoring (после security)
+- 📋 Pluggable backends (VictoriaMetrics, Loki)
+- 📋 Agent minimization (UNIX philosophy)
+- 📋 One port API (убрать gRPC)
+
+### 🟡 Phase 3+: Features (после architecture)
+- 📋 i18n (EN + RU)
+- 📋 E2E Tests
+- 📋 CI/CD
+- 📋 GLPI Integration
+
+**См. полный roadmap:** memory-bank/ROADMAP.md (22 недели)
 
 ## 🔄 Git Status
 

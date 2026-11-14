@@ -110,17 +110,23 @@
 
 ## 🔄 В разработке
 
+### 🔴 SECURITY (CRITICAL - Phase 1)
+- 🔴 TLS/mTLS infrastructure (Week 1)
+- 🔴 Command execution security (Week 2)
+- 🔴 API security (Week 3)
+- ⚠️ **НЕ ГОТОВО К PRODUCTION БЕЗ ЭТОГО!**
+
 ### Agents Integration
 - 🔄 Реальная интеграция агентов (heartbeat, metrics)
 - 🔄 Тестирование command execution с реальными агентами
 - 🔄 Agent logs collection
 
 ### User Management
-- 🔄 Update пользователей для org_admin
-- 🔄 Delete пользователей для org_admin
+- 🔄 Update пользователей для org_admin (Week 13)
+- 🔄 Delete пользователей для org_admin (Week 13)
 
 ### Audit & Logging
-- 🔄 Расширенный audit log для действий org_admin
+- 🔴 Audit log для команд (Week 2 - CRITICAL)
 - 🔄 Activity log UI
 
 ## 📋 Планируется
