@@ -1,121 +1,61 @@
-# Active Context - Текущая работа
+# Active Context — Current Working State
 
-## 🎯 Текущая задача
+**Последнее обновление:** 2026-11-27  
+**Основание:** статический анализ переданного `ai-devops.zip`; исходный код не изменялся.
 
-### ✅ Users API с Multi-tenancy и RBAC - ЗАВЕРШЕНО (2026-11-13)
+## 1. Текущий фокус
+Подготовить репозиторий к дальнейшей разработке UnifiedOps:
+1. зафиксировать baseline;
+2. закрыть critical security blockers;
+3. согласовать единую схему миграций;
+4. укрепить границы Control Plane / Agent / Gateway / Providers;
+5. затем добавлять Inventory и Security Analyzer.
 
-**Статус:** ✅ Все тесты проходят (8/8 PASS - 100%)
+## 2. Что обнаружено
+- Git branch `master`; HEAD `fa34d8e` (`docs: add final master plan with complete architecture and roadmap`).
+- Git remote в архиве не настроен.
+- Go modules: `control-plane-go/` и `infra-agent-go/`; оба объявляют `go 1.26.0`.
+- Control Plane: Go, Chi, pgx, REST, gRPC, HTML templates.
+- Agent: Go, gRPC client, gopsutil, telemetry, discovery, command processor.
+- PostgreSQL 15, Redis 7, Prometheus, Grafana, Loki, OTel Collector, Jaeger, Portainer в Compose.
+- UI — server-rendered templates; Bootstrap/Alpine присутствуют.
+- Есть protobuf contract и generated Go files.
+- Есть unit/integration tests, но их успешный запуск в этом анализе не подтверждён.
 
-## 📝 Недавние изменения (2026-11-13)
+## 3. Подтверждённые возможности (кодовое наличие, не production certification)
+- Local login, bcrypt, PostgreSQL-backed sessions.
+- Global roles и organization membership roles.
+- Tenant/organization-aware flows для части users/agents/API keys.
+- Agent registration/heartbeat через gRPC.
+- REST/Web UI для users, organizations, API keys, agents, commands/services.
+- Agent discovery базовой системной информации и служб.
+- OTEL instrumentation/metrics paths.
+- TLS config и mTLS option для gRPC.
+- Docker Compose deployment и SQL init/migrations.
 
-### 1. Users API с Multi-tenancy
+## 4. Критические риски
+1. `infra-agent-go/internal/executor/executor.go`: произвольный shell через `sh -c` / PowerShell `-Command`.
+2. `infra-agent-go/internal/commands/processor.go`: встроенный default API key fallback; REST использует `http.DefaultClient` без выделенной TLS/timeout policy.
+3. `control-plane-go/internal/api/grpc/server.go`: registration назначает fixed default tenant и ищет агента по hostname без tenant scope.
+4. gRPC server включает TLS/mTLS только при env flags; default config выключает их.
+5. `control-plane-go/internal/auth/auth.go`: session cookie `Secure: false`.
+6. `control-plane-go/cmd/server/main.go`: CORS `AllowedOrigins: ["*"]`.
+7. Compose содержит inline credentials/placeholders, mutable `latest` tags, опубликованные порты и Portainer с Docker socket.
+8. Архив содержит `.env`, private PEM keys и executable binaries. Эти локальные файлы не были в Git tracked-file list, но попали в ZIP.
+9. Документация противоречит коду по статусу security/tests/HEAD.
+10. Два каталога миграций плюс `init-db.sql`; canonical migration path не определён.
 
-**Database Layer:**
-- ✅ `ListUsersByTenant()` - фильтрация по tenant_id
-- ✅ `GetUserByIDByTenant()` - проверка принадлежности к тенанту
-- ✅ Защита от cross-tenant data leak
+Подробности: `docs/PROJECT_AUDIT_2026-11-27.md`, `SECURITY.md`.
 
-**REST API:**
-- ✅ `GET /api/v1/users` - список с RBAC (admin видит всех, org_admin только своих)
-- ✅ `GET /api/v1/users/{id}` - получение с проверкой tenant
+## 5. Ограничения проверки
+- Deployment не запускался.
+- Тесты не запускались: доступная версия Go в анализирующем окружении — 1.23.2, а `go.mod` требует 1.26.0.
+- Не проверялись происхождение и факт использования секретов/ключей.
+- Не проводился динамический pentest.
+- Production readiness не подтверждена.
 
-**UI Endpoint:**
-- ✅ `GET /settings/users` - доступ только admin и org_admin (403 для org_user)
+## 6. Ближайшая задача
+**Phase 0 — Security & Repository Baseline.**
+Проверить/ротировать реальные секреты из архива; очистить export; убрать default key; заблокировать arbitrary command execution; исправить agent identity/tenant binding и gRPC authz; исправить TLS/session/CORS; выбрать canonical migrations; запустить тесты на Go 1.26+.
 
-**Integration Tests: 8/8 PASS**
-```
-Multi-tenancy: 4/4 PASS
-✅ TestMultiTenancy_UsersIsolation (0.24s)
-✅ TestMultiTenancy_OrganizationsIsolation (0.14s)
-✅ TestMultiTenancy_AgentsIsolation (0.15s)
-✅ TestMultiTenancy_CrossTenantDataLeak (0.26s)
-
-RBAC: 4/4 PASS
-✅ TestRBAC_OrgAdminCanOnlySeeOwnOrganizations (0.20s)
-✅ TestRBAC_GlobalAdminSeesAllOrganizations (0.26s)
-✅ TestRBAC_OrgAdminCannotAccessOtherOrgs (0.19s)
-✅ TestRBAC_OrgUserCannotManageUsers (0.14s)
-```
-
-**Git commits:**
-```
-78dd139 feat: добавлен RBAC для /settings/users endpoint
-36dcd4f feat: добавлен Users API с полной поддержкой multi-tenancy и RBAC
-248974c fix: устранены дубликаты методов в queries.go
-```
-
-## 🔑 ВАЖНОЕ ПРАВИЛО: Обязательное тестирование
-
-### ⚠️ При добавлении ЛЮБОГО нового функционала ОБЯЗАТЕЛЬНО создавать тесты!
-
-**Типы тестов:**
-1. **Unit tests** - для database layer
-2. **Integration tests** - для API endpoints и RBAC
-3. **E2E tests** - для полных workflow (планируется)
-
-**Процесс разработки:**
-```
-1. Реализовать функционал
-2. Написать тесты (unit + integration)
-3. Убедиться, что ВСЕ тесты проходят (100% PASS)
-4. Зафиксировать в git
-5. Обновить документацию
-```
-
-**Команды:**
-```bash
-make test-unit           # Unit тесты
-make test-integration    # Integration тесты
-make test-all           # Все тесты
-make test-coverage      # Coverage report
-```
-
-## 📋 Следующие шаги
-
-### 🔴 КРИТИЧЕСКИЙ ПРИОРИТЕТ: SECURITY (Phase 1)
-**Статус:** 🔴 NOT STARTED  
-**Срок:** 3 недели  
-**См. детали:** memory-bank/ROADMAP.md
-
-**Week 1: TLS/mTLS Infrastructure**
-- [ ] Настроить CA (Certificate Authority)
-- [ ] Генерация сертификатов для Control Plane
-- [ ] Генерация клиентских сертификатов для агентов
-- [ ] Реализовать mTLS handshake
-- [ ] Миграция HTTP → HTTPS
-
-**Week 2: Command Execution Security**
-- [ ] Whitelist команд (CRITICAL!)
-- [ ] Unprivileged user для агента
-- [ ] SELinux/AppArmor profiles
-- [ ] Audit log для всех команд
-- [ ] Rate limiting
-
-**Week 3: API Security**
-- [ ] API Key auth для gRPC
-- [ ] JWT tokens для Web API
-- [ ] Input validation middleware
-- [ ] Security audit
-
-### 🟠 Phase 2: Architecture Refactoring (после security)
-- 📋 Pluggable backends (VictoriaMetrics, Loki)
-- 📋 Agent minimization (UNIX philosophy)
-- 📋 One port API (убрать gRPC)
-
-### 🟡 Phase 3+: Features (после architecture)
-- 📋 i18n (EN + RU)
-- 📋 E2E Tests
-- 📋 CI/CD
-- 📋 GLPI Integration
-
-**См. полный roadmap:** memory-bank/ROADMAP.md (22 недели)
-
-## 🔄 Git Status
-
-**HEAD:** 78dd139 feat: добавлен RBAC для /settings/users endpoint
-
-**Статистика:**
-- Unit tests: 5/5 PASS
-- Integration tests: 8/8 PASS
-- Coverage: ~70%
-- Total: 13 tests, 100% success rate
+Не начинать AI remediation и расширение remote execution до закрытия critical execution/authentication risks.

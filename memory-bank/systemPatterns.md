@@ -1,257 +1,62 @@
-# System Patterns - Архитектура и Паттерны
+# System Patterns — Architecture & Engineering Rules
 
-## 🏗️ Архитектурные паттерны
+## 1. Current vs target
+**Current:** один Go Control Plane с REST handlers, gRPC server, auth, database и templates; отдельный Go Agent с gRPC client, discovery, telemetry и command processor; PostgreSQL и Docker Compose. Полная UnifiedOps domain model ещё не подтверждена.
 
-### 1. Multi-Tenancy через tenant_id
+**Target:** modular monolith Control Plane, явные domain modules и ports/adapters, Unified Asset/Relationship/Event model, local Gateway для infrastructure APIs, Agent для endpoint collection и ограниченных действий, Providers для внешних продуктов, единый UI с role-specific views.
 
-**Принцип:** Каждая таблица содержит `tenant_id` для изоляции данных.
+Не создавать микросервисы до измеримой необходимости.
 
-#### Схема БД
-```sql
--- Все основные таблицы содержат tenant_id
-CREATE TABLE agents (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    tenant_id UUID NOT NULL REFERENCES tenants(id),
-    hostname VARCHAR(255) NOT NULL,
-    -- ...
-    CONSTRAINT fk_agents_tenant FOREIGN KEY (tenant_id) REFERENCES tenants(id)
-);
+## 2. Целевые границы Control Plane
+- `identity`: users, groups, IdPs, sessions.
+- `authorization`: roles, permissions, scopes, policy evaluation.
+- `organizations`: tenants, organizations, departments.
+- `inventory`: assets, discovery, software, hardware.
+- `relationships`: typed relations.
+- `events`: normalized events and correlation.
+- `monitoring`: metrics/logs/traces/alerts references.
+- `security`: scans, findings, risk, policies, exceptions.
+- `patching`: update recommendations and workflows.
+- `secrets`: references and vault provider abstraction.
+- `servicedesk`: tickets, comments, attachments, SLA.
+- `automation`: jobs and execution providers.
+- `approvals`: approval workflows.
+- `providers`: registry, capabilities, health, config.
+- `audit`: append-only audit interface.
+- `notifications`: email/webhook/etc.
+- `ai`: context, tool registry, diagnostics.
 
-CREATE INDEX idx_agents_tenant_id ON agents(tenant_id);
-```
+Пакеты вводить постепенно, не перемещать весь код разом.
 
-#### Примеры queries с фильтрацией
+## 3. Asset model
+Канонические сущности: Asset; Endpoint/Server/VM/Network Device/Docker Host; Container/Image; Software Package; Application; Business Service; User/Organization/Department; Certificate; Vulnerability Finding; Ticket/Alert/Event; Secret Reference; Job/Approval.
 
-**Файл:** `control-plane-go/internal/database/agents.go`
-```go
-func (db *Database) ListAgents(ctx context.Context, tenantID string) ([]*Agent, error) {
-    query := `
-        SELECT id, tenant_id, hostname, status, last_heartbeat
-        FROM agents
-        WHERE tenant_id = $1
-        ORDER BY created_at DESC
-    `
-    // ...
-}
-```
+Связи типизированные и валидируемые. Для imported objects хранить provenance: provider, external ID, observed_at, last_seen_at, source version, sync status и confidence.
 
-**Важно:** Никогда не делайте запросы без фильтрации по tenant_id!
+## 4. Provider pattern
+Provider — адаптер внешней системы; Agent — локальный компонент.
+Provider capabilities: version, capabilities discovery, health check, config validation, scoped credentials, timeout/retry, rate limit, normalized errors, audit, sync cursor/checkpoint.
 
-### 2. RBAC (Role-Based Access Control)
+Domain services не импортируют vendor SDK напрямую. Vendor DTO нормализуется на границе adapter.
 
-#### Двухуровневая система ролей
+## 5. Job lifecycle
+Статусы: `queued`, `approved`, `dispatched`, `running`, `succeeded`, `failed`, `cancelled`, `expired`, `verification_failed`.
 
-**Уровень 1: Global Roles (users.role)**
-- Хранится в таблице `users`, колонка `role`
-- Значения: `admin`, `user`, `viewer`
-- Контролирует системный доступ
+Job содержит tenant, requester, operation type/version, typed args, targets, policy decision, approval, idempotency key, deadline, execution identity, result reference и correlation ID. Повторная доставка не должна повторять опасное действие.
 
-**Уровень 2: Organization Roles (user_organizations.role)**
-- Хранится в таблице `user_organizations`
-- Значения: `org_admin`, `org_user`, `org_viewer`
-- Контролирует доступ внутри организации
+## 6. Execution security
+Control Plane аутентифицирует, авторизует, проверяет scope/policy и approval. Подписанное ограниченное задание доставляется Agent/Provider. Executor повторно проверяет подпись, срок, target и operation. Результат проверяется и аудируется.
 
-#### Схема связей
-```
-users (id, tenant_id, username, role)
-  ↓ многие-ко-многим
-user_organizations (user_id, organization_id, role)
-  ↓
-organizations (id, tenant_id, name)
-```
+LLM не имеет прямого shell, SQL, Docker socket или vault root access.
 
-#### Проверка прав доступа
+## 7. Security findings
+Finding — результат конкретного scan, а не просто глобальная запись CVE. Связывать scan, asset/image/package, vulnerability ID, installed/fixed version, advisory source, observed_at, status и remediation. Risk учитывает exploit intelligence, exposure, business criticality, fix availability и confidence. Источники и timestamps обязательны.
 
-**Файл:** `control-plane-go/internal/api/rest/handlers_commands.go`
-```go
-func (api *API) handleExecuteCommand(w http.ResponseWriter, r *http.Request) {
-    user := auth.GetUserFromContext(r.Context())
-    
-    // 1. Global admin имеет полный доступ
-    if user.Role == "admin" {
-        // Разрешено
-        return
-    }
-    
-    // 2. Проверяем организационные роли
-    userOrgs, err := api.db.GetUserOrganizations(r.Context(), user.ID)
-    if err != nil {
-        http.Error(w, "Forbidden", http.StatusForbidden)
-        return
-    }
-    
-    // 3. Собираем список организаций где user - org_admin
-    var allowedOrgIDs []string
-    for _, uo := range userOrgs {
-        if uo.Role == "org_admin" {
-            allowedOrgIDs = append(allowedOrgIDs, uo.OrganizationID)
-        }
-    }
-    
-    // 4. Проверяем доступ к целевому ресурсу
-    if !contains(allowedOrgIDs, resourceOrgID) {
-        http.Error(w, "Forbidden: no access to this organization", http.StatusForbidden)
-        return
+## 8. Secrets
+UnifiedOps хранит secret reference, metadata, policy mapping и audit. Vault provider хранит value. Выдача минимальна по времени и scope. Secret value не попадает в logs, traces, tickets, AI context или domain DB. Break-glass имеет независимую identity/recovery и post-use rotation.
 
-### 3. Organization Isolation
+## 9. Multi-tenancy
+Явно определять tenant ownership, organization ownership, global data и sharing rules. Не добавлять tenant_id механически. Проверять scope в каждом use case; UI checks не заменяют backend authorization.
 
-#### Привязка ресурсов к организациям
-
-**Агенты привязаны к организациям:**
-```sql
-CREATE TABLE agents (
-    id UUID PRIMARY KEY,
-    tenant_id UUID NOT NULL,
-    organization_id UUID REFERENCES organizations(id),
-    -- ...
-);
-```
-
-**API Keys привязаны к организациям:**
-```sql
-CREATE TABLE api_keys (
-    id UUID PRIMARY KEY,
-    tenant_id UUID NOT NULL,
-    organization_id UUID REFERENCES organizations(id),
-    -- ...
-);
-```
-
-#### Фильтрация по организациям
-
-**Файл:** `control-plane-go/internal/api/rest/rest.go`
-```go
-func (api *API) handleListAgents(w http.ResponseWriter, r *http.Request) {
-    user := auth.GetUserFromContext(r.Context())
-    
-    var agents []*database.Agent
-    
-    if user.Role == "admin" {
-        // Global admin видит всех агентов
-        agents, _ = api.db.ListAgents(r.Context(), user.TenantID)
-    } else {
-        // Обычные пользователи видят только агентов своих организаций
-        userOrgs, _ := api.db.GetUserOrganizations(r.Context(), user.ID)
-        
-        var orgIDs []string
-        for _, uo := range userOrgs {
-            orgIDs = append(orgIDs, uo.OrganizationID)
-        }
-        
-        agents, _ = api.db.ListAgentsByOrganizations(r.Context(), user.TenantID, orgIDs)
-    }
-    
-    api.respondJSON(w, agents)
-}
-```
-
-## 📁 Структура кода
-
-### Control Plane структура
-```
-control-plane-go/
-├── cmd/
-│   └── control-plane/
-│       └── main.go                 # Entrypoint, setup
-│
-├── internal/
-│   ├── api/rest/
-│   │   ├── rest.go                 # API setup, routes
-│   │   ├── handlers_web.go         # Web UI handlers
-│   │   ├── handlers_agents.go      # Agent management API
-│   │   ├── handlers_commands.go    # Command execution
-│   │   ├── handlers_services.go    # Service management
-│   │   ├── handlers_users.go       # User CRUD
-│   │   ├── handlers_organizations.go  # Organization management
-│   │   ├── handlers_user_organizations.go  # User-Org relations
-│   │   ├── handlers_settings_page.go  # Settings page logic
-│   │   └── handlers_apikeys.go     # API Keys management
-│   │
-│   ├── auth/
-│   │   ├── auth.go                 # Auth service
-│   │   ├── middleware.go           # Auth middleware, RBAC checks
-│   │   ├── session.go              # Session management
-│   │   └── roles.go                # Role definitions
-│   │
-│   ├── database/
-│   │   ├── database.go             # DB connection pool
-│   │   ├── users.go                # User queries
-│   │   ├── agents.go               # Agent queries
-│   │   ├── organizations.go        # Organization queries
-│   │   ├── api_keys.go             # API Keys queries
-│   │   ├── commands.go             # Command queries
-│   │   └── models.go               # Data models
-│   │
-│   └── services/
-│       └── (planned)
-│
-├── templates/
-│   ├── layout/
-│   │   └── base.html               # Base template
-│   ├── pages/
-│   │   ├── dashboard.html          # Main dashboard
-│   │   ├── login.html              # Login page
-│   │   └── settings_new.html       # Settings page
-│   └── partials/
-│       ├── settings_users.html     # User management partial
-│       ├── settings_organizations.html  # Org management partial
-│       ├── settings_apikeys.html   # API Keys partial
-│       └── user_modals.html        # User create/edit modals
-│
-
-## 🗄️ Database Schema
-
-**Файл:** `go-deployment/configs/init-db.sql`
-
-**Ключевые таблицы:**
-- `tenants` - изоляция на уровне тенантов
-- `users` - пользователи с global roles
-- `organizations` - организации внутри тенантов
-- `user_organizations` - связь users ↔ organizations + org roles
-- `agents` - серверные агенты (привязаны к org)
-- `api_keys` - ключи аутентификации (привязаны к org)
-- `sessions` - веб-сессии
-- `audit_log` - аудит действий
-
-## 📐 Coding Patterns
-
-### Database Queries
-```go
-// Всегда фильтруем по tenant_id
-func (db *Database) ListAgents(ctx context.Context, tenantID string) ([]*Agent, error) {
-    query := `SELECT * FROM agents WHERE tenant_id = $1`
-}
-```
-
-### Handler Pattern
-```go
-func (api *API) handleSomeAction(w http.ResponseWriter, r *http.Request) {
-    user := auth.GetUserFromContext(r.Context())
-    // 1. Проверка auth
-    // 2. Проверка RBAC
-    // 3. Фильтрация по tenant_id
-    // 4. Бизнес-логика
-    // 5. Ответ
-}
-```
-
-### Middleware
-```go
-// AuthMiddleware проверяет сессию
-r.Use(api.authService.AuthMiddleware)
-
-// RequireRole проверяет роль
-r.Use(api.authService.RequireRole("admin", "org_admin"))
-```
-
-## 🎯 Добавление нового ресурса
-
-1. Создать таблицу с `tenant_id` и `organization_id`
-2. Добавить model в `internal/database/models.go`
-3. Создать queries в `internal/database/<resource>.go`
-4. Создать handlers в `internal/api/rest/handlers_<resource>.go`
-5. Добавить RBAC проверки
-6. Добавить routes в `rest.go`
-7. Обновить UI templates
-
-
+## 10. Observability
+Операция содержит request ID, trace/correlation ID, actor, tenant/resource scope, operation, duration и outcome. Не записывать секреты. Dashboard показывает freshness и source.

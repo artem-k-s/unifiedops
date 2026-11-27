@@ -1,121 +1,44 @@
-﻿# Roadmap - План развития AI-DevOps Platform
+# UnifiedOps Roadmap
 
-## 🎯 Принятые решения
+Roadmap is dependency-driven, not a calendar promise.
 
-| Вопрос | Решение |
-|--------|---------||
-| Приоритет #1 | Security (TLS, mTLS, Command Security) |
-| Языки (i18n) | English, Русский (обязательно) |
-| Metrics Backend | VictoriaMetrics |
-| CMDB Integration | GLPI |
-| Logs Backend | Loki |
-| Timeline | 22 недели (~5 месяцев) |
+## Phase 0 — Repository & Security Baseline (blocking)
+- Determine whether archived `.env` and PEM keys were used.
+- Rotate/revoke real credentials and certificates if applicable.
+- Exclude local secrets and build artifacts from archives.
+- Remove default agent key fallback.
+- Replace/disable arbitrary shell execution.
+- Secure gRPC enrollment and agent identity.
+- Enforce TLS, session, CORS, CSRF and rate-limit policies.
+- Establish audit coverage.
+- Select canonical migration tool/path.
+- Run tests with Go version required by go.mod.
+- Document reproducible dev, backup and restore.
 
-См. детальный план в разделах ниже.
+Exit: critical blockers fixed and tested.
 
----
+## Phase 1 — Unified Domain Foundation
+Asset/relationship model; tenant/org ownership; normalized event envelope; provider registry; canonical migrations; API conventions and contract tests.
 
-## 📋 PHASE 1: SECURITY FIRST ⚠️ CRITICAL
+Exit: one source of truth for assets and typed relationships.
 
-**Срок:** 3 недели
-**Статус:** 🔴 NOT STARTED
-**Приоритет:** 🔴 CRITICAL - НЕ ЗАПУСКАТЬ В PRODUCTION БЕЗ ЭТОГО!
+## Phase 2 — Inventory & Discovery
+Agent inventory; Docker host/container/image discovery; VMware/network providers; software/package inventory; provenance/freshness and reconciliation.
 
-### Week 1: TLS + mTLS Infrastructure
-### Week 2: Command Execution Security
-### Week 3: API Security
+## Phase 3 — Security Analyzer
+Trivy provider; image/filesystem/package/IaC scans; SBOM; findings normalization; risk prioritization; update recommendations and exceptions.
 
-Детали см. в SECURITY.md
+## Phase 4 — Secrets & Emergency Access
+OpenBao provider; secret references; access requests; Passbolt integration decision; break-glass and recovery tests.
 
----
+## Phase 5 — Safe Automation
+Typed jobs; approvals; maintenance windows; SaltStack provider; idempotency/deadlines/signing/replay protection; result verification and rollback.
 
-## 🏗️ PHASE 2: ARCHITECTURE REFACTORING
+## Phase 6 — Service Desk & UX
+Employee portal; Admin Workspace; Owner Dashboard; ticket-user-asset-service-event relationships; business-language risk summaries.
 
-**Срок:** 4 недели
-**Статус:** 🟡 PLANNED
-**Приоритет:** 🟠 HIGH
+## Phase 7 — AI Operations
+Context builder; RAG; provider/tool registry; read-only diagnostics; explainable recommendations; action proposals through policy/approval only.
 
-### Week 4: Pluggable Architecture
-### Week 5: Agent Minimization (UNIX Philosophy)
-### Week 6: One Port API (8444)
-### Week 7: Integration Framework
-
-Детали см. в ARCHITECTURE_REFACTORING.md
-
----
-
-## 🎨 PHASE 3: FEATURES
-
-**Срок:** 6 недель
-**Статус:** 🟢 FUTURE
-**Приоритет:** 🟡 MEDIUM
-
-### Week 8-9: i18n (EN + RU)
-### Week 10-11: Monitoring (VictoriaMetrics + Loki)
-### Week 12: Job Scheduling
-### Week 13: User Management Enhancement
-
----
-
-## 🧪 PHASE 4: TESTING & CI/CD
-
-**Срок:** 2 недели
-**Статус:** 🟢 FUTURE
-**Приоритет:** 🟡 MEDIUM
-
-### Week 14: E2E Tests
-### Week 15: CI/CD Pipeline
-
----
-
-## 🔌 PHASE 5: INTEGRATIONS
-
-**Срок:** 4 недели
-**Статус:** 🟢 FUTURE
-**Приоритет:** 🟡 MEDIUM
-
-### Week 16-17: GLPI Integration
-### Week 18: Salt/Ansible Integration
-### Week 19: Logs & Metrics Optimization
-
----
-
-## 🚀 PHASE 6: SCALABILITY
-
-**Срок:** 3 недели
-**Статус:** 🟢 FUTURE
-**Приоритет:** 🟢 LOW
-
-### Week 20: High Availability
-### Week 21: Performance Optimization
-### Week 22: Production Deployment
-
----
-
-## 📊 TIMELINE SUMMARY
-
-| Phase | Weeks | Status | Priority |
-|-------|-------|--------|----------|
-| Phase 1: Security | 3 | 🔴 NOT STARTED | 🔴 CRITICAL |
-| Phase 2: Architecture | 4 | 🟡 PLANNED | 🟠 HIGH |
-| Phase 3: Features | 6 | 🟢 FUTURE | 🟡 MEDIUM |
-| Phase 4: Testing & CI/CD | 2 | 🟢 FUTURE | 🟡 MEDIUM |
-| Phase 5: Integrations | 4 | 🟢 FUTURE | 🟡 MEDIUM |
-| Phase 6: Scalability | 3 | 🟢 FUTURE | 🟢 LOW |
-| **TOTAL** | **22 weeks** (~5 months) | | |
-
----
-
-## ⚠️ CRITICAL PATH
-
-```
-Phase 1 (Security) → BLOCKING for production
-    ↓
-Phase 2 (Architecture) → BLOCKING for scalability
-    ↓
-Phase 3, 4, 5 → Can be done in parallel
-    ↓
-Phase 6 → When traffic grows
-```
-
-**Next Action:** Start Phase 1, Week 1 (TLS Infrastructure)
+## Cross-cutting
+Install/upgrade/backup/restore; observability; RU/EN localization; load tests for target 1000 endpoints / 100 servers; dependency/image pinning and scanning.

@@ -1,152 +1,86 @@
-# Tech Context - Технический стек
+# Technical Context — Observed Stack & Repository
 
-## 🛠️ Backend
+## 1. Текущий стек (подтверждён архивом)
 
-### Go 1.26
-- Основной язык разработки
-- Высокая производительность
-- Нативная поддержка concurrency
+### Control Plane
+- Module: `github.com/ai-devops/control-plane`
+- `go 1.26.0`
+- Chi v5, pgx/v5, gRPC/protobuf, OpenTelemetry, bcrypt, HTML templates.
+- Path: `control-plane-go/`.
 
-### Библиотеки
+### Agent
+- Module: `github.com/ai-devops/infra-agent`
+- `go 1.26.0`
+- gopsutil, gRPC client, protobuf, OpenTelemetry, YAML config.
+- Path: `infra-agent-go/`.
 
-**HTTP Router:**
-- `github.com/go-chi/chi/v5` - легковесный router
-- Поддержка middleware
-- Path parameters
+### Deployment
+- PostgreSQL 15 Alpine, Redis 7 Alpine, Control Plane, Prometheus, Grafana, Loki, OTel Collector, Jaeger, Portainer.
+- Path: `go-deployment/`.
+- Compose не содержит отдельного Agent service в просмотренной конфигурации; сборка/установка Agent отдельная.
 
-**Database:**
-- `github.com/jackc/pgx/v5` - PostgreSQL driver
-- Connection pooling
-- Prepared statements
+### Protocols
+- REST API prefix `/api/v1`.
+- gRPC AgentService описан в `docs/protocols/agent.proto` и generated code.
+- Перед расширением проверять фактические routes и middleware.
 
-**Authentication:**
-- `golang.org/x/crypto/bcrypt` - хеширование паролей
-- Session-based auth через cookies
+## 2. Observed layout
+```text
+control-plane-go/
+  cmd/server/
+  internal/api/rest/
+  internal/api/grpc/
+  internal/auth/
+  internal/database/
+  internal/telemetry/
+  internal/tlsconfig/
+  templates/
+  migrations/
 
-**Observability:**
-- `go.opentelemetry.io/otel` - OpenTelemetry SDK
-- `go.opentelemetry.io/contrib/instrumentation` - auto-instrumentation
-- Distributed tracing
+infra-agent-go/
+  cmd/agent/
+  internal/client/
+  internal/commands/
+  internal/config/
+  internal/discovery/
+  internal/executor/
+  internal/identity/
+  internal/registration/
+  internal/telemetry/
+  pkg/proto/
 
-**UUID:**
-- `github.com/google/uuid` - генерация UUID
+go-deployment/
+  docker-compose.yml
+  configs/init-db.sql
+  configs/migrations/
 
-## 🗄️ Database
-
-### PostgreSQL 15
-- Основная БД
-- Поддержка JSONB
-- UUID primary keys
-- Foreign keys с CASCADE
-
-**Подключение:**
+docs/
+memory-bank/
+pki/
+tests/
 ```
-Host: localhost:5433
-Database: aidevops
-User: aidevops
-Password: aidevops_pass_123
-```
 
-**Важные индексы:**
-```sql
-CREATE INDEX idx_agents_tenant_id ON agents(tenant_id);
-CREATE INDEX idx_agents_organization_id ON agents(organization_id);
-CREATE INDEX idx_user_organizations_user_id ON user_organizations(user_id);
-```
+## 3. Важные особенности
+- Control Plane пока не оформлен как законченный modular monolith с отдельными domain packages.
+- Agent содержит отдельный command processor/executor.
+- Есть legacy REST command polling параллельно gRPC lifecycle.
+- gRPC `ReportInventory` содержит TODO на сохранение inventory.
+- Наличие Redis в Compose/config не доказывает использование в бизнес-логике.
+- `docs/database/schema.md` не считать точной схемой БД без сверки с init SQL, migrations и queries.
 
-### Redis 7 (planned)
-- Кэширование сессий
-- Rate limiting
-- Job queue
+## 4. Целевой стек (решение, не утверждение о реализации)
+- Go Control Plane и Go Agent.
+- PostgreSQL как основная доменная БД.
+- Redis для обоснованных cache/queue use cases.
+- Provider adapters: Trivy, OpenBao, Passbolt, Wazuh, Zabbix, SaltStack, MeshCentral, OTel, VMware, Docker, Kubernetes, SNMP.
+- On-premise deployment.
+- Modular monolith как ближайшая архитектурная цель.
+- AI provider abstraction; AI не имеет прямого shell-доступа.
 
-## 📊 Monitoring Stack
-
-### Jaeger
-- Distributed tracing
-- URL: http://localhost:16686
-- Собирает traces через OTLP
-
-### Prometheus
-- Метрики приложения
-- URL: http://localhost:9090
-- Scrape interval: 15s
-
-### Grafana
-- Дашборды
-- URL: http://localhost:3001
-- Интеграция с Prometheus и Jaeger
-
-### Portainer
-- Docker management UI
-- URL: http://localhost:9000
-
-## 🐳 Infrastructure
-
-### Docker
-- Контейнеризация всех сервисов
-- Multi-stage builds для Go
-
-### Docker Compose
-- Оркестрация локально
-- Файл: `go-deployment/docker-compose.yml`
-
-**Сервисы:**
-- `postgres` - PostgreSQL 15
-- `redis` - Redis 7
-- `control-plane` - Control Plane (Go)
-- `agent` - Infrastructure Agent (Go)
-- `jaeger` - Jaeger all-in-one
-- `prometheus` - Prometheus
-- `grafana` - Grafana
-- `portainer` - Portainer
-
-## 🔧 Development Tools
-
-### VSCode
-- Go extension
-- Docker extension
-
-### Git
-- Version control
-- Conventional commits
-
-## 🌐 API
-
-### REST API
-- Base URL: http://localhost:8444
-- Content-Type: application/json
-- Authentication: Cookie-based sessions (Web UI)
-- Authorization: Bearer token (Agents)
-
-### WebSocket (planned)
-- Real-time updates
-- Agent communication
-
-## 📁 Configuration Files
-
-**Control Plane:**
-- `go-deployment/docker-compose.yml` - Docker setup
-- `go-deployment/configs/init-db.sql` - DB initialization
-- `control-plane-go/go.mod` - Go dependencies
-
-**Environment Variables:**
+## 5. Build / test
+Оба Go modules требуют Go 1.26.0 по `go.mod`. Проверяй установленную версию.
 ```bash
-DATABASE_URL=postgres://aidevops:aidevops_pass_123@postgres:5432/aidevops
-PORT=8444
-SESSION_SECRET=change-me-in-production
-JAEGER_ENDPOINT=http://jaeger:4318
+cd control-plane-go && go test ./...
+cd infra-agent-go && go test ./...
 ```
-
-## 🚀 Deployment
-
-### Development
-```powershell
-cd d:/project/ai-devops/go-deployment
-docker-compose up -d
-```
-
-### Production (planned)
-- Kubernetes
-- Helm charts
-- High Availability
-- SSL/TLS
+Не сообщай `tests passed`, если команды не запускались на совместимой версии Go.

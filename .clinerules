@@ -1,383 +1,136 @@
-# AI-DevOps Project Rules
-
-## 📋 Базовые принципы
-
-**📍 План развития:** См. `memory-bank/ROADMAP.md` (22 недели, 6 фаз)  
-**⚠️ Security First:** Приоритет #1 - TLS/mTLS, Command Whitelist, Audit Log
-
-### 1. Multi-tenancy (изоляция данных)
-- **Все таблицы БД содержат `tenant_id`** и фильтруются по нему
-- При создании любой сущности проверяйте `tenant_id` текущего пользователя
-- Примеры: agents, organizations, api_keys, jobs, users
-
-```go
-// Всегда фильтруем по tenant_id
-query := `SELECT * FROM agents WHERE tenant_id = $1`
-```
-
-### 2. RBAC (Role-Based Access Control)
-
-#### Два уровня ролей:
-
-**Global Roles (users.role):**
-- `admin` - полный доступ ко всей системе
-- `user` - стандартный доступ
-- `viewer` - только чтение
-
-**Organization Roles (user_organizations.role):**
-- `org_admin` - управление организацией (пользователи, настройки, агенты)
-- `org_user` - стандартный доступ к ресурсам организации
-- `org_viewer` - только чтение в организации
-
-#### Правила проверки доступа:
-
-```go
-// 1. Global admin видит всё
-if user.Role == "admin" {
-    // Полный доступ
-}
-
-// 2. Org admin видит только свои организации
-userOrgs, _ := api.db.GetUserOrganizations(ctx, user.ID)
-for _, uo := range userOrgs {
-    if uo.Role == "org_admin" {
-        allowedOrgIDs = append(allowedOrgIDs, uo.OrganizationID)
-    }
-}
-
-// 3. Проверка доступа к ресурсу
-if !hasAccessToOrganization(user, resourceOrgID) {
-    http.Error(w, "Forbidden", http.StatusForbidden)
-    return
-}
-```
-
-### 3. Тестирование (ОБЯЗАТЕЛЬНО!)
-
-⚠️ **ВАЖНО:** При добавлении любого нового функционала **ОБЯЗАТЕЛЬНО** создавать тесты!
-
-#### Типы тестов:
-
-**1. Unit Tests** - для database layer и бизнес-логики
-```go
-// internal/database/users_test.go
-func TestListUsersByTenant(t *testing.T) {
-    // Проверка фильтрации по tenant_id
-    // Проверка изоляции данных
-}
-```
-
-**2. Integration Tests** - для API endpoints
-```go
-// tests/integration/rbac_test.go
-func TestRBAC_OrgAdminCanOnlySeeOwnOrganizations(t *testing.T) {
-    // Проверка RBAC логики
-    // Проверка HTTP handlers
-    // Проверка multi-tenancy
-}
-```
-
-**3. E2E Tests** (планируется) - для полных workflow
-
-#### Обязательные проверки в тестах:
-
-✅ **Multi-tenancy изоляция:**
-- Пользователь видит только данные своего tenant
-- Cross-tenant доступ запрещён
-- Проверка фильтрации по tenant_id
-
-✅ **RBAC сценарии:**
-- Admin видит всё в своём tenant
-- Org Admin видит только свои организации
-- Org User имеет ограниченный доступ
-
-✅ **Защита от утечек данных:**
-- Cross-tenant data leak тесты
-- Проверка доступа к чужим ресурсам
-
-#### Процесс разработки:
-
-```
-1. Реализовать функционал
-2. Написать тесты:
-   - Unit tests для database методов
-   - Integration tests для API endpoints
-   - Проверить все RBAC сценарии
-3. Убедиться, что ВСЕ тесты проходят (100% PASS)
-4. Зафиксировать в git
-5. Обновить документацию
-```
-
-#### Команды для запуска:
-
-```bash
-# Быстрые тесты (без БД)
-make test-short
-
-# Unit тесты с БД
-make test-unit
-
-# Integration тесты
-make test-integration
-
-# Все тесты
-make test-all
-
-# Coverage report
-make test-coverage
-```
-
-#### Пример хорошей практики:
-
-```
-✅ Users API Implementation:
-   - 2 database методов с multi-tenancy
-   - 2 REST API endpoints с RBAC
-   - 1 UI endpoint с проверкой прав
-   - 8 integration tests (100% PASS)
-   - Результат: ГОТОВО К PRODUCTION
-```
-
-### 4. Структура проекта
-
-```
-ai-devops/
-├── control-plane-go/          # Control Plane (Go)
-│   ├── cmd/                   # Entrypoint
-│   ├── internal/
-│   │   ├── api/rest/          # REST API handlers
-│   │   ├── auth/              # Authentication & middleware
-│   │   ├── database/          # Database queries
-│   │   └── services/          # Business logic
-│   ├── templates/             # HTML templates
-│   └── migrations/            # DB migrations
-├── infra-agent-go/            # Infrastructure Agent (Go)
-│   ├── cmd/
-│   └── internal/
-├── go-deployment/             # Docker configs
-│   ├── configs/
-│   │   ├── init-db.sql        # Начальная схема БД
-│   │   └── migrations/        # Миграции
-│   └── docker-compose.yml
-└── memory-bank/               # Документация проекта
-```
-
-## 🛠 Стек технологий
-
-### Backend
-- **Go 1.26** - основной язык
-- **Chi v5** - HTTP router
-- **pgx/v5** - PostgreSQL driver
-- **bcrypt** - хеширование паролей
-- **OpenTelemetry** - трассировка и метрики
-
-### Database
-- **PostgreSQL 15** - основная БД
-- **Redis 7** - кэширование (будущее)
-
-### Monitoring
-- **Jaeger** - distributed tracing
-- **Prometheus** - metrics
-- **Grafana** - dashboards
-- **Portainer** - Docker management
-
-
-## 🚀 Инструкции по работе
-
-### Деплой и тестирование
-
-**Полная пересборка Control Plane:**
-```powershell
-cd d:/project/ai-devops/go-deployment
-docker-compose stop control-plane
-docker-compose rm -f control-plane
-docker-compose build --no-cache control-plane
-docker-compose up -d control-plane
-docker-compose logs -f control-plane
-```
-
-**Быстрая пересборка (без кэша):**
-```powershell
-cd d:/project/ai-devops/go-deployment
-docker-compose build control-plane
-docker-compose up -d control-plane
-```
-
-**Проверка логов:**
-```powershell
-docker-compose logs -f control-plane
-```
-
-**Подключение к БД:**
-```powershell
-docker exec -it aidevops-postgres-go psql -U aidevops -d aidevops
-```
-
-### Тестирование изменений
-
-**1. После изменения API:**
-- Пересоберите control-plane
-- Проверьте логи на ошибки
-- Протестируйте в браузере (http://localhost:8444)
-- **Если изменили endpoints для агентов** - проверьте infra-agent-go
-
-**2. После изменения БД:**
-- Создайте миграцию в `go-deployment/configs/migrations/`
-- Примените миграцию через пересборку
-- Проверьте схему: `\d table_name` в psql
-
-**3. После изменения RBAC:**
-- Проверьте доступ под разными пользователями:
-  - `admin` (Global Admin)
-  - `test3` (Org Admin в Client A, Client B, test1)
-  - `test4` (Org User в Client A)
-  - `test5` (Org User в test1)
-
-## 🤖 Работа с агентами
-
-### Infrastructure Agent (infra-agent-go)
-
-**Когда нужно обновить агент:**
-- Изменились API endpoints (добавили/удалили маршруты)
-- Изменилась структура запросов/ответов
-- Изменилась логика аутентификации (API keys)
-
-**Файлы агента для проверки:**
-```
-infra-agent-go/
-├── cmd/agent/main.go          # Entrypoint
-├── internal/
-│   ├── api/client.go          # HTTP клиент для Control Plane
-│   ├── auth/                  # API key authentication
-│   └── collector/             # Сбор метрик
-```
-
-**Тестирование агента:**
-```powershell
-cd d:/project/ai-devops/go-deployment
-docker-compose restart agent
-docker-compose logs -f agent
-```
-
-## 📝 Git Workflow
-
-### Правила коммитов
-
-**После каждого изменения делайте commit:**
-```powershell
-git add .
-git commit -m "feat: добавлена возможность создания пользователей для org_admin"
-```
-
-**Формат сообщений:**
-- `feat:` - новая функциональность
-- `fix:` - исправление бага
-- `refactor:` - рефакторинг кода
-- `docs:` - обновление документации
-- `chore:` - обновление зависимостей, конфигов
-
-**Примеры:**
-```
-feat: добавлен RBAC для Org Admin
-fix: исправлена проверка email на уникальность
-refactor: упрощена логика фильтрации по организациям
-docs: обновлена документация RBAC
-chore: обновлены зависимости Go
-```
-
-### Перед коммитом
-
-
-## ⚠️ Важные правила
-
-### Безопасность
-
-1. **Никогда не коммитить:**
-   - Пароли и секреты
-   - API keys production
-   - Приватные сертификаты
-
-2. **Всегда проверять:**
-   - tenant_id при создании/чтении данных
-   - Права доступа пользователя
-   - Валидацию входных данных
-
-### Производительность
-
-1. **Используйте индексы:**
-```sql
-CREATE INDEX idx_agents_tenant_id ON agents(tenant_id);
-CREATE INDEX idx_agents_organization_id ON agents(organization_id);
-```
-
-2. **Избегайте N+1 запросов:**
-```go
-// ❌ Плохо
-for _, user := range users {
-    orgs, _ := db.GetUserOrganizations(ctx, user.ID)
-}
-
-// ✅ Хорошо
-userOrgs, _ := db.GetUserOrganizationsForUsers(ctx, userIDs)
-```
-
-### Код-стайл
-
-1. **Именование:**
-   - Handlers: `handleCreateUser`, `handleListAgents`
-   - Database: `GetUserByID`, `ListOrganizations`
-   - Middleware: `AuthMiddleware`, `RequireAdmin`
-
-2. **Комментарии:**
-```go
-// GetUserByID retrieves a user by their unique ID
-func (db *Database) GetUserByID(ctx context.Context, userID string) (*User, error) {
-    // ...
-}
-```
-
-3. **Обработка ошибок:**
-```go
-if err != nil {
-    log.Printf("Error getting user: %v", err)
-    http.Error(w, "Internal server error", http.StatusInternalServerError)
-    return
-}
-```
-
-## 🔍 Debugging
-
-### Логирование
-
-```go
-log.Printf("User %s attempting to create user in org %s", user.Username, orgID)
-log.Printf("Org Admin allowed orgs: %v", allowedOrgIDs)
-```
-
-### SQL запросы
-
-```sql
--- Проверить организации пользователя
-SELECT u.username, uo.organization_id, o.name, uo.role 
-FROM users u 
-LEFT JOIN user_organizations uo ON u.id = uo.user_id 
-LEFT JOIN organizations o ON uo.organization_id = o.id 
-WHERE u.username = 'test3';
-
--- Проверить все API keys
-SELECT name, organization_id, status FROM api_keys;
-
--- Проверить агентов по организациям
-SELECT hostname, organization_id, status FROM agents;
-```
-
-## 📚 Дополнительная документация
-
-Детальная техническая документация находится в папке `memory-bank/`:
-- `projectbrief.md` - обзор проекта
-- `systemPatterns.md` - архитектура и паттерны
-- `techContext.md` - технический стек
-- `activeContext.md` - текущая работа
-- `progress.md` - прогресс разработки
-
-
+# UnifiedOps — правила разработки для Cline
+
+> Код, миграции, тесты и конфигурации — источник истины о текущей реализации. Memory Bank описывает контекст и целевое состояние. Не выдавай запланированное за реализованное.
+
+## 1. Контекст
+- Репозиторий и Go modules пока называются `ai-devops` / `github.com/ai-devops/...`; продуктовое имя — **UnifiedOps**.
+- Цель: on-premise Infrastructure Operations & Security Platform для SMB.
+- Пользователи: IT-администратор, руководитель IT, собственник/руководитель бизнеса, сотрудник.
+- Объём: inventory, monitoring, security, updates, secrets/access, service desk, remote operations, automation, AI assistance.
+- Open-source компоненты интегрируются через UnifiedOps; основной UX — единое окно.
+- Существующая основа: Go Control Plane, Go Agent, PostgreSQL, REST/gRPC, Docker Compose, OpenTelemetry и observability stack.
+- Не переписывай проект с нуля и не меняй стек без ADR и технического обоснования.
+
+Перед задачей прочитай `memory-bank/README.md`, `activeContext.md`, `projectbrief.md`, `productContext.md`, `techContext.md`, `systemPatterns.md`, `SECURITY.md`, `progress.md`, `roadmap.md` и относящиеся ADR.
+
+## 2. Статусы и источники истины
+Используй статусы:
+- `IMPLEMENTED` — подтверждено кодом и тестом;
+- `PARTIAL` — реализована часть сценария;
+- `PLANNED` — согласовано, но не реализовано;
+- `UNKNOWN` — не подтверждено;
+- `BLOCKED` — нельзя безопасно продолжать до устранения блокера.
+
+При конфликте: код/миграции/тесты → ADR → activeContext/progress → прочие документы → старые README.
+Не подгоняй код под устаревшую документацию автоматически. Сначала зафиксируй расхождение и согласуй решение.
+
+## 3. Критические правила безопасности
+
+### Секреты
+- Никогда не коммить `.env` с реальными значениями, пароли, API keys, токены, приватные ключи, recovery codes или дампы с персональными данными.
+- `.env.example` содержит только фиктивные placeholders.
+- Проверяй `git status`, `.gitignore` и staged diff перед коммитом.
+- Если секрет попал в архив/commit/history, считай его раскрытым до подтверждения: отозвать/перевыпустить, затем отдельно очистить историю по согласованной процедуре.
+- Не выводи секреты в логи, traces, ответы, tickets или AI context.
+
+### Удалённое исполнение
+Текущий Agent содержит произвольное исполнение команд через `sh -c` / PowerShell `-Command`. Считай это критическим риском и не расширяй эту модель.
+- Не добавляй новые произвольные shell endpoints.
+- Не подключай LLM напрямую к shell, Salt `cmd.run`, SQL или Docker socket.
+- Не выполняй destructive/production actions без явного разрешения.
+- Целевая модель: typed allowlisted operations, строгая схема аргументов, policy check на Control Plane и executor, tenant/org/resource scope, approval для опасных действий, короткий TTL, nonce/signature, idempotency, audit, limits, timeout и result verification.
+- При потере связи или истечении TTL опасная задача должна завершаться безопасным отказом.
+
+### Identity / authorization
+- Tenant ID берётся из доверенного auth context, а не из пользовательского JSON.
+- Проверяй tenant и organization/resource scope на backend для каждого запроса.
+- UI checks не заменяют backend authorization.
+- Добавляй negative tests на cross-tenant и cross-organization access.
+- Не добавляй default credentials или fallback API keys.
+- mTLS не заменяет application-level agent identity и authorization.
+- Не отключай TLS certificate/hostname verification вне изолированных тестов.
+- Cookie sessions: Secure в HTTPS, HttpOnly, SameSite, CSRF protection, rotation/revocation.
+- CORS — explicit allowlist, не `*` для административных поверхностей.
+- Добавляй rate limiting, input validation и request size limits.
+
+### Secrets / break-glass
+- UnifiedOps хранит references/metadata; значения — в vault provider (целевой вариант OpenBao).
+- Secret values не должны попадать в PostgreSQL, Redis, logs, traces, tickets или AI context.
+- Break-glass — документированный recovery workflow, не скрытая backdoor: независимая аутентификация, MFA/recovery, уведомления, ограниченная сессия, аудит и ротация после использования.
+- Не разрабатывай собственную криптографию.
+
+## 4. Архитектурные правила
+- Сохраняй Go для Control Plane и Agent, пока ADR не обоснует иное.
+- Предпочтительная ближайшая архитектура — modular monolith с явными границами, не преждевременные микросервисы.
+- Внешние системы подключай через Provider/Adapter: version, capabilities, health check, config validation, timeout/retry, normalized errors, scoped credentials и audit.
+- Domain packages не должны зависеть от vendor DTO/SDK.
+- Agent — endpoint collection и ограниченные локальные операции; Gateway — локальные инфраструктурные API; Control Plane — authz, policy, orchestration, audit.
+- Trivy, OpenBao, Passbolt, Wazuh, Zabbix, SaltStack и MeshCentral не должны быть обязательными для каждого deployment profile.
+- События и интеграционные контракты версионируются.
+- Длительные операции — durable jobs с idempotency и контролируемыми retries.
+
+## 5. Go standards
+- Используй `gofmt`; не форматируй несвязанные файлы.
+- `context.Context` — первым аргументом для I/O и длительных операций.
+- Задавай deadlines/timeouts для DB/HTTP/gRPC.
+- Закрывай rows/response bodies/connections; проверяй `rows.Err()`.
+- Не игнорируй ошибки без обоснования.
+- Не используй `http.DefaultClient` для чувствительных запросов; настрой client и TLS policy.
+- Не конкатенируй shell-команды. Для допустимых операций используй фиксированный executable и отдельные аргументы.
+- Не логируй credentials, environment variables и чувствительные payloads.
+- Не добавляй зависимости без объяснения.
+
+## 6. Database и migrations
+- Перед изменением изучи `init-db.sql`, все миграции и запросы.
+- Сначала согласуй один канонический migration tool/path; не создавай параллельные схемы миграций.
+- Не редактируй уже применённые миграции — добавляй новые.
+- Документируй tenant/org ownership, retention и индексы.
+- Не добавляй `tenant_id` механически в глобальные справочники или дочерние записи без анализа.
+
+## 7. Тестирование
+Для каждого изменения выбирай unit, repository/database, integration, contract, security и/или E2E tests.
+Обязательные негативные сценарии по применимости:
+- unauthenticated;
+- insufficient permission;
+- cross-tenant / cross-organization;
+- expired/replayed job;
+- revoked agent credential;
+- provider timeout/unavailable;
+- malformed/oversized input;
+- secret redaction.
+
+Не утверждай, что тесты прошли, если команда реально не запускалась. Если версия Go не соответствует `go.mod`, явно сообщи об этом.
+
+## 8. API / Protocols
+- REST API versioned (`/api/v1`).
+- `.proto` — source of truth; generated `.pb.go` обновляй генератором проекта.
+- Изменения протокола проверяй одновременно на Control Plane и Agent.
+- Сохраняй backward compatibility либо описывай migration/versioning plan.
+- Используй request ID / correlation ID.
+
+## 9. Frontend / UX
+- Текущий UI — server-rendered templates; Bootstrap/Alpine присутствуют. Проверяй фактический код перед выводами.
+- Admin, Owner/Management и Employee имеют role-specific views.
+- Owner UI объясняет бизнес-риск простым языком; технические детали доступны через drill-down.
+- Backend всегда повторно авторизует действия.
+- Критические операции показывают target, impact, approval и результат.
+
+## 10. Git workflow
+- Не выполняй `git reset --hard`, `git clean -fd`, force push или rewrite history без явного разрешения.
+- Не коммить автоматически, если пользователь явно не просил.
+- Не включай binaries, локальные сертификаты, `.env`, дампы и runtime artifacts без обоснования.
+- Перед изменением изучи локальный diff и не затирай пользовательские изменения.
+- Conventional commits: `feat:`, `fix:`, `refactor:`, `test:`, `docs:`, `chore:`, `security:`.
+- Обновляй Memory Bank после завершения задачи; архитектурные решения фиксируй ADR.
+
+## 11. Definition of Done
+1. Реализация соответствует согласованному scope.
+2. Есть тесты ожидаемого и негативного поведения.
+3. Тесты/линтеры реально запущены либо причина невозможности указана.
+4. Проверены auth, tenant/org scope и security boundaries.
+5. В diff/logs нет секретов.
+6. Обновлены API/schema/docs при необходимости.
+7. Обновлены `progress.md` и `activeContext.md`.
+8. В итоговом сообщении перечислены изменённые файлы, тесты и оставшиеся риски.
+
+Перед изменением: краткий план, затрагиваемые модули, security/data migration risks. После: изменения, реально запущенные проверки, результат, ограничения и следующие шаги.
