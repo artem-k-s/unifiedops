@@ -5,12 +5,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
-	"net/http"
+	// "net/http" // Commented out - not used in Phase 0 (service sync disabled)
 	"os"
 	"os/exec"
 	"runtime"
 	"strings"
-	"time"
+	// "time" // Commented out - not used in Phase 0 (service sync disabled)
 )
 
 // Service represents a discovered service
@@ -211,6 +211,12 @@ func mapWindowsStatus(status int) string {
 
 // SyncServices sends discovered services to Control Plane
 func SyncServices(agentID, serverURL string, services []Service) error {
+	// TEMPORARY Phase 0: Disable service sync until endpoint is fixed
+	// TODO Phase 1: Re-enable after fixing Control Plane endpoint
+	log.Printf("ℹ️  Service sync temporarily disabled (Phase 0)")
+	return nil
+	
+	/* DISABLED FOR PHASE 0
 	url := fmt.Sprintf("%s/api/v1/agents/%s/services/sync", serverURL, agentID)
 
 	jsonData, err := json.Marshal(services)
@@ -241,6 +247,7 @@ func SyncServices(agentID, serverURL string, services []Service) error {
 
 	log.Printf("✅ Synced %d services to Control Plane", len(services))
 	return nil
+	*/
 }
 
 // getAPIKey retrieves API key from environment or uses default

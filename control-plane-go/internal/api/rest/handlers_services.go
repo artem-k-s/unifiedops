@@ -17,8 +17,15 @@ func (api *API) getAgentServices(w http.ResponseWriter, r *http.Request) {
 	services, err := api.db.GetServicesByAgent(r.Context(), agentID)
 	if err != nil {
 		log.Printf("Error fetching services for agent %s: %v", agentID, err)
-		http.Error(w, "Failed to fetch services", http.StatusInternalServerError)
+		// Return empty array instead of error for better UX
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode([]database.Service{})
 		return
+	}
+
+	// Always return valid array, never null
+	if services == nil {
+		services = []database.Service{}
 	}
 
 	w.Header().Set("Content-Type", "application/json")

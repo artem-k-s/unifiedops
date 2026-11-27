@@ -39,8 +39,11 @@ func NewProcessor(agentID, serverURL string) *Processor {
 	// Get API key from environment variable
 	apiKey := os.Getenv("AGENT_API_KEY")
 	if apiKey == "" {
-		apiKey = "aidevops_default_agent_key_change_me_in_production"
-		log.Println("⚠️  Using default API key. Set AGENT_API_KEY environment variable!")
+		// SECURITY FIX Phase 0: No default API key fallback
+		// Every agent MUST have explicit API key configured
+		log.Fatal("❌ AGENT_API_KEY environment variable is required. No default key allowed.")
+		log.Fatal("❌ Generate API key through Control Plane UI or API.")
+		log.Fatal("❌ See docs/SECURITY_BLOCKERS.md for details.")
 	}
 	
 	return &Processor{
@@ -52,7 +55,24 @@ func NewProcessor(agentID, serverURL string) *Processor {
 }
 
 // Start begins processing commands in background
+// SECURITY: Command execution is DISABLED in Phase 0
+// See docs/SECURITY_BLOCKERS.md
 func (p *Processor) Start(ctx context.Context) {
+	log.Println("⚠️  ========================================")
+	log.Println("⚠️  Command processor is DISABLED")
+	log.Println("⚠️  Arbitrary command execution blocked for security")
+	log.Println("⚠️  Typed operations will be available in Phase 1")
+	log.Println("⚠️  See: docs/SECURITY_BLOCKERS.md")
+	log.Println("⚠️  ========================================")
+	
+	// Wait for context cancellation without processing commands
+	<-ctx.Done()
+	log.Println("Command processor stopped")
+	
+	// Original implementation blocked below
+	// DO NOT UNCOMMENT without implementing security model from ADR-0002
+	
+	/*
 	ticker := time.NewTicker(p.pollInterval)
 	defer ticker.Stop()
 	
@@ -67,6 +87,7 @@ func (p *Processor) Start(ctx context.Context) {
 			p.processPendingCommands(ctx)
 		}
 	}
+	*/
 }
 
 func (p *Processor) processPendingCommands(ctx context.Context) {

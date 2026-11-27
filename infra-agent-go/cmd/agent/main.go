@@ -3,25 +3,25 @@ package main
 import (
 	"context"
 	"flag"
+	"fmt"
 	"log"
 	"os"
 	"os/signal"
-	"syscall"
-	"time"
 	"runtime"
 	"strings"
-	"fmt"
+	"syscall"
+	"time"
 
-	"github.com/ai-devops/infra-agent/internal/config"
-	"github.com/ai-devops/infra-agent/internal/identity"
 	"github.com/ai-devops/infra-agent/internal/client"
-	"github.com/ai-devops/infra-agent/internal/telemetry"
 	"github.com/ai-devops/infra-agent/internal/commands"
+	"github.com/ai-devops/infra-agent/internal/config"
 	"github.com/ai-devops/infra-agent/internal/discovery"
+	"github.com/ai-devops/infra-agent/internal/identity"
+	"github.com/ai-devops/infra-agent/internal/telemetry"
 	agentv1 "github.com/ai-devops/infra-agent/pkg/proto"
 	"github.com/shirou/gopsutil/v3/cpu"
-	"github.com/shirou/gopsutil/v3/mem"
 	"github.com/shirou/gopsutil/v3/host"
+	"github.com/shirou/gopsutil/v3/mem"
 	"go.opentelemetry.io/otel/trace"
 )
 
@@ -33,13 +33,13 @@ func main() {
 	grpcAddr := flag.String("grpc", "localhost:9444", "Control Plane gRPC address")
 	otlpEndpoint := flag.String("otlp", "localhost:4317", "OpenTelemetry OTLP endpoint")
 	enableOtel := flag.Bool("enable-otel", true, "Enable OpenTelemetry")
-	
+
 	// TLS/mTLS flags
 	enableMTLS := flag.Bool("enable-mtls", false, "Enable mTLS for gRPC")
 	certFile := flag.String("cert", "/certs/clients/agent.pem", "Client certificate file")
 	keyFile := flag.String("key", "/certs/clients/agent-key.pem", "Client private key file")
 	caFile := flag.String("ca", "/certs/ca/ca.pem", "CA certificate file")
-	
+
 	flag.Parse()
 
 	// Override from environment variables
@@ -107,10 +107,9 @@ func main() {
 
 	// Connect to Control Plane via gRPC
 	log.Printf("🔌 Connecting to Control Plane at %s...", *grpcAddr)
-	
+
 	var grpcClient *client.GRPCClient
-	var err error
-	
+
 	if *enableMTLS {
 		log.Println("🔒 Using mTLS for gRPC connection")
 		grpcClient, err = client.NewGRPCClientWithMTLS(*grpcAddr, *certFile, *keyFile, *caFile)
@@ -125,14 +124,14 @@ func main() {
 			log.Fatalf("Failed to connect: %v", err)
 		}
 	}
-	
+
 	defer grpcClient.Close()
 	log.Println("✅ Connected to Control Plane")
 
 	// Register agent
 	log.Println("📝 Registering agent...")
 	ctx := context.Background()
-	
+
 	// Trace registration
 	var span trace.Span
 	if otel != nil {
@@ -225,7 +224,7 @@ func main() {
 
 		for range ticker.C {
 			hbCtx, hbCancel := context.WithTimeout(context.Background(), 5*time.Second)
-			
+
 			// Trace heartbeat
 			if otel != nil {
 				otel.TraceHeartbeat(hbCtx, regResp.AgentId, "healthy")

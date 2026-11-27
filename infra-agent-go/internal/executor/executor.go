@@ -1,5 +1,8 @@
 package executor
 
+// Imports commented out as they are only needed in the blocked implementation
+// Uncomment in Phase 1 when implementing typed operations
+/*
 import (
 	"bytes"
 	"context"
@@ -7,6 +10,7 @@ import (
 	"runtime"
 	"time"
 )
+*/
 
 type Result struct {
 	ExitCode int
@@ -16,7 +20,31 @@ type Result struct {
 }
 
 // Execute runs a command with timeout
+// SECURITY: Arbitrary command execution is DISABLED until safe operation model is implemented
+// See: docs/SECURITY_BLOCKERS.md and memory-bank/decisions/ADR-0002-execution-security.md
+//
+// Phase 0: Blocked for security reasons
+// Phase 1: Will be replaced with typed operations registry
+//
+// TODO Phase 1: Implement typed operations with:
+// - Operation allowlist (service.restart, diagnostics.ping, etc.)
+// - JSON schema validation for arguments
+// - Policy check on Control Plane
+// - Signed job tickets with TTL
+// - Result verification
 func Execute(command string, timeoutSeconds int) *Result {
+	// SECURITY BLOCKER: Return error instead of executing arbitrary commands
+	return &Result{
+		ExitCode: -1,
+		Stdout:   "",
+		Stderr:   "",
+		Error:    "SECURITY: Arbitrary command execution is disabled. Typed operations will be available in Phase 1. See docs/SECURITY_BLOCKERS.md",
+	}
+	
+	// Original implementation blocked below
+	// DO NOT UNCOMMENT without implementing security model from ADR-0002
+	
+	/*
 	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(timeoutSeconds)*time.Second)
 	defer cancel()
 	
@@ -53,4 +81,5 @@ func Execute(command string, timeoutSeconds int) *Result {
 	}
 	
 	return result
+	*/
 }

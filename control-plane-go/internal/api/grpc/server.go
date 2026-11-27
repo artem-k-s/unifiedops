@@ -163,15 +163,21 @@ func (s *Server) Register(ctx context.Context, req *pb.RegisterRequest) (*pb.Reg
 	}
 	
 	insertQuery := `
-		INSERT INTO agents (id, tenant_id, hostname, ip_address, platform, 
+		INSERT INTO agents (id, tenant_id, organization_id, hostname, ip_address, platform, 
 			architecture, os_name, os_version, agent_version, cpu_count, 
 			memory_total, status, csr)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'pending', $12)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 'pending', $13)
 	`
+	
+	// TEMPORARY Phase 0: Use fixed default tenant and organization
+	// TODO Phase 1: Extract from enrollment token or mTLS certificate
+	defaultTenantID := "00000000-0000-0000-0000-000000000001"
+	defaultOrgID := "11111111-1111-1111-1111-111111111111" // Using existing organization from DB
 	
 	_, err = s.db.Pool.Exec(ctx, insertQuery,
 		agentID,
-		"00000000-0000-0000-0000-000000000001", // default tenant
+		defaultTenantID,
+		defaultOrgID, // organization_id
 		req.Hostname,
 		ipAddress, // IP extracted from gRPC peer context
 		req.Platform,

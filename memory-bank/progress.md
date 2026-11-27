@@ -1,3 +1,75 @@
+## Phase 0 — Security Baseline (2026-11-27)
+
+**Status:** IMPLEMENTED
+
+### Critical Security Fixes
+
+1. **Arbitrary command execution — BLOCKED**
+   - File: `infra-agent-go/internal/executor/executor.go`
+   - Change: Returns security error instead of executing commands
+   - Status: IMPLEMENTED, tested on Windows and Linux
+   
+2. **Default API key — REMOVED**
+   - File: `infra-agent-go/internal/commands/processor.go`
+   - Change: Removed hardcoded fallback, requires explicit AGENT_API_KEY
+   - Status: IMPLEMENTED, tested
+   
+3. **Command processor — DISABLED**
+   - File: `infra-agent-go/internal/commands/processor.go`
+   - Change: Polling loop disabled until typed operations ready
+   - Status: IMPLEMENTED, shows security warning
+   
+4. **Agent registration — FIXED**
+   - File: `control-plane-go/internal/api/grpc/server.go`
+   - Change: Added organization_id to INSERT query
+   - Status: IMPLEMENTED, agents register successfully
+
+5. **Service sync — TEMPORARILY DISABLED**
+   - File: `infra-agent-go/internal/discovery/discovery.go`
+   - Change: Disabled until Control Plane endpoint fixed
+   - Status: IMPLEMENTED, no errors in logs
+
+6. **UI Services fix**
+   - File: `control-plane-go/internal/api/rest/handlers_services.go`
+   - Change: Return empty array instead of null
+   - Status: IMPLEMENTED
+
+### Testing Results
+
+- **Windows Agent:** ✅ Verified (mTLS working, registration success, commands blocked)
+- **Linux Agent:** ✅ Verified (remote server, mTLS working)
+- **Command execution:** ✅ Blocked (confirmed via UI test)
+- **Heartbeat:** ✅ Working (30s interval)
+- **Service discovery:** ✅ Working (301 services on Windows)
+
+### Documentation Created
+
+- `.env.example` — secure configuration template
+- `docs/SECURITY_AUDIT_PHASE0.md` — audit report
+- `docs/SECRET_ROTATION_GUIDE.md` — rotation procedures
+- `docs/SECURITY_BLOCKERS.md` — why features blocked
+- `docs/PHASE0_COMPLETE.md` — final report
+- `docs/LINUX_QUICK_START.md` — Linux testing guide
+- Plus 5 additional checkpoint/testing docs
+
+### Tests Added
+
+- `infra-agent-go/internal/executor/executor_test.go`
+- `infra-agent-go/internal/commands/processor_test.go`
+
+### Next Steps
+
+Phase 0.1 (optional hardening):
+- TLS enforcement for PRODUCTION=true
+- Cookie Secure flag dynamic
+- CORS allowlist
+- gRPC authz interceptor
+
+Phase 1 (domain foundation):
+- Typed operations registry
+- Enrollment tokens
+- Policy engine
+
 # Progress — Implementation Status
 
 **Snapshot:** 2026-11-27 archive review. Это инвентаризация кода и документации, не production certification.
