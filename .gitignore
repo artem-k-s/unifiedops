@@ -7,8 +7,11 @@
 bin/
 dist/
 control-plane
+infra-agent
 infra-agent-linux
 infra-agent-windows
+infra-agent-fixed
+infra-agent-new
 
 # Go
 *.test
@@ -35,16 +38,19 @@ Thumbs.db
 *.log
 logs/
 
-# Certificates
+# Certificates & Keys (NEVER COMMIT)
 *.pem
 *.key
 *.crt
 *.csr
-certs/
+pki/ca/ca-key.pem
+pki/server/server-key.pem
+pki/clients/agent-key.pem
 
 # Database
 *.db
 *.sqlite
+postgres_data/
 
 # Temp
 tmp/
@@ -59,4 +65,8 @@ docker-compose.override.yml
 # Build artifacts
 coverage.txt
 coverage.html
+
+# Test certificates (keep in repo for testing)
+!control-plane-go/testdata/**/*.pem
+!control-plane-go/testdata/**/*.key
 

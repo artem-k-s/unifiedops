@@ -1,192 +1,168 @@
-# AI-DevOps Platform
+# UnifiedOps
 
-Open Source AI/SRE платформа для управления ИТ-инфраструктурой и автоматизации работы системных администраторов / DevOps / SRE.
+**On-Premise Infrastructure Operations & Security Platform for SMB**
 
-## 🎯 Цель проекта
+[![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
+[![Go](https://img.shields.io/badge/go-1.21%2B-blue.svg)](https://go.dev/)
+[![Phase](https://img.shields.io/badge/phase-0%20complete-green.svg)](docs/PHASE0_COMPLETE.md)
 
-Создать полностью open-source платформу, которая объединяет:
+UnifiedOps — платформа для управления on-premise инфраструктурой малого и среднего бизнеса с фокусом на безопасность, простоту развёртывания и единый UX.
 
-- **Inventory / CMDB** - учет инфраструктуры
-- **Observability** - мониторинг и наблюдаемость
-- **Configuration Management** - управление конфигурацией
-- **Remote Host Management** - удаленное управление хостами
-- **AI Investigation** - AI-анализ проблем
-- **Automated Remediation** - автоматическое исправление
-- **Audit & Policy** - аудит и политики
-- **Multi-tenancy** - мультиарендность
+> ⚠️ **Status:** Active development. Phase 0 (Security Baseline) complete. Not production-ready without additional hardening.
 
-## 🔄 Основная идея
+---
 
-> **Observe → Understand → Decide → Act → Verify**
+## 🎯 Возможности
 
-Система не просто показывает проблему, а:
-1. Обнаруживает проблему
-2. Собирает контекст
-3. Понимает причину (AI)
-4. Предлагает решение
-5. Выполняет исправление (при разрешении)
-6. Проверяет результат
-7. Фиксирует результат
+### Реализовано (Phase 0)
+- ✅ Multi-tenant Control Plane (Go REST API + gRPC)
+- ✅ Cross-platform Agent (Windows/Linux with mTLS)
+- ✅ Secure Communication (TLS 1.3 + client certificates)
+- ✅ Asset Discovery (systems and services)
+- ✅ RBAC (role-based access control)
+- ✅ Observability (OpenTelemetry, Prometheus, Grafana, Jaeger)
+- ✅ Security Baseline (command execution blocked, API key required)
 
-## 🏗️ Архитектура
+### В разработке (Phase 1+)
+- 🔄 Typed operations (безопасная замена arbitrary shell execution)
+- 🔄 Service management
+- 🔄 Интеграция с OpenBao, Trivy, Wazuh
+- 🔄 AI-powered assistance
 
-Платформа построена на интеграции зрелых open-source компонентов.
+---
 
-Полная архитектурная документация доступна в [docs/architecture/](docs/architecture/).
+## 🚀 Quick Start
 
-## 🧩 Ключевые компоненты
+### Prerequisites
+- Docker & Docker Compose
+- Go 1.21+ (для разработки)
 
-| Компонент | Решение | Назначение |
-|-----------|---------|------------|
-| Control Plane | Собственная разработка (Go) | Оркестрация, API, управление |
-| Infra Agent | Собственная разработка (Go) | Node controller |
-| Host Management | SaltStack | Выполнение команд и конфигурация |
-| CMDB/Inventory | GLPI | Учет инфраструктуры |
-| Telemetry | OpenTelemetry | Сбор метрик и логов |
-| AI Investigation | HolmesGPT | Анализ проблем |
-| Local LLM | Ollama | Локальная AI модель |
-| Metrics | Prometheus/VictoriaMetrics | Хранение метрик |
-| Logs | Loki | Хранение логов |
-| Database | PostgreSQL | Основная БД |
-| Cache/Queue | Redis | Кеш и очереди |
+### 1. Клонировать и настроить
 
-## 📚 Документация
+```bash
+git clone https://github.com/yourusername/unifiedops.git
+cd unifiedops
+cp .env.example .env
+# Отредактируйте .env своими значениями
+```
 
-Детальная документация доступна в директории `docs/`:
+### 2. Генерация TLS сертификатов
 
-### Архитектура
-- [Общий обзор](docs/architecture/01-overview.md)
-- [Компоненты системы](docs/architecture/02-components.md)
-- [Потоки данных](docs/architecture/03-data-flow.md)
-- [Безопасность](docs/architecture/04-security.md)
+```bash
+cd pki
+./generate-certs.sh  # Linux/macOS
+# или .\generate-certs.ps1 на Windows
+```
 
-### API
-- [REST API Control Plane](docs/api/control-plane-rest-api.md)
-- [Protocol Buffers](docs/protocols/agent.proto)
+### 3. Запуск Control Plane
 
-### База данных
-- [Схема БД](docs/database/schema.md)
-
-### Агент
-- [Конфигурация](docs/agent/configuration.md)
-
-## 🚀 Быстрый старт
-
-### Требования
-
-**Control Plane**:
-- Go 1.21+
-- Docker + Docker Compose
-- PostgreSQL 15+ (в Docker)
-- Redis 7+ (в Docker)
-
-**Infra Agent**:
-- Windows/Linux/macOS
-- Go 1.21+ (для сборки)
-
-### Запуск
-
-1. **Запустите инфраструктуру**:
 ```bash
 cd go-deployment
 docker-compose up -d
 ```
 
-2. **Соберите агента**:
+Откройте: http://localhost:8444
+
+### 4. Запуск Agent (опционально)
+
 ```bash
 cd infra-agent-go
-go build -o bin/infra-agent.exe cmd/agent/main.go
+export AGENT_API_KEY="your-key-from-control-plane"
+export ENABLE_MTLS="true"
+export CERT_FILE="../pki/clients/agent.pem"
+export KEY_FILE="../pki/clients/agent-key.pem"
+export CA_FILE="../pki/ca/ca.pem"
+go run cmd/agent/main.go
 ```
 
-3. **Запустите агента**:
-```bash
-.\bin\infra-agent.exe --grpc localhost:9444 --otlp localhost:4317
-```
-
-4. **Откройте Web UI**:
-- Dashboard: http://localhost:8444
-- Prometheus: http://localhost:9090
-- Grafana: http://localhost:3000 (admin/admin)
-- Jaeger: http://localhost:16686
-
-### Доступные сервисы
-
-| Сервис | URL | Описание |
-|--------|-----|----------|
-| Control Plane Web | http://localhost:8444 | Веб-интерфейс управления |
-| Control Plane gRPC | localhost:9444 | gRPC API для агентов |
-| Prometheus | http://localhost:9090 | Метрики |
-| Grafana | http://localhost:3000 | Визуализация |
-| Jaeger | http://localhost:16686 | Трассировка |
-| OTEL Collector | localhost:4317 | OTLP endpoint |
-
-## 🗺️ Roadmap
-
-### Phase 1: Foundation ✅ ЗАВЕРШЕНО
-- [x] Архитектурная документация
-- [x] API спецификации
-- [x] Protocol Buffers определения
-- [x] Database schema
-- [x] Development Lab (Docker Compose)
-
-### Phase 2: Core MVP ✅ ЗАВЕРШЕНО
-- [x] Control Plane: Agent Registration
-- [x] Infra Agent: Identity & Registration
-- [x] Agent-Control Plane communication (gRPC)
-- [x] Web UI Dashboard
-- [x] Agent Detail с Activity Log
-- [x] OpenTelemetry метрики
-- [x] Prometheus + Grafana integration
-- [x] Activity Log для событий агентов
-
-### Phase 3: Inventory & Integrations
-- [ ] GLPI integration
-- [ ] OpenTelemetry integration
-- [ ] Salt integration
-
-### Phase 4: Job Execution
-- [ ] Job queue
-- [ ] Job distribution
-- [ ] Result collection
-
-### Phase 5: AI & Remediation
-- [ ] HolmesGPT integration
-- [ ] Automated remediation
-
-## 🤝 Contributing
-
-Мы приветствуем контрибьюции!
-
-## 📄 Лицензия
-
-Apache License 2.0 - см. файл [LICENSE](LICENSE)
+Подробнее: [Agent Testing Guide](docs/AGENT_TESTING_GUIDE.md)
 
 ---
 
-**Статус проекта**: ✅ Phase 2 завершена - работающий MVP с мониторингом и Activity Log
+## 📚 Документация
 
-## 🎉 Реализованные возможности
+### Общая
+- [Project Brief](memory-bank/projectbrief.md) — видение проекта
+- [Product Context](memory-bank/productContext.md) — целевая аудитория
+- [Tech Context](memory-bank/techContext.md) — технический стек
+- [Roadmap](memory-bank/ROADMAP.md) — план развития
 
-### ✅ Agent Management
-- Автоматическая регистрация агентов через gRPC
-- Heartbeat каждые 30 секунд
-- Определение статуса: active (< 2 мин), inactive (> 2 мин), pending
-- Agent Detail страница с системной информацией
+### Security
+- [Phase 0 Complete](docs/PHASE0_COMPLETE.md) — достигнутые результаты
+- [Security Audit](docs/SECURITY_AUDIT_PHASE0.md) — audit report
+- [Security Blockers](docs/SECURITY_BLOCKERS.md) — почему features заблокированы
+- [Secret Rotation](docs/SECRET_ROTATION_GUIDE.md) — процедуры ротации
 
-### ✅ Activity Log
-- Отслеживание событий: registered, approved, reconnected
-- Хранение в PostgreSQL (таблица `agent_activity_log`)
-- API endpoint: `GET /api/v1/agents/{id}/activity`
-- Real-time обновление каждые 10 секунд
+### Development
+- [Implementation Baseline](docs/architecture/IMPLEMENTATION_BASELINE.md)
+- [System Patterns](memory-bank/systemPatterns.md)
+- [ADR Index](memory-bank/decisions/)
 
-### ✅ OpenTelemetry Metrics
-- Сбор метрик: CPU, Memory, Disk, Network
-- Agent → OTLP (4317) → OTEL Collector → Prometheus (8889)
-- Метрики с префиксом `aidevops_system_*`
-- Готово для Grafana dashboards
+---
 
-### ✅ Web UI
-- Dashboard с общей статистикой
-- Список агентов с real-time статусами
-- Agent Detail с Activity Log
-- Responsive дизайн (Bootstrap 5 + Alpine.js)
+## 🔒 Безопасность
+
+### Phase 0 — Security Baseline ✅
+
+**Критические fixes:**
+- ❌ Arbitrary command execution → ✅ BLOCKED
+- ❌ Default API key → ✅ REMOVED (requires explicit config)
+- ✅ mTLS working (TLS 1.3 + client certificates)
+- ✅ Command processor disabled until typed operations ready
+- ✅ Agent registration with proper organization binding
+
+**Verification:**
+- Windows Agent: ✅ Tested
+- Linux Agent: ✅ Tested
+- Command blocking: ✅ Verified via UI
+
+**Security audit:** [docs/SECURITY_AUDIT_PHASE0.md](docs/SECURITY_AUDIT_PHASE0.md)
+
+### Reporting Security Issues
+
+**НЕ создавайте публичные GitHub issues для security vulnerabilities.**
+
+---
+
+## 🛠️ Development
+
+```bash
+# Build
+cd control-plane-go && go build -o bin/control-plane cmd/server/main.go
+cd infra-agent-go && go build -o bin/infra-agent cmd/agent/main.go
+
+# Tests
+go test ./...
+
+# Coverage
+go test -coverprofile=coverage.out ./...
+```
+
+---
+
+## 🤝 Contributing
+
+1. Прочитайте [.clinerules](.clinerules) — правила разработки
+2. Следуйте [System Patterns](memory-bank/systemPatterns.md)
+3. Добавляйте тесты для новой функциональности
+4. Обновляйте Memory Bank после значимых изменений
+
+---
+
+## 📄 License
+
+Apache License 2.0 — см. [LICENSE](LICENSE)
+
+---
+
+## 📊 Project Status
+
+**Phase:** Phase 0 ✅ → Phase 1 (starting)  
+**Security:** Baseline established  
+**Docs:** 50+ documentation files  
+**Target:** Production-ready Q1 2027
+
+---
+
+**⭐ Star this repo if you find it useful!**
+

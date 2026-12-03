@@ -1,0 +1,8 @@
+# Test certificates (auto-generated)
+*.pem
+*.key
+*.csr
+*.srl
+
+# Keep the directory structure
+!.gitkeep
