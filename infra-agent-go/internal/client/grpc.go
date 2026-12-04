@@ -12,7 +12,6 @@ import (
 	agentv1 "github.com/ai-devops/infra-agent/pkg/proto"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials"
-	"google.golang.org/grpc/credentials/insecure"
 )
 
 type GRPCClient struct {
@@ -20,37 +19,19 @@ type GRPCClient struct {
 	client agentv1.AgentServiceClient
 }
 
-// NewGRPCClient creates a new gRPC client
-// Deprecated: Use NewGRPCClientWithMTLS for production
-func NewGRPCClient(serverAddr string, useTLS bool) (*GRPCClient, error) {
-	var opts []grpc.DialOption
+type enrollmentCredentials string
 
-	if useTLS {
-		// TODO: Add mTLS with client certificate
-		tlsConfig := &tls.Config{
-			InsecureSkipVerify: true, // For development
-		}
-		creds := credentials.NewTLS(tlsConfig)
-		opts = append(opts, grpc.WithTransportCredentials(creds))
-	} else {
-		opts = append(opts, grpc.WithTransportCredentials(insecure.NewCredentials()))
-	}
-
-	conn, err := grpc.Dial(serverAddr, opts...)
-	if err != nil {
-		return nil, fmt.Errorf("failed to connect: %w", err)
-	}
-
-	client := agentv1.NewAgentServiceClient(conn)
-
-	return &GRPCClient{
-		conn:   conn,
-		client: client,
-	}, nil
+func (key enrollmentCredentials) GetRequestMetadata(context.Context, ...string) (map[string]string, error) {
+	return map[string]string{"x-agent-api-key": string(key)}, nil
 }
 
+func (enrollmentCredentials) RequireTransportSecurity() bool { return true }
+
 // NewGRPCClientWithMTLS creates a new gRPC client with mTLS support
-func NewGRPCClientWithMTLS(serverAddr, certFile, keyFile, caFile string) (*GRPCClient, error) {
+func NewGRPCClientWithMTLS(serverAddr, certFile, keyFile, caFile, apiKey string) (*GRPCClient, error) {
+	if apiKey == "" {
+		return nil, fmt.Errorf("AGENT_API_KEY is required")
+	}
 	// Load client certificate and key
 	cert, err := tls.LoadX509KeyPair(certFile, keyFile)
 	if err != nil {
@@ -77,7 +58,7 @@ func NewGRPCClientWithMTLS(serverAddr, certFile, keyFile, caFile string) (*GRPCC
 
 	creds := credentials.NewTLS(tlsConfig)
 
-	conn, err := grpc.Dial(serverAddr, grpc.WithTransportCredentials(creds))
+	conn, err := grpc.Dial(serverAddr, grpc.WithTransportCredentials(creds), grpc.WithPerRPCCredentials(enrollmentCredentials(apiKey)))
 	if err != nil {
 		return nil, fmt.Errorf("failed to connect: %w", err)
 	}
@@ -112,7 +93,7 @@ func (c *GRPCClient) StartHeartbeatLoop(agentID string, interval time.Duration) 
 
 	for range ticker.C {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		
+
 		req := &agentv1.HeartbeatRequest{
 			AgentId: agentID,
 			Status:  "healthy",
@@ -128,4 +109,3 @@ func (c *GRPCClient) StartHeartbeatLoop(agentID string, interval time.Duration) 
 		cancel()
 	}
 }
-

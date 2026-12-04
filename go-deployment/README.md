@@ -42,6 +42,18 @@ docker compose -f go-deployment/docker-compose.yml exec -T postgres \
 
 ---
 
+## Upgrading agent enrollment
+
+Stop Control Plane and apply migration `011` to an existing database before restarting with the updated binaries. Run from the repository root.
+
+```bash
+docker compose -f go-deployment/docker-compose.yml exec -T postgres \
+  psql -X -v ON_ERROR_STOP=1 -U aidevops -d aidevops -f - \
+  < go-deployment/configs/migrations/011_bind_agent_enrollment.sql
+```
+
+Fresh databases already contain the new column and index. Existing agent records remain in the database with their approval status and history. After upgrading, provision a distinct client certificate and an organization API key for each agent deployment and approve its new registration. [Agent configuration](../docs/agent/configuration.md#grpc-registration-and-heartbeat)
+
 ## Services
 
 - **postgres** - PostgreSQL 15

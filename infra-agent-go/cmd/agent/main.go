@@ -108,21 +108,12 @@ func main() {
 	// Connect to Control Plane via gRPC
 	log.Printf("🔌 Connecting to Control Plane at %s...", *grpcAddr)
 
-	var grpcClient *client.GRPCClient
-
-	if *enableMTLS {
-		log.Println("🔒 Using mTLS for gRPC connection")
-		grpcClient, err = client.NewGRPCClientWithMTLS(*grpcAddr, *certFile, *keyFile, *caFile)
-		if err != nil {
-			log.Fatalf("Failed to connect with mTLS: %v", err)
-		}
-		log.Println("✅ Connected with mTLS (TLS 1.3 + client certificate)")
-	} else {
-		log.Println("⚠️  Using insecure gRPC connection (no mTLS)")
-		grpcClient, err = client.NewGRPCClient(*grpcAddr, false)
-		if err != nil {
-			log.Fatalf("Failed to connect: %v", err)
-		}
+	if !*enableMTLS {
+		log.Fatal("Agent enrollment requires mTLS. Set ENABLE_MTLS=true and configure the certificates.")
+	}
+	grpcClient, err := client.NewGRPCClientWithMTLS(*grpcAddr, *certFile, *keyFile, *caFile, os.Getenv("AGENT_API_KEY"))
+	if err != nil {
+		log.Fatalf("Failed to configure mTLS connection: %v", err)
 	}
 
 	defer grpcClient.Close()

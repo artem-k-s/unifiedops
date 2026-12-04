@@ -1,5 +1,15 @@
 # Agent Configuration
 
+## gRPC registration and heartbeat
+
+1. Enable TLS and mTLS on Control Plane with `ENABLE_TLS=true` and `ENABLE_MTLS=true`.
+2. Issue each agent its own client certificate and private key. Set `ENABLE_MTLS=true`, `CERT_FILE`, `KEY_FILE`, and `CA_FILE` on the agent.
+3. In Control Plane Settings, create an API key for the agent's organization. Pass the key to the agent in `AGENT_API_KEY`. Start the agent and approve its pending registration.
+
+Control Plane derives the tenant and organization from the active, unexpired API key. It associates the agent ID with the public key in the verified client certificate. Repeating registration with the same public key and scope preserves the agent ID. A hostname can be shared by multiple agents. Each heartbeat checks the agent ID, public key, and current API key scope before updating the database.
+
+Renewing a certificate with the same key pair preserves the association. An agent using a new key pair enrolls as a new pending record. When upgrading an existing deployment, apply migration `011` before restarting Control Plane and deploy the updated agent. Existing rows and audit history are preserved. Agents without a binding enroll as new pending records and require approval. [Database upgrade](../../go-deployment/README.md#upgrading-agent-enrollment)
+
 ## Configuration File
 
 Location: `/etc/infra-agent/agent.yaml`
