@@ -84,6 +84,7 @@ CREATE TABLE IF NOT EXISTS agents (
     csr TEXT,
     certificate TEXT,
     certificate_expires_at TIMESTAMP,
+    enrollment_public_key_sha256 TEXT,
     registered_at TIMESTAMP NOT NULL DEFAULT NOW(),
     approved_at TIMESTAMP,
     approved_by UUID REFERENCES users(id),
@@ -95,6 +96,7 @@ CREATE TABLE IF NOT EXISTS agents (
     updated_at TIMESTAMP NOT NULL DEFAULT NOW()
 );
 
+CREATE UNIQUE INDEX IF NOT EXISTS idx_agents_enrollment_public_key_sha256 ON agents(enrollment_public_key_sha256);
 CREATE INDEX IF NOT EXISTS idx_agents_status ON agents(status);
 CREATE INDEX IF NOT EXISTS idx_agents_tenant_id ON agents(tenant_id);
 CREATE INDEX IF NOT EXISTS idx_agents_organization_id ON agents(organization_id);

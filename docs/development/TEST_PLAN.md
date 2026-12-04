@@ -14,6 +14,7 @@ UnifiedOps состоит из Go Control Plane с REST, gRPC и серверн�
 | Журнал агента | События сохраняются в общей схеме и выдаются с ограничением по количеству. Событие чужого tenant исключается из выдачи. Для агента другой организации или tenant возвращается `404`. | Go integration |
 | Интерфейс агентов | Вход администратора, фильтр организации на Dashboard, выход и повторное открытие защищённого URL. | Playwright в Edge |
 | Agent, gRPC и mTLS | Конфигурация TLS, вызов gRPC с доверенным сертификатом, отказ при отсутствии сертификата или чужом CA, блокировка произвольных команд. | Go |
+| Регистрация и heartbeat | Вызовы по mTLS с ключом организации, повторная регистрация, отказ для чужого tenant, организации или сертификата и для отозванного ключа. | Go integration |
 
 Для авторизованного сценария отправляйте поля `username` и `password` как форму на `POST /login` и используйте выданную сервером cookie-сессию. JSON-маршрут `POST /api/v1/auth/login` пока возвращает заглушку, поэтому полноценный вход проверяется через веб-форму. [Роутер](../../control-plane-go/internal/api/rest/rest.go) · [Обработчик веб-входа](../../control-plane-go/internal/api/rest/handlers_web.go) · [Middleware сессии](../../control-plane-go/internal/auth/middleware.go)
 
@@ -75,7 +76,7 @@ Get-Content -Raw -LiteralPath 'go-deployment/configs/migrations/009_align_rbac_s
 
 ### Проверки mTLS
 
-Транспортные mTLS-тесты входят в модуль Control Plane и используют тестовые сертификаты. Они проверяют реальный gRPC-вызов `ReportInventory` без PostgreSQL. Причина отказа для отсутствующего или недоверенного сертификата проверяется на стороне TLS-сервера. Проверки регистрации и heartbeat относятся к отдельному сценарию Agent. [Набор mTLS](../../control-plane-go/tests/integration/tls_mtls_test.go)
+Транспортные mTLS-тесты проверяют gRPC-вызов `ReportInventory` без PostgreSQL. Причина отказа для отсутствующего или недоверенного сертификата проверяется на стороне TLS-сервера. Тест регистрации и heartbeat использует отдельный экземпляр gRPC-сервера и PostgreSQL. [Набор mTLS](../../control-plane-go/tests/integration/tls_mtls_test.go) · [Регистрация и heartbeat](../../control-plane-go/tests/integration/enrollment_test.go)
 
 ```powershell
 go -C control-plane-go test -count=1 -v -run TestGRPCWithMTLS ./tests/integration
@@ -83,5 +84,4 @@ go -C control-plane-go test -count=1 -v -run TestGRPCWithMTLS ./tests/integratio
 
 ## Что добавить в первую очередь
 
-1. Описать привязку регистрации агента к tenant и организации. Добавить тесты регистрации и heartbeat с проверкой обеих границ. [gRPC Control Plane](../../control-plane-go/internal/api/grpc/server.go)
-2. Определить модель и API инвентаризации, затем покрыть сохранение и чтение инвентаря Go-тестами и HTTP-сценарием. [План развития](../../memory-bank/ROADMAP.md)
+Определить модель и API инвентаризации, затем покрыть сохранение и чтение инвентаря Go-тестами и HTTP-сценарием. [План развития](../../memory-bank/ROADMAP.md)
