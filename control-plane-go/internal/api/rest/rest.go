@@ -2,18 +2,20 @@ package rest
 
 import (
 	"encoding/json"
+	"errors"
 	"log"
 	"net/http"
 	"net/http/httputil"
 	"net/url"
 	"os"
 	"runtime"
-	"strconv"
 	"time"
 
 	"github.com/ai-devops/control-plane/internal/auth"
 	"github.com/ai-devops/control-plane/internal/database"
 	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 )
 
 type API struct {
@@ -68,9 +70,9 @@ func (api *API) RegisterRoutes(r chi.Router) {
 
 		r.Get("/", api.webDashboard)
 		r.Get("/agents", api.webAgents)
-		r.Get("/agents/{id}", api.webAgentDetail)
+		r.With(api.requireAgentRead).Get("/agents/{id}", api.webAgentDetail)
 		r.Get("/metrics", api.webMetrics)
-		r.Get("/metrics/{id}", api.webAgentMetrics)
+		r.With(api.requireAgentRead).Get("/metrics/{id}", api.webAgentMetrics)
 		
 		// New unified Settings page
 		r.Get("/settings", api.handleSettingsPage)
@@ -144,18 +146,17 @@ func (api *API) RegisterRoutes(r chi.Router) {
 
 			// Organizations (accessible to all authenticated users, filtered by role in handler)
 			r.Get("/organizations", api.listOrganizations)
+			r.Get("/organizations/{id}/agents", api.getOrganizationAgents)
 			
 			// Organization management (admin only)
 			r.With(api.authService.RequireRole(auth.RoleAdmin)).Group(func(r chi.Router) {
 				r.Post("/organizations", api.createOrganization)
 				r.Get("/organizations/{id}", api.getOrganization)
-				r.Get("/organizations/{id}/agents", api.getOrganizationAgents)
 			})
 
 			// Agents (all authenticated users can view)
 			r.Get("/agents", api.listAgents)
-			r.Get("/agents/{id}", api.getAgent)
-			r.Get("/agents/{id}/activity", api.getAgentActivity)
+			r.With(api.requireAgentRead).Get("/agents/{id}", api.getAgent)
 
 			// Users (all authenticated users can view)
 			r.Get("/users", api.listUsers)
@@ -174,13 +175,13 @@ func (api *API) RegisterRoutes(r chi.Router) {
 			r.Get("/commands/{commandId}", api.getCommand)
 
 			// Services (all can view, admin/operator can control)
-			r.Get("/agents/{id}/services", api.getAgentServices)
+			r.With(api.requireAgentRead).Get("/agents/{id}/services", api.getAgentServices)
 			r.With(api.authService.RequireWrite).Group(func(r chi.Router) {
 				r.Post("/services/{id}/{action}", api.controlService)
 			})
 			
 			// Activity Logs (all authenticated)
-			r.Get("/agents/{id}/activity", api.getAgentActivityLogs)
+			r.With(api.requireAgentRead).Get("/agents/{id}/activity", api.getAgentActivityLogs)
 
 			// Stats (all authenticated)
 			r.Get("/stats", api.getStats)
@@ -310,30 +311,6 @@ func (api *API) deleteAgent(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func (api *API) getAgentActivity(w http.ResponseWriter, r *http.Request) {
-	agentID := chi.URLParam(r, "id")
-	
-	// Get limit from query param (default 50)
-	limit := 50
-	if limitStr := r.URL.Query().Get("limit"); limitStr != "" {
-		if l, err := strconv.Atoi(limitStr); err == nil && l > 0 {
-			limit = l
-		}
-	}
-	
-	activities, err := api.db.GetAgentActivityLog(r.Context(), agentID, limit)
-	if err != nil {
-		respondJSON(w, http.StatusInternalServerError, map[string]interface{}{
-			"error": "Failed to get activity log",
-		})
-		return
-	}
-	
-	respondJSON(w, http.StatusOK, map[string]interface{}{
-		"data": activities,
-	})
-}
-
 func (api *API) healthCheck(w http.ResponseWriter, r *http.Request) {
 	respondJSON(w, http.StatusOK, map[string]interface{}{
 		"status":    "healthy",
@@ -383,7 +360,7 @@ func (api *API) listAgents(w http.ResponseWriter, r *http.Request) {
 		}
 
 		// Filter agents by user's organizations
-		agents, err = api.db.ListAgentsByOrganizations(r.Context(), orgIDs)
+		agents, err = api.db.ListAgentsByOrganizations(r.Context(), user.TenantID, orgIDs)
 	}
 
 	if err != nil {
@@ -451,39 +428,21 @@ func (api *API) getStats(w http.ResponseWriter, r *http.Request) {
 	var stats *database.Stats
 	var err error
 	
-	// Admin sees all stats, regular users see only their organizations' stats
-	if user.Role == "admin" {
-		if orgID != "" {
-			stats, err = api.db.GetStatsByOrganization(r.Context(), orgID)
-		} else {
-			stats, err = api.db.GetStats(r.Context())
+	if orgID != "" {
+		org := api.readOrganization(w, r, orgID)
+		if org == nil {
+			return
 		}
+		stats, err = api.db.GetStatsByOrganization(r.Context(), org.TenantID, org.ID)
+	} else if user.Role == auth.RoleAdmin {
+		stats, err = api.db.GetStatsByTenant(r.Context(), user.TenantID)
 	} else {
-		// Get user's organization IDs
-		userOrgIDs, err := api.db.GetUserOrganizationIDs(r.Context(), user.ID)
-		if err != nil {
+		userOrgIDs, orgErr := api.db.GetUserOrganizationIDs(r.Context(), user.ID)
+		if orgErr != nil {
 			respondError(w, http.StatusInternalServerError, "Failed to get user organizations")
 			return
 		}
-
-		if orgID != "" {
-			// Check if user has access to this organization
-			hasAccess := false
-			for _, id := range userOrgIDs {
-				if id == orgID {
-					hasAccess = true
-					break
-				}
-			}
-			if !hasAccess {
-				respondError(w, http.StatusForbidden, "Access denied")
-				return
-			}
-			stats, err = api.db.GetStatsByOrganization(r.Context(), orgID)
-		} else {
-			// Get combined stats for all user's organizations
-			stats, err = api.db.GetStatsByOrganizations(r.Context(), userOrgIDs)
-		}
+		stats, err = api.db.GetStatsByOrganizations(r.Context(), user.TenantID, userOrgIDs)
 	}
 	
 	if err != nil {
@@ -545,15 +504,17 @@ func (api *API) getUser(w http.ResponseWriter, r *http.Request) {
 	}
 
 	userID := chi.URLParam(r, "id")
-
-	// Validate that the user belongs to the current tenant context before fetching
-	fetchedUser, err := api.db.GetUserByIDByTenant(r.Context(), userID, user.TenantID)
-	if err != nil {
-		if err.Error() == "user not found or tenant mismatch" {
-			respondError(w, http.StatusForbidden, "User does not belong to your tenant")
-			return
-		}
+	if _, err := uuid.Parse(userID); err != nil {
 		respondError(w, http.StatusNotFound, "User not found")
+		return
+	}
+	fetchedUser, err := api.db.GetVisibleUser(r.Context(), userID, user.TenantID, readViewerID(user))
+	if errors.Is(err, pgx.ErrNoRows) {
+		respondError(w, http.StatusNotFound, "User not found")
+		return
+	}
+	if err != nil {
+		respondError(w, http.StatusInternalServerError, "Failed to read user")
 		return
 	}
 

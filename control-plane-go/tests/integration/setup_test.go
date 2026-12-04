@@ -39,7 +39,7 @@ func SetupTestEnvironment(t *testing.T) *TestEnvironment {
 	t.Helper()
 
 	// Get test database URL
-	dbURL := getTestDatabaseURL()
+	dbURL := os.Getenv("TEST_DATABASE_URL")
 	if dbURL == "" {
 		t.Skip("TEST_DATABASE_URL not set")
 	}
@@ -213,14 +213,5 @@ func (env *TestEnvironment) CreateTestAgent(t *testing.T, tenantID, orgID, hostn
 	}
 
 	return agentID.String()
-}
-
-// getTestDatabaseURL returns test database URL
-func getTestDatabaseURL() string {
-	if url := os.Getenv("TEST_DATABASE_URL"); url != "" {
-		return url
-	}
-	// Используем отдельную тестовую БД на порту 5434
-	return "postgresql://aidevops:aidevops_pass_123@localhost:5434/aidevops_test"
 }
 

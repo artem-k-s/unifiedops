@@ -75,13 +75,7 @@ make test-coverage
 
 ## 🔧 Переменные окружения
 
-Тесты используют переменную `TEST_DATABASE_URL`:
-
-```bash
-export TEST_DATABASE_URL="postgresql://aidevops:aidevops_pass_123@localhost:5433/aidevops"
-```
-
-Если не установлена, используется дефолтное значение (локальная БД).
+Сценарии с PostgreSQL используют `TEST_DATABASE_URL` и пропускаются, если переменная не задана. Указывайте отдельную тестовую БД, поскольку проверки очищают таблицы. Скрипт для Windows создаёт эту БД автоматически. [Руководство для Windows](../docs/development/TESTING_WINDOWS_JS.md)
 
 ## 📊 Текущее покрытие
 

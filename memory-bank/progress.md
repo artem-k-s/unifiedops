@@ -1,3 +1,9 @@
+## Тестирование на Windows 11, 2026-12-04
+
+- На Node.js 24.20.0 прошли 12 из 12 HTTP-проверок Control Plane по HTTPS с одноразовой PostgreSQL. Покрыты cookie-сессия, списки, чтение ресурсов по ID и права `admin`, `operator`, `viewer`. [Руководство](../docs/development/TESTING_WINDOWS_JS.md)
+- Полный Go-прогон Control Plane прошёл со свежей схемой на Go 1.27.4. Go-тесты БД и RBAC также прошли после двукратного применения миграции `009` к прежней схеме. Старые тестовые записи сохранились.
+- Короткий Go-прогон Agent и все три случая mTLS в модуле Control Plane прошли. Сценарий Playwright в Edge прошёл вход, смену организации и выход. [План тестирования](../docs/development/TEST_PLAN.md)
+
 ## Phase 0 — Security Baseline (2026-11-27)
 
 **Status:** IMPLEMENTED

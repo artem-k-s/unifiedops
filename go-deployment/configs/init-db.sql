@@ -71,6 +71,7 @@ CREATE INDEX IF NOT EXISTS idx_sessions_expires_at ON sessions(expires_at);
 CREATE TABLE IF NOT EXISTS agents (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     tenant_id UUID NOT NULL REFERENCES tenants(id),
+    organization_id UUID REFERENCES organizations(id),
     hostname VARCHAR(255) NOT NULL,
     ip_address INET,
     platform VARCHAR(50) NOT NULL,
@@ -96,6 +97,7 @@ CREATE TABLE IF NOT EXISTS agents (
 
 CREATE INDEX IF NOT EXISTS idx_agents_status ON agents(status);
 CREATE INDEX IF NOT EXISTS idx_agents_tenant_id ON agents(tenant_id);
+CREATE INDEX IF NOT EXISTS idx_agents_organization_id ON agents(organization_id);
 
 -- Create jobs table
 CREATE TABLE IF NOT EXISTS jobs (
@@ -191,6 +193,7 @@ GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO aidevops;
 CREATE TABLE IF NOT EXISTS api_keys (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     tenant_id UUID NOT NULL REFERENCES tenants(id),
+    organization_id UUID REFERENCES organizations(id),
     key VARCHAR(255) UNIQUE NOT NULL,
     name VARCHAR(255) NOT NULL,
     description TEXT,
@@ -203,6 +206,7 @@ CREATE TABLE IF NOT EXISTS api_keys (
 
 CREATE INDEX IF NOT EXISTS idx_api_keys_key ON api_keys(key);
 CREATE INDEX IF NOT EXISTS idx_api_keys_status ON api_keys(status);
+CREATE INDEX IF NOT EXISTS idx_api_keys_organization_id ON api_keys(organization_id);
 
 -- Insert default API key for agents
 INSERT INTO api_keys (tenant_id, key, name, description, status, created_by)
@@ -222,8 +226,10 @@ CREATE TABLE IF NOT EXISTS user_organizations (
     user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     organization_id UUID NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
     role VARCHAR(50) NOT NULL DEFAULT 'org_user',
+    status VARCHAR(50) NOT NULL DEFAULT 'active',
     is_primary BOOLEAN DEFAULT false,
     created_at TIMESTAMP NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMP NOT NULL DEFAULT NOW(),
     UNIQUE(user_id, organization_id)
 );
 

@@ -3,8 +3,8 @@
     <!-- Organization Selector -->
     <div class="row mb-3">
         <div class="col-md-4">
-            <label class="form-label">Organization</label>
-            <select class="form-select" x-model="currentOrg" @change="loadAgents()">
+            <label class="form-label" for="dashboard-organization">Organization</label>
+            <select class="form-select" id="dashboard-organization" x-model="currentOrg" @change="loadData()">
                 <option value="">All Organizations</option>
                 <template x-for="org in organizations" :key="org.id">
                     <option :value="org.id" x-text="org.name"></option>

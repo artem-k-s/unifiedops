@@ -3,7 +3,7 @@
 **On-Premise Infrastructure Operations & Security Platform for SMB**
 
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
-[![Go](https://img.shields.io/badge/go-1.21%2B-blue.svg)](https://go.dev/)
+[![Go](https://img.shields.io/badge/go-1.26%2B-blue.svg)](https://go.dev/)
 [![Phase](https://img.shields.io/badge/phase-0%20complete-green.svg)](docs/PHASE0_COMPLETE.md)
 
 UnifiedOps — платформа для управления on-premise инфраструктурой малого и среднего бизнеса с фокусом на безопасность, простоту развёртывания и единый UX.
@@ -35,7 +35,7 @@ UnifiedOps — платформа для управления on-premise инф�
 
 ### Prerequisites
 - Docker & Docker Compose
-- Go 1.21+ (для разработки)
+- Go 1.26.0+ по `go.mod` (для Windows проверен Go 1.27)
 
 ### 1. Клонировать и настроить
 
@@ -61,7 +61,7 @@ cd go-deployment
 docker-compose up -d
 ```
 
-Откройте: http://localhost:8444
+Откройте https://localhost:8444
 
 ### 4. Запуск Agent (опционально)
 
@@ -94,6 +94,8 @@ go run cmd/agent/main.go
 - [Secret Rotation](docs/SECRET_ROTATION_GUIDE.md) — процедуры ротации
 
 ### Development
+- [Запуск JavaScript-тестов в Windows 11](docs/development/TESTING_WINDOWS_JS.md)
+- [План покрытия и правила написания тестов](docs/development/TEST_PLAN.md)
 - [Implementation Baseline](docs/architecture/IMPLEMENTATION_BASELINE.md)
 - [System Patterns](memory-bank/systemPatterns.md)
 - [ADR Index](memory-bank/decisions/)

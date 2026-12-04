@@ -13,7 +13,7 @@ func setupTestDB(t *testing.T) *Database {
 	t.Helper()
 
 	// Use test database connection or skip
-	dbURL := getTestDatabaseURL()
+	dbURL := os.Getenv("TEST_DATABASE_URL")
 	if dbURL == "" {
 		t.Skip("TEST_DATABASE_URL not set")
 	}
@@ -118,16 +118,4 @@ func createUserOrganization(t *testing.T, db *Database, userID, orgID uuid.UUID,
 	if err != nil {
 		t.Fatalf("Failed to create user organization: %v", err)
 	}
-}
-
-// getTestDatabaseURL returns test database URL
-func getTestDatabaseURL() string {
-	// Try environment variable first
-	if url := os.Getenv("TEST_DATABASE_URL"); url != "" {
-		return url
-	}
-
-	// Fallback to local test DB
-	// For local testing: postgresql://aidevops:aidevops_pass_123@localhost:5433/aidevops
-	return "postgresql://aidevops:aidevops_pass_123@localhost:5433/aidevops"
 }

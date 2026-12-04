@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"fmt"
 	"log"
 	"net"
 	"net/http"
@@ -92,7 +91,7 @@ func main() {
 
 	// Start HTTP server
 	httpServer := &http.Server{
-		Addr:    fmt.Sprintf(":%s", config.HTTPPort),
+		Addr:    net.JoinHostPort(config.ListenHost, config.HTTPPort),
 		Handler: router,
 	}
 
@@ -120,7 +119,7 @@ func main() {
 	}()
 
 	// Start gRPC server with telemetry and mTLS
-	lis, err := net.Listen("tcp", fmt.Sprintf(":%s", config.GRPCPort))
+	lis, err := net.Listen("tcp", net.JoinHostPort(config.ListenHost, config.GRPCPort))
 	if err != nil {
 		log.Fatalf("Failed to listen on gRPC port: %v", err)
 	}
@@ -174,6 +173,7 @@ func main() {
 type Config struct {
 	DatabaseURL string
 	RedisURL    string
+	ListenHost  string
 	HTTPPort    string
 	GRPCPort    string
 	JWTSecret   string
@@ -189,6 +189,7 @@ func loadConfig() *Config {
 	return &Config{
 		DatabaseURL: getEnv("DATABASE_URL", "postgresql://aidevops:pass@localhost:5432/aidevops"),
 		RedisURL:    getEnv("REDIS_URL", "redis://:pass@localhost:6379/0"),
+		ListenHost:  os.Getenv("LISTEN_HOST"),
 		HTTPPort:    getEnv("HTTP_PORT", "8443"),
 		GRPCPort:    getEnv("GRPC_PORT", "9443"),
 		JWTSecret:   getEnv("JWT_SECRET", "change-this-secret"),

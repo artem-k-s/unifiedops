@@ -17,26 +17,18 @@ Tests individual TLS configuration functions:
 
 **Coverage:** Certificate loading, TLS version, cipher suites
 
-### 2. Integration Tests (`tests/integration/tls_mtls_test.go`)
+### 2. Integration Tests (`control-plane-go/tests/integration/tls_mtls_test.go`)
 
 Tests actual gRPC connections with mTLS:
-- `TestGRPCWithMTLS_ValidClient` - Valid client certificate accepted
-- `TestGRPCWithMTLS_NoClientCert` - Connection rejected without client cert
-- `TestGRPCWithMTLS_InvalidClientCert` - Invalid client certificate rejected
+- `TestGRPCWithMTLS/trusted_client` - Valid client certificate accepted
+- `TestGRPCWithMTLS/no_client_certificate` - Connection rejected without a client certificate
+- `TestGRPCWithMTLS/untrusted_client_certificate` - Certificate from another CA rejected
 
-**Coverage:** Real mTLS handshake, certificate validation, agent registration
+The test calls `ReportInventory` through a real gRPC server using mTLS. This requires test certificates and runs without PostgreSQL.
 
 ## 🚀 Quick Start
 
-### Step 1: Start Test Database
-
-```bash
-make test-db-up
-```
-
-This starts PostgreSQL on port 5434 for isolated testing.
-
-### Step 2: Generate Test Certificates
+### Step 1: Generate Test Certificates
 
 ```bash
 make gen-test-certs
@@ -44,7 +36,7 @@ make gen-test-certs
 
 This creates test certificates in `control-plane-go/testdata/certs/`.
 
-### Step 3: Run Tests
+### Step 2: Run Tests
 
 ```bash
 # Run all TLS/mTLS tests
@@ -53,8 +45,8 @@ make test-tls
 # Run unit tests only
 make test-unit
 
-# Run integration tests only
-make test-integration
+# Run the gRPC transport tests only
+go -C control-plane-go test -v -run TestGRPCWithMTLS ./tests/integration
 
 # Run all tests with coverage
 make test-coverage
@@ -107,22 +99,7 @@ ok  	github.com/ai-devops/control-plane/internal/tlsconfig	0.025s
 
 ### Integration Tests
 
-```bash
-$ make test-integration
-🧪 Running integration tests...
-=== RUN   TestGRPCWithMTLS_ValidClient
-    tls_mtls_test.go:115: ✅ Valid client certificate accepted, AgentId: abc-123
---- PASS: TestGRPCWithMTLS_ValidClient (0.12s)
-=== RUN   TestGRPCWithMTLS_NoClientCert
-    tls_mtls_test.go:155: ✅ Connection without client certificate rejected: rpc error: code = Unavailable desc = connection error...
---- PASS: TestGRPCWithMTLS_NoClientCert (0.05s)
-=== RUN   TestGRPCWithMTLS_InvalidClientCert
-    tls_mtls_test.go:196: ✅ Invalid client certificate rejected: rpc error: code = Unavailable desc = connection error...
---- PASS: TestGRPCWithMTLS_InvalidClientCert (0.05s)
-PASS
-ok  	github.com/ai-devops/infra-agent/tests/integration	0.225s
-✅ Integration tests passed
-```
+The verbose Go run reports `PASS` for `trusted_client`, `no_client_certificate`, and `untrusted_client_certificate`.
 
 ## 🐛 Troubleshooting
 
@@ -130,21 +107,6 @@ ok  	github.com/ai-devops/infra-agent/tests/integration	0.225s
 
 ```bash
 make gen-test-certs
-```
-
-### Error: "database not available"
-
-```bash
-make test-db-up
-```
-
-Wait 5-10 seconds for database to be ready, then retry.
-
-### Error: "connection refused" in integration tests
-
-Check if test database is running:
-```bash
-make test-db-status
 ```
 
 ## 🔒 Security Validation

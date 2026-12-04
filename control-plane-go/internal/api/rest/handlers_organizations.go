@@ -39,7 +39,7 @@ func (api *API) listOrganizations(w http.ResponseWriter, r *http.Request) {
 		// Convert to Organization objects
 		for _, uo := range userOrgs {
 			org, errOrg := api.db.GetOrganizationByID(r.Context(), uo.OrganizationID)
-			if errOrg == nil {
+			if errOrg == nil && uo.Status == "active" && org.TenantID == user.TenantID && org.Status == "active" {
 				orgs = append(orgs, org)
 			}
 		}
@@ -95,11 +95,8 @@ func (api *API) createOrganization(w http.ResponseWriter, r *http.Request) {
 }
 
 func (api *API) getOrganization(w http.ResponseWriter, r *http.Request) {
-	id := chi.URLParam(r, "id")
-
-	org, err := api.db.GetOrganizationByID(r.Context(), id)
-	if err != nil {
-		http.Error(w, "organization not found", http.StatusNotFound)
+	org := api.readOrganization(w, r, chi.URLParam(r, "id"))
+	if org == nil {
 		return
 	}
 
@@ -108,17 +105,13 @@ func (api *API) getOrganization(w http.ResponseWriter, r *http.Request) {
 }
 
 func (api *API) getOrganizationAgents(w http.ResponseWriter, r *http.Request) {
-	orgID := chi.URLParam(r, "id")
-
-	// Verify organization exists
-	_, err := api.db.GetOrganizationByID(r.Context(), orgID)
-	if err != nil {
-		http.Error(w, "organization not found", http.StatusNotFound)
+	org := api.readOrganization(w, r, chi.URLParam(r, "id"))
+	if org == nil {
 		return
 	}
 
 	// Get agents for this organization
-	agents, err := api.db.ListAgentsByOrganization(r.Context(), orgID)
+	agents, err := api.db.ListAgentsByOrganization(r.Context(), org.TenantID, org.ID)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return

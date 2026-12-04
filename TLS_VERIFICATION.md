@@ -185,8 +185,8 @@ go test -v ./internal/tlsconfig/...
 
 ### ✅ Integration Tests (3/3 PASS)
 ```bash
-cd d:/project/ai-devops/tests/integration
-go test -v ./tls_mtls_test.go
+cd d:/project/ai-devops/control-plane-go
+go test -v -run TestGRPCWithMTLS ./tests/integration
 ```
 
 ### ✅ Production Deployment

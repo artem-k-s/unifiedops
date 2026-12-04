@@ -13,7 +13,11 @@ if ! command -v openssl &> /dev/null; then
 fi
 
 # We're already in testdata directory
+mkdir -p certs/ca certs/server certs/client
 cd certs
+
+# Git Bash should pass OpenSSL subjects through without rewriting them as paths.
+export MSYS2_ARG_CONV_EXCL='/C='
 
 # 1. Generate CA
 echo "1️⃣  Generating test CA..."
@@ -21,14 +25,14 @@ openssl req -x509 -newkey rsa:2048 -nodes \
     -keyout ca/ca-key.pem \
     -out ca/ca.pem \
     -days 365 \
-    -subj "//C=US/ST=Test/L=Test/O=AI-DevOps-Test/CN=Test CA"
+    -subj "/C=US/ST=Test/L=Test/O=AI-DevOps-Test/CN=Test CA"
 
 # 2. Generate Server Certificate
 echo "2️⃣  Generating test server certificate..."
 openssl req -newkey rsa:2048 -nodes \
     -keyout server/server-key.pem \
     -out server/server.csr \
-    -subj "//C=US/ST=Test/L=Test/O=AI-DevOps-Test/CN=localhost"
+    -subj "/C=US/ST=Test/L=Test/O=AI-DevOps-Test/CN=localhost"
 
 # Sign server certificate with SAN
 echo "subjectAltName=DNS:localhost,DNS:control-plane,IP:127.0.0.1" > server/server-ext.cnf
@@ -46,7 +50,7 @@ echo "3️⃣  Generating test client certificate..."
 openssl req -newkey rsa:2048 -nodes \
     -keyout client/client-key.pem \
     -out client/client.csr \
-    -subj "//C=US/ST=Test/L=Test/O=AI-DevOps-Test/CN=test-agent"
+    -subj "/C=US/ST=Test/L=Test/O=AI-DevOps-Test/CN=test-agent"
 
 # Sign client certificate
 openssl x509 -req -in client/client.csr \
@@ -63,7 +67,7 @@ openssl req -x509 -newkey rsa:2048 -nodes \
     -keyout client/invalid-key.pem \
     -out client/invalid.pem \
     -days 365 \
-    -subj "//C=US/ST=Test/L=Test/O=Evil-Org/CN=evil-agent"
+    -subj "/C=US/ST=Test/L=Test/O=Untrusted-Test-CA/CN=untrusted-agent"
 
 echo ""
 echo "✅ Test certificates generated!"

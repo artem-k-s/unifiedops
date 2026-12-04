@@ -27,7 +27,7 @@ run:
 
 test:
 	@echo "🧪 Running all tests..."
-	go test -v ./...
+	go test -p 1 -v ./...
 
 test-unit:
 	@echo "🧪 Running unit tests..."
@@ -39,9 +39,7 @@ test-short:
 
 test-db-up:
 	@echo "🐳 Starting test database..."
-	cd ../go-deployment && docker-compose --profile test up -d postgres-test
-	@echo "⏳ Waiting for database to be ready..."
-	@sleep 5
+	cd ../go-deployment && docker compose --profile test up -d --wait postgres-test
 	@echo "✅ Test database is ready on localhost:5434"
 
 test-db-down:
@@ -54,8 +52,7 @@ test-db-status:
 
 test-integration: test-db-up
 	@echo "🔗 Running integration tests..."
-	@echo "📦 Using test database: localhost:5434/aidevops_test"
-	go test -v ./tests/integration/...
+	@TEST_DATABASE_URL="$${TEST_DATABASE_URL:-postgresql://aidevops:$$(docker compose -f ../go-deployment/docker-compose.yml exec -T postgres-test printenv POSTGRES_PASSWORD)@localhost:5434/aidevops_test}" go test -v ./tests/integration/...
 
 test-coverage:
 	@echo "📊 Generating coverage report..."

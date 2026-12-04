@@ -2,9 +2,7 @@ package database
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
-	"fmt"
 	"time"
 )
 
@@ -82,7 +80,7 @@ type AgentCommand struct {
 }
 
 // ListAgentsByOrganization returns agents for specific organization  
-func (db *Database) ListAgentsByOrganization(ctx context.Context, orgID string) ([]Agent, error) {
+func (db *Database) ListAgentsByOrganization(ctx context.Context, tenantID, orgID string) ([]Agent, error) {
 	query := `
 		SELECT id, organization_id, hostname, platform, COALESCE(architecture, ''), COALESCE(os_name, ''), 
 		       COALESCE(os_version, ''), COALESCE(agent_version, ''), COALESCE(ip_address::text, ''), 
@@ -90,9 +88,9 @@ func (db *Database) ListAgentsByOrganization(ctx context.Context, orgID string) 
 		            WHEN last_heartbeat < NOW() - INTERVAL '2 minutes' THEN 'inactive'
 		            ELSE status END as status,
 		       COALESCE(cpu_count, 0), COALESCE(memory_total, 0), created_at, last_heartbeat
-		FROM agents WHERE organization_id = $1 ORDER BY created_at DESC`
+		FROM agents WHERE tenant_id = $1 AND organization_id = $2 ORDER BY created_at DESC`
 	
-	rows, err := db.Pool.Query(ctx, query, orgID)
+	rows, err := db.Pool.Query(ctx, query, tenantID, orgID)
 	if err != nil {
 		return nil, err
 	}
@@ -138,14 +136,23 @@ func (db *Database) ListUsersByTenant(ctx context.Context, tenantID string) ([]U
 	return users, rows.Err()
 }
 
-// GetUserByIDByTenant returns a single user by ID and checks if they belong to the given tenant (for security).
-func (db *Database) GetUserByIDByTenant(ctx context.Context, userID string, tenantID string) (*User, error) {
-	query := `SELECT id, tenant_id, username, email, first_name, last_name, organization_id, role, status, created_at FROM users WHERE id = $1 AND tenant_id = $2 LIMIT 1`
-	var user User // Use 'user' as the variable name consistently
-	err := db.Pool.QueryRow(ctx, query, userID, tenantID).Scan(&user.ID, &user.TenantID, &user.Username, &user.Email, &user.FirstName, &user.LastName, &user.OrganizationID, &user.Role, &user.Status, &user.CreatedAt)
-	if err == sql.ErrNoRows {
-		return nil, fmt.Errorf("user not found or tenant mismatch")
-	} else if err != nil {
+// GetVisibleUser limits lookup to the tenant and, for a non-admin viewer, shared active memberships.
+func (db *Database) GetVisibleUser(ctx context.Context, userID, tenantID string, viewerID *string) (*User, error) {
+	query := `
+		SELECT u.id, u.tenant_id, u.username, u.email, u.first_name, u.last_name,
+		       u.organization_id, u.role, u.status, u.created_at
+		FROM users u
+		WHERE u.id = $1 AND u.tenant_id = $2
+		  AND ($3::uuid IS NULL OR u.id = $3 OR EXISTS (
+		      SELECT 1 FROM user_organizations subject
+		      JOIN user_organizations viewer ON viewer.organization_id = subject.organization_id
+		      JOIN organizations o ON o.id = subject.organization_id AND o.tenant_id = u.tenant_id
+		      WHERE subject.user_id = u.id AND subject.status = 'active'
+		        AND viewer.user_id = $3 AND viewer.status = 'active'
+		  ))`
+	var user User
+	err := db.Pool.QueryRow(ctx, query, userID, tenantID, viewerID).Scan(&user.ID, &user.TenantID, &user.Username, &user.Email, &user.FirstName, &user.LastName, &user.OrganizationID, &user.Role, &user.Status, &user.CreatedAt)
+	if err != nil {
 		return nil, err
 	}
 	return &user, nil
@@ -153,7 +160,7 @@ func (db *Database) GetUserByIDByTenant(ctx context.Context, userID string, tena
 
 func (db *Database) ListAgents(ctx context.Context) ([]Agent, error) {
 	query := `
-		SELECT a.id, a.organization_id, COALESCE(o.name, 'Unknown') as organization_name,
+		SELECT a.id, COALESCE(a.organization_id::text, ''), COALESCE(o.name, 'Unknown') as organization_name,
 		       a.hostname, a.platform, COALESCE(a.architecture, ''), COALESCE(a.os_name, ''), 
 		       COALESCE(a.os_version, ''), COALESCE(a.agent_version, ''), COALESCE(a.ip_address::text, ''), 
 		       CASE WHEN a.last_heartbeat IS NULL THEN 'pending'
@@ -187,7 +194,7 @@ func (db *Database) ListAgents(ctx context.Context) ([]Agent, error) {
 // ListAgentsByTenant returns agents filtered by tenant_id (for multi-tenancy isolation)
 func (db *Database) ListAgentsByTenant(ctx context.Context, tenantID string) ([]Agent, error) {
 	query := `
-		SELECT a.id, a.organization_id, COALESCE(o.name, 'Unknown') as organization_name,
+		SELECT a.id, COALESCE(a.organization_id::text, ''), COALESCE(o.name, 'Unknown') as organization_name,
 		       a.hostname, a.platform, COALESCE(a.architecture, ''), COALESCE(a.os_name, ''), 
 		       COALESCE(a.os_version, ''), COALESCE(a.agent_version, ''), COALESCE(a.ip_address::text, ''), 
 		       CASE WHEN a.last_heartbeat IS NULL THEN 'pending'
@@ -220,7 +227,7 @@ func (db *Database) ListAgentsByTenant(ctx context.Context, tenantID string) ([]
 }
 
 // ListAgentsByOrganizations lists agents filtered by multiple organization IDs
-func (db *Database) ListAgentsByOrganizations(ctx context.Context, orgIDs []string) ([]Agent, error) {
+func (db *Database) ListAgentsByOrganizations(ctx context.Context, tenantID string, orgIDs []string) ([]Agent, error) {
 	if len(orgIDs) == 0 {
 		return []Agent{}, nil
 	}
@@ -235,10 +242,10 @@ func (db *Database) ListAgentsByOrganizations(ctx context.Context, orgIDs []stri
 		       COALESCE(a.cpu_count, 0), COALESCE(a.memory_total, 0), a.created_at, a.last_heartbeat
 		FROM agents a
 		LEFT JOIN organizations o ON a.organization_id = o.id
-		WHERE a.organization_id = ANY($1)
+		WHERE a.tenant_id = $1 AND a.organization_id = ANY($2)
 		ORDER BY a.created_at DESC`
 	
-	rows, err := db.Pool.Query(ctx, query, orgIDs)
+	rows, err := db.Pool.Query(ctx, query, tenantID, orgIDs)
 	if err != nil {
 		return nil, err
 	}
@@ -260,7 +267,7 @@ func (db *Database) ListAgentsByOrganizations(ctx context.Context, orgIDs []stri
 
 func (db *Database) GetAgent(ctx context.Context, id string) (*Agent, error) {
 	query := `
-		SELECT id, organization_id, hostname, platform, COALESCE(architecture, ''), COALESCE(os_name, ''), 
+		SELECT id, COALESCE(organization_id::text, ''), hostname, platform, COALESCE(architecture, ''), COALESCE(os_name, ''),
 		       COALESCE(os_version, ''), COALESCE(agent_version, ''), COALESCE(ip_address::text, ''),
 		       CASE WHEN last_heartbeat IS NULL THEN 'pending'
 		            WHEN last_heartbeat < NOW() - INTERVAL '2 minutes' THEN 'inactive'
@@ -278,16 +285,31 @@ func (db *Database) GetAgent(ctx context.Context, id string) (*Agent, error) {
 	return &a, nil
 }
 
-func (db *Database) GetStats(ctx context.Context) (*Stats, error) {
+func (db *Database) AgentVisible(ctx context.Context, agentID, tenantID string, viewerID *string) (bool, error) {
+	query := `SELECT EXISTS (
+		SELECT 1 FROM agents a
+		WHERE a.id = $1 AND a.tenant_id = $2
+		  AND ($3::uuid IS NULL OR EXISTS (
+		      SELECT 1 FROM user_organizations uo
+		      JOIN organizations o ON o.id = uo.organization_id AND o.tenant_id = a.tenant_id
+		      WHERE uo.organization_id = a.organization_id AND uo.user_id = $3 AND uo.status = 'active'
+		  ))
+	)`
+	var visible bool
+	err := db.Pool.QueryRow(ctx, query, agentID, tenantID, viewerID).Scan(&visible)
+	return visible, err
+}
+
+func (db *Database) GetStatsByTenant(ctx context.Context, tenantID string) (*Stats, error) {
 	query := `
 		SELECT COUNT(*) as total,
 			COUNT(*) FILTER (WHERE status = 'active' AND last_heartbeat IS NOT NULL AND last_heartbeat >= NOW() - INTERVAL '2 minutes') as active,
 			COUNT(*) FILTER (WHERE status = 'pending' OR last_heartbeat IS NULL) as pending,
 			COUNT(*) FILTER (WHERE status = 'active' AND last_heartbeat < NOW() - INTERVAL '2 minutes') as inactive
-		FROM agents`
+		FROM agents WHERE tenant_id = $1`
 	
 	var stats Stats
-	err := db.Pool.QueryRow(ctx, query).Scan(&stats.TotalAgents, &stats.ActiveAgents, &stats.PendingAgents, &stats.InactiveAgents)
+	err := db.Pool.QueryRow(ctx, query, tenantID).Scan(&stats.TotalAgents, &stats.ActiveAgents, &stats.PendingAgents, &stats.InactiveAgents)
 	if err != nil {
 		return nil, err
 	}
@@ -295,17 +317,17 @@ func (db *Database) GetStats(ctx context.Context) (*Stats, error) {
 }
 
 // GetStatsByOrganization returns stats for specific organization
-func (db *Database) GetStatsByOrganization(ctx context.Context, orgID string) (*Stats, error) {
+func (db *Database) GetStatsByOrganization(ctx context.Context, tenantID, orgID string) (*Stats, error) {
 	query := `
 		SELECT COUNT(*) as total,
 			COUNT(*) FILTER (WHERE status = 'active' AND last_heartbeat IS NOT NULL AND last_heartbeat >= NOW() - INTERVAL '2 minutes') as active,
 			COUNT(*) FILTER (WHERE status = 'pending' OR last_heartbeat IS NULL) as pending,
 			COUNT(*) FILTER (WHERE status = 'active' AND last_heartbeat < NOW() - INTERVAL '2 minutes') as inactive
 		FROM agents
-		WHERE organization_id = $1`
+		WHERE tenant_id = $1 AND organization_id = $2`
 	
 	var stats Stats
-	err := db.Pool.QueryRow(ctx, query, orgID).Scan(&stats.TotalAgents, &stats.ActiveAgents, &stats.PendingAgents, &stats.InactiveAgents)
+	err := db.Pool.QueryRow(ctx, query, tenantID, orgID).Scan(&stats.TotalAgents, &stats.ActiveAgents, &stats.PendingAgents, &stats.InactiveAgents)
 	if err != nil {
 		return nil, err
 	}
@@ -313,7 +335,7 @@ func (db *Database) GetStatsByOrganization(ctx context.Context, orgID string) (*
 }
 
 // GetStatsByOrganizations returns combined stats for multiple organizations
-func (db *Database) GetStatsByOrganizations(ctx context.Context, orgIDs []string) (*Stats, error) {
+func (db *Database) GetStatsByOrganizations(ctx context.Context, tenantID string, orgIDs []string) (*Stats, error) {
 	if len(orgIDs) == 0 {
 		return &Stats{}, nil
 	}
@@ -324,10 +346,10 @@ func (db *Database) GetStatsByOrganizations(ctx context.Context, orgIDs []string
 			COUNT(*) FILTER (WHERE status = 'pending' OR last_heartbeat IS NULL) as pending,
 			COUNT(*) FILTER (WHERE status = 'active' AND last_heartbeat < NOW() - INTERVAL '2 minutes') as inactive
 		FROM agents
-		WHERE organization_id = ANY($1)`
+		WHERE tenant_id = $1 AND organization_id = ANY($2)`
 	
 	var stats Stats
-	err := db.Pool.QueryRow(ctx, query, orgIDs).Scan(&stats.TotalAgents, &stats.ActiveAgents, &stats.PendingAgents, &stats.InactiveAgents)
+	err := db.Pool.QueryRow(ctx, query, tenantID, orgIDs).Scan(&stats.TotalAgents, &stats.ActiveAgents, &stats.PendingAgents, &stats.InactiveAgents)
 	if err != nil {
 		return nil, err
 	}
