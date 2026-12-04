@@ -16,6 +16,7 @@ UnifiedOps состоит из Go Control Plane с REST, gRPC и серверн�
 | Agent, gRPC и mTLS | Конфигурация TLS, вызов gRPC с доверенным сертификатом, отказ при отсутствии сертификата или чужом CA, блокировка произвольных команд. | Go |
 | Регистрация и heartbeat | Вызовы по mTLS с ключом организации, повторная регистрация, отказ для чужого tenant, организации или сертификата и для отозванного ключа. | Go integration |
 | Инвентаризация агента | Сохранение по gRPC, чтение через HTTP, обработка запоздавших отчётов и защита данных при смене организации. | Go integration |
+| Инвентарь служб | Службы проходят через mTLS и REST. Проверяются непустой снимок, успешный пустой сбор и отсутствие данных о службах. | Go integration |
 
 Для авторизованного сценария отправляйте поля `username` и `password` как форму на `POST /login` и используйте выданную сервером cookie-сессию. JSON-маршрут `POST /api/v1/auth/login` пока возвращает заглушку, поэтому полноценный вход проверяется через веб-форму. [Роутер](../../control-plane-go/internal/api/rest/rest.go) · [Обработчик веб-входа](../../control-plane-go/internal/api/rest/handlers_web.go) · [Middleware сессии](../../control-plane-go/internal/auth/middleware.go)
 
@@ -85,4 +86,8 @@ go -C control-plane-go test -count=1 -v -run TestGRPCWithMTLS ./tests/integratio
 
 ## Что добавить в первую очередь
 
-Расширить сбор инвентаря, начиная с пакетов и служб. Согласовать wire-контракт с используемыми Go bindings до добавления новых полей. [План развития](../../memory-bank/ROADMAP.md)
+Добавить сбор установленных пакетов с учётом имени, версии, архитектуры и источника. [План развития](../../memory-bank/ROADMAP.md)
+
+### Генерация gRPC-кода
+
+Из корня репозитория запустите `bash generate-proto.sh` или `powershell -File generate-proto.ps1`. Нужны `protoc` 31.1, `protoc-gen-go` 1.36.12 и `protoc-gen-go-grpc` 1.6.2 в `PATH`. Оба модуля получают Go-код из одного контракта `agent.v1`. [Исходный контракт](../../control-plane-go/api/proto/agent.proto)

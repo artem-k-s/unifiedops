@@ -1,0 +1,93 @@
+syntax = "proto3";
+
+package agent.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/ai-devops/platform/api/proto/agent/v1;agentv1";
+
+// AgentService - gRPC service for agent-control plane communication
+service AgentService {
+  rpc Register(RegisterRequest) returns (RegisterResponse);
+  rpc Heartbeat(HeartbeatRequest) returns (HeartbeatResponse);
+  rpc ReportInventory(InventoryReport) returns (InventoryResponse);
+}
+
+message RegisterRequest {
+  string hostname = 1;
+  string platform = 2;
+  string architecture = 3;
+  string agent_version = 4;
+  string csr = 5;
+  map<string, string> metadata = 6;
+  string os_name = 7;
+  string os_version = 8;
+  int32 cpu_count = 9;
+  int64 memory_total = 10;
+}
+
+message RegisterResponse {
+  string agent_id = 1;
+  string status = 2;
+  string certificate = 3;
+  string message = 4;
+  ServerConfig server_config = 5;
+}
+
+message ServerConfig {
+  int32 heartbeat_interval_seconds = 1;
+}
+
+message HeartbeatRequest {
+  string agent_id = 1;
+  string status = 2;
+  google.protobuf.Timestamp timestamp = 3;
+  map<string, string> metrics = 4;
+}
+
+message HeartbeatResponse {
+  string status = 1;
+  google.protobuf.Timestamp server_time = 2;
+  string new_certificate = 3;
+}
+
+message InventoryReport {
+  string agent_id = 1;
+  google.protobuf.Timestamp collected_at = 2;
+  Hardware hardware = 3;
+  OperatingSystem operating_system = 4;
+  // Presence distinguishes a successful empty enumeration from a collection failure.
+  ServiceInventory service_inventory = 8;
+}
+
+message Hardware {
+  string manufacturer = 1;
+  string model = 2;
+  int32 cpu_count = 3;
+  string cpu_model = 4;
+  int64 memory_total = 5;
+}
+
+message OperatingSystem {
+  string name = 1;
+  string version = 2;
+  string kernel = 3;
+  string architecture = 4;
+}
+
+message InventoryResponse {
+  string status = 1;
+  string message = 2;
+}
+
+message ServiceInventory {
+  repeated DiscoveredService services = 1;
+}
+
+message DiscoveredService {
+  string name = 1;
+  string display_name = 2;
+  string status = 3;
+  string type = 4;
+  bool enabled = 5;
+}

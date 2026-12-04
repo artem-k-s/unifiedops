@@ -2,15 +2,12 @@ package discovery
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
-	"log"
-	// "net/http" // Commented out - not used in Phase 0 (service sync disabled)
-	"os"
 	"os/exec"
 	"runtime"
 	"strings"
-	// "time" // Commented out - not used in Phase 0 (service sync disabled)
 )
 
 // Service represents a discovered service
@@ -24,22 +21,22 @@ type Service struct {
 }
 
 // DiscoverServices discovers services based on the platform
-func DiscoverServices() ([]Service, error) {
+func DiscoverServices(ctx context.Context) ([]Service, error) {
 	if runtime.GOOS == "linux" {
-		return discoverLinuxServices()
+		return discoverLinuxServices(ctx)
 	} else if runtime.GOOS == "windows" {
-		return discoverWindowsServices()
+		return discoverWindowsServices(ctx)
 	}
 	return nil, fmt.Errorf("unsupported platform: %s", runtime.GOOS)
 }
 
 // discoverLinuxServices uses systemctl to discover services
-func discoverLinuxServices() ([]Service, error) {
-	cmd := exec.Command("systemctl", "list-units", "--type=service", "--all", "--no-pager", "--output=json")
+func discoverLinuxServices(ctx context.Context) ([]Service, error) {
+	cmd := exec.CommandContext(ctx, "systemctl", "list-units", "--type=service", "--all", "--no-pager", "--output=json")
 	output, err := cmd.Output()
 	if err != nil {
 		// Fallback to simple list if JSON output not supported
-		return discoverLinuxServicesSimple()
+		return discoverLinuxServicesSimple(ctx)
 	}
 
 	var units []struct {
@@ -51,7 +48,7 @@ func discoverLinuxServices() ([]Service, error) {
 	}
 
 	if err := json.Unmarshal(output, &units); err != nil {
-		return discoverLinuxServicesSimple()
+		return discoverLinuxServicesSimple(ctx)
 	}
 
 	services := make([]Service, 0, len(units))
@@ -62,7 +59,7 @@ func discoverLinuxServices() ([]Service, error) {
 
 		name := strings.TrimSuffix(unit.Unit, ".service")
 		status := mapLinuxStatus(unit.Active, unit.Sub)
-		enabled := isServiceEnabled(name)
+		enabled := isServiceEnabled(ctx, unit.Unit)
 
 		services = append(services, Service{
 			Name:        name,
@@ -74,12 +71,12 @@ func discoverLinuxServices() ([]Service, error) {
 		})
 	}
 
-	return services, nil
+	return services, ctx.Err()
 }
 
 // discoverLinuxServicesSimple is a fallback using plain text output
-func discoverLinuxServicesSimple() ([]Service, error) {
-	cmd := exec.Command("systemctl", "list-units", "--type=service", "--all", "--no-pager", "--no-legend")
+func discoverLinuxServicesSimple(ctx context.Context) ([]Service, error) {
+	cmd := exec.CommandContext(ctx, "systemctl", "list-units", "--type=service", "--all", "--no-pager", "--no-legend")
 	output, err := cmd.Output()
 	if err != nil {
 		return nil, err
@@ -89,7 +86,7 @@ func discoverLinuxServicesSimple() ([]Service, error) {
 	services := make([]Service, 0)
 
 	for _, line := range lines {
-		line = strings.TrimSpace(line)
+		line = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), "●"))
 		if line == "" {
 			continue
 		}
@@ -118,7 +115,7 @@ func discoverLinuxServicesSimple() ([]Service, error) {
 		}
 
 		status := mapLinuxStatus(active, sub)
-		enabled := isServiceEnabled(name)
+		enabled := isServiceEnabled(ctx, unitName)
 
 		services = append(services, Service{
 			Name:        name,
@@ -130,12 +127,12 @@ func discoverLinuxServicesSimple() ([]Service, error) {
 		})
 	}
 
-	return services, nil
+	return services, ctx.Err()
 }
 
 // isServiceEnabled checks if a service is enabled
-func isServiceEnabled(serviceName string) bool {
-	cmd := exec.Command("systemctl", "is-enabled", serviceName)
+func isServiceEnabled(ctx context.Context, unitName string) bool {
+	cmd := exec.CommandContext(ctx, "systemctl", "is-enabled", "--", unitName)
 	output, _ := cmd.Output()
 	return strings.TrimSpace(string(output)) == "enabled"
 }
@@ -153,17 +150,17 @@ func mapLinuxStatus(active, sub string) string {
 }
 
 // discoverWindowsServices uses Get-Service to discover Windows services
-func discoverWindowsServices() ([]Service, error) {
+func discoverWindowsServices(ctx context.Context) ([]Service, error) {
 	// Set UTF-8 encoding BEFORE running Get-Service to prevent ??? in output
-	psCommand := "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; Get-Service | Select-Object Name, DisplayName, Status, StartType | ConvertTo-Json -Compress"
-	
-	cmd := exec.Command("powershell", "-NoProfile", "-NonInteractive", "-Command", psCommand)
-	
+	psCommand := "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; ConvertTo-Json -InputObject @(Get-Service | Select-Object Name, DisplayName, Status, StartType) -Compress"
+
+	cmd := exec.CommandContext(ctx, "powershell", "-NoProfile", "-NonInteractive", "-Command", psCommand)
+
 	output, err := cmd.Output()
 	if err != nil {
 		return nil, err
 	}
-	
+
 	// Trim any BOM or whitespace
 	output = bytes.TrimPrefix(output, []byte{0xEF, 0xBB, 0xBF}) // Remove UTF-8 BOM if present
 	output = bytes.TrimSpace(output)
@@ -194,7 +191,7 @@ func discoverWindowsServices() ([]Service, error) {
 		})
 	}
 
-	return services, nil
+	return services, ctx.Err()
 }
 
 // mapWindowsStatus maps Windows service status to our standard status
@@ -207,54 +204,4 @@ func mapWindowsStatus(status int) string {
 	default:
 		return "unknown"
 	}
-}
-
-// SyncServices sends discovered services to Control Plane
-func SyncServices(agentID, serverURL string, services []Service) error {
-	// TEMPORARY Phase 0: Disable service sync until endpoint is fixed
-	// TODO Phase 1: Re-enable after fixing Control Plane endpoint
-	log.Printf("ℹ️  Service sync temporarily disabled (Phase 0)")
-	return nil
-	
-	/* DISABLED FOR PHASE 0
-	url := fmt.Sprintf("%s/api/v1/agents/%s/services/sync", serverURL, agentID)
-
-	jsonData, err := json.Marshal(services)
-	if err != nil {
-		return err
-	}
-
-	req, err := http.NewRequest("POST", url, bytes.NewBuffer(jsonData))
-	if err != nil {
-		return err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	
-	// Add API key from environment variable
-	apiKey := getAPIKey()
-	req.Header.Set("X-Agent-API-Key", apiKey)
-
-	client := &http.Client{Timeout: 10 * time.Second}
-	resp, err := client.Do(req)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("failed to sync services: %s", resp.Status)
-	}
-
-	log.Printf("✅ Synced %d services to Control Plane", len(services))
-	return nil
-	*/
-}
-
-// getAPIKey retrieves API key from environment or uses default
-func getAPIKey() string {
-	apiKey := os.Getenv("AGENT_API_KEY")
-	if apiKey == "" {
-		return "aidevops_default_agent_key_change_me_in_production"
-	}
-	return apiKey
 }

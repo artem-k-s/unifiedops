@@ -21,7 +21,7 @@
 
 ### Protocols
 - REST API prefix `/api/v1`.
-- gRPC AgentService описан в `docs/protocols/agent.proto` и generated code.
+- Исходный контракт gRPC AgentService находится в `control-plane-go/api/proto/agent.proto`. Скрипты генерации обновляют обе копии Go-кода. [Проверки и генерация](../docs/development/TEST_PLAN.md#генерация-grpc-кода)
 - Перед расширением проверять фактические routes и middleware.
 
 ## 2. Observed layout

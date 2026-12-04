@@ -1,17 +1,15 @@
-# Generate Go code from Protocol Buffers (Windows)
+$ErrorActionPreference = 'Stop'
 
-Write-Host "Generating Go code from Protocol Buffers..." -ForegroundColor Green
-
-# Install protoc-gen-go if not installed
-go install google.golang.org/protobuf/cmd/protoc-gen-go@latest
-go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@latest
-
-# Generate Go code
-protoc --go_out=. --go_opt=paths=source_relative `
-    --go-grpc_out=. --go-grpc_opt=paths=source_relative `
-    api/proto/agent.proto
-
-Write-Host "✅ Protocol Buffers generated!" -ForegroundColor Green
-Write-Host "Generated files:"
-Write-Host "  - api/proto/agent.pb.go"
-Write-Host "  - api/proto/agent_grpc.pb.go"
+Push-Location $PSScriptRoot
+try {
+    protoc --proto_path=control-plane-go `
+        --go_out=control-plane-go --go_opt=paths=source_relative `
+        --go-grpc_out=control-plane-go --go-grpc_opt=paths=source_relative `
+        api/proto/agent.proto
+    if ($LASTEXITCODE -ne 0) { throw 'Protocol Buffers generation failed.' }
+    Copy-Item -Path 'control-plane-go/api/proto/agent.pb.go', 'control-plane-go/api/proto/agent_grpc.pb.go' `
+        -Destination 'infra-agent-go/pkg/proto/'
+}
+finally {
+    Pop-Location
+}
