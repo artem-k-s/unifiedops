@@ -52,6 +52,9 @@ func testInventoryRoundTrip(t *testing.T, env *TestEnvironment, client, otherCli
 		ServiceInventory: &pb.ServiceInventory{Services: []*pb.DiscoveredService{
 			{Name: "test-service", DisplayName: "Test service", Status: "running", Type: "systemd", Enabled: true},
 		}},
+		PackageInventory: &pb.PackageInventory{Packages: []*pb.InstalledPackage{
+			{Name: "test-package", Version: "2:1.0-1", Architecture: "amd64", Source: "dpkg"},
+		}},
 	}
 	for _, ctx := range []context.Context{otherOrgCtx, otherTenantCtx} {
 		if _, err := client.ReportInventory(ctx, report); status.Code(err) != codes.PermissionDenied {
@@ -94,6 +97,11 @@ func testInventoryRoundTrip(t *testing.T, env *TestEnvironment, client, otherCli
 		services[0].GetType() != "systemd" || services[0].GetStatus() != "running" || !services[0].GetEnabled() {
 		t.Fatalf("unexpected stored services: %s", persisted.Report)
 	}
+	packages := payload.GetPackageInventory().GetPackages()
+	if len(packages) != 1 || packages[0].GetName() != "test-package" ||
+		packages[0].GetVersion() != "2:1.0-1" || packages[0].GetArchitecture() != "amd64" || packages[0].GetSource() != "dpkg" {
+		t.Fatalf("unexpected stored packages: %s", persisted.Report)
+	}
 	if payload.GetAgentId() != id || payload.GetHardware().GetCpuCount() != 4 ||
 		payload.GetHardware().GetMemoryTotal() != 8<<30 || payload.GetOperatingSystem().GetName() != "linux" ||
 		!persisted.CollectedAt.Equal(observedAt) || persisted.ReceivedAt.IsZero() || !persisted.ReceivedAt.Equal(initial.ReceivedAt) {
@@ -102,6 +110,7 @@ func testInventoryRoundTrip(t *testing.T, env *TestEnvironment, client, otherCli
 
 	report.Hardware.CpuCount = 8
 	report.ServiceInventory = &pb.ServiceInventory{}
+	report.PackageInventory = &pb.PackageInventory{}
 	report.CollectedAt = timestamppb.New(observedAt.Add(time.Second))
 	if _, err := client.ReportInventory(ownerCtx, report); err != nil {
 		t.Fatal(err)
@@ -116,6 +125,9 @@ func testInventoryRoundTrip(t *testing.T, env *TestEnvironment, client, otherCli
 	if payload.GetServiceInventory() == nil || len(payload.GetServiceInventory().GetServices()) != 0 {
 		t.Fatalf("expected the successful empty collection to be retained: %s", updated.Report)
 	}
+	if payload.GetPackageInventory() == nil || len(payload.GetPackageInventory().GetPackages()) != 0 {
+		t.Fatalf("expected the successful empty package collection to be retained: %s", updated.Report)
+	}
 	if _, err := env.DB.Pool.Exec(ownerCtx, "UPDATE agents SET organization_id = $1 WHERE id = $2", otherOrg, id); err != nil {
 		t.Fatal(err)
 	}
@@ -123,6 +135,7 @@ func testInventoryRoundTrip(t *testing.T, env *TestEnvironment, client, otherCli
 	readInventory(otherViewer, http.StatusNotFound)
 	report.CollectedAt = timestamppb.New(observedAt)
 	report.ServiceInventory = nil
+	report.PackageInventory = nil
 	result, err = client.ReportInventory(otherOrgCtx, report)
 	if err != nil || result.GetMessage() != "Inventory saved" {
 		t.Fatalf("save first report for new organization: %v, %v", result, err)
@@ -133,6 +146,9 @@ func testInventoryRoundTrip(t *testing.T, env *TestEnvironment, client, otherCli
 	}
 	if payload.GetServiceInventory() != nil {
 		t.Fatalf("unexpected service data for new organization: %s", moved.Report)
+	}
+	if payload.GetPackageInventory() != nil {
+		t.Fatalf("unexpected package data for new organization: %s", moved.Report)
 	}
 	readInventory(viewer, http.StatusNotFound)
 	if _, err := env.DB.Pool.Exec(ownerCtx, "UPDATE agents SET organization_id = $1 WHERE id = $2", org, id); err != nil {

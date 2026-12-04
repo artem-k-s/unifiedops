@@ -394,6 +394,7 @@ type InventoryReport struct {
 	OperatingSystem *OperatingSystem       `protobuf:"bytes,4,opt,name=operating_system,json=operatingSystem,proto3" json:"operating_system,omitempty"`
 	// Presence distinguishes a successful empty enumeration from a collection failure.
 	ServiceInventory *ServiceInventory `protobuf:"bytes,8,opt,name=service_inventory,json=serviceInventory,proto3" json:"service_inventory,omitempty"`
+	PackageInventory *PackageInventory `protobuf:"bytes,9,opt,name=package_inventory,json=packageInventory,proto3" json:"package_inventory,omitempty"`
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
 }
@@ -459,6 +460,13 @@ func (x *InventoryReport) GetOperatingSystem() *OperatingSystem {
 func (x *InventoryReport) GetServiceInventory() *ServiceInventory {
 	if x != nil {
 		return x.ServiceInventory
+	}
+	return nil
+}
+
+func (x *InventoryReport) GetPackageInventory() *PackageInventory {
+	if x != nil {
+		return x.PackageInventory
 	}
 	return nil
 }
@@ -779,6 +787,118 @@ func (x *DiscoveredService) GetEnabled() bool {
 	return false
 }
 
+type PackageInventory struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Packages      []*InstalledPackage    `protobuf:"bytes,1,rep,name=packages,proto3" json:"packages,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PackageInventory) Reset() {
+	*x = PackageInventory{}
+	mi := &file_api_proto_agent_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PackageInventory) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PackageInventory) ProtoMessage() {}
+
+func (x *PackageInventory) ProtoReflect() protoreflect.Message {
+	mi := &file_api_proto_agent_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PackageInventory.ProtoReflect.Descriptor instead.
+func (*PackageInventory) Descriptor() ([]byte, []int) {
+	return file_api_proto_agent_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *PackageInventory) GetPackages() []*InstalledPackage {
+	if x != nil {
+		return x.Packages
+	}
+	return nil
+}
+
+type InstalledPackage struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Version       string                 `protobuf:"bytes,2,opt,name=version,proto3" json:"version,omitempty"`
+	Architecture  string                 `protobuf:"bytes,3,opt,name=architecture,proto3" json:"architecture,omitempty"`
+	Source        string                 `protobuf:"bytes,4,opt,name=source,proto3" json:"source,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *InstalledPackage) Reset() {
+	*x = InstalledPackage{}
+	mi := &file_api_proto_agent_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *InstalledPackage) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*InstalledPackage) ProtoMessage() {}
+
+func (x *InstalledPackage) ProtoReflect() protoreflect.Message {
+	mi := &file_api_proto_agent_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use InstalledPackage.ProtoReflect.Descriptor instead.
+func (*InstalledPackage) Descriptor() ([]byte, []int) {
+	return file_api_proto_agent_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *InstalledPackage) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *InstalledPackage) GetVersion() string {
+	if x != nil {
+		return x.Version
+	}
+	return ""
+}
+
+func (x *InstalledPackage) GetArchitecture() string {
+	if x != nil {
+		return x.Architecture
+	}
+	return ""
+}
+
+func (x *InstalledPackage) GetSource() string {
+	if x != nil {
+		return x.Source
+	}
+	return ""
+}
+
 var File_api_proto_agent_proto protoreflect.FileDescriptor
 
 const file_api_proto_agent_proto_rawDesc = "" +
@@ -820,13 +940,14 @@ const file_api_proto_agent_proto_rawDesc = "" +
 	"\x06status\x18\x01 \x01(\tR\x06status\x12;\n" +
 	"\vserver_time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"serverTime\x12'\n" +
-	"\x0fnew_certificate\x18\x03 \x01(\tR\x0enewCertificate\"\xaa\x02\n" +
+	"\x0fnew_certificate\x18\x03 \x01(\tR\x0enewCertificate\"\xf3\x02\n" +
 	"\x0fInventoryReport\x12\x19\n" +
 	"\bagent_id\x18\x01 \x01(\tR\aagentId\x12=\n" +
 	"\fcollected_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\vcollectedAt\x12.\n" +
 	"\bhardware\x18\x03 \x01(\v2\x12.agent.v1.HardwareR\bhardware\x12D\n" +
 	"\x10operating_system\x18\x04 \x01(\v2\x19.agent.v1.OperatingSystemR\x0foperatingSystem\x12G\n" +
-	"\x11service_inventory\x18\b \x01(\v2\x1a.agent.v1.ServiceInventoryR\x10serviceInventory\"\xa1\x01\n" +
+	"\x11service_inventory\x18\b \x01(\v2\x1a.agent.v1.ServiceInventoryR\x10serviceInventory\x12G\n" +
+	"\x11package_inventory\x18\t \x01(\v2\x1a.agent.v1.PackageInventoryR\x10packageInventory\"\xa1\x01\n" +
 	"\bHardware\x12\"\n" +
 	"\fmanufacturer\x18\x01 \x01(\tR\fmanufacturer\x12\x14\n" +
 	"\x05model\x18\x02 \x01(\tR\x05model\x12\x1b\n" +
@@ -848,7 +969,14 @@ const file_api_proto_agent_proto_rawDesc = "" +
 	"\fdisplay_name\x18\x02 \x01(\tR\vdisplayName\x12\x16\n" +
 	"\x06status\x18\x03 \x01(\tR\x06status\x12\x12\n" +
 	"\x04type\x18\x04 \x01(\tR\x04type\x12\x18\n" +
-	"\aenabled\x18\x05 \x01(\bR\aenabled2\xe2\x01\n" +
+	"\aenabled\x18\x05 \x01(\bR\aenabled\"J\n" +
+	"\x10PackageInventory\x126\n" +
+	"\bpackages\x18\x01 \x03(\v2\x1a.agent.v1.InstalledPackageR\bpackages\"|\n" +
+	"\x10InstalledPackage\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x18\n" +
+	"\aversion\x18\x02 \x01(\tR\aversion\x12\"\n" +
+	"\farchitecture\x18\x03 \x01(\tR\farchitecture\x12\x16\n" +
+	"\x06source\x18\x04 \x01(\tR\x06source2\xe2\x01\n" +
 	"\fAgentService\x12A\n" +
 	"\bRegister\x12\x19.agent.v1.RegisterRequest\x1a\x1a.agent.v1.RegisterResponse\x12D\n" +
 	"\tHeartbeat\x12\x1a.agent.v1.HeartbeatRequest\x1a\x1b.agent.v1.HeartbeatResponse\x12I\n" +
@@ -866,7 +994,7 @@ func file_api_proto_agent_proto_rawDescGZIP() []byte {
 	return file_api_proto_agent_proto_rawDescData
 }
 
-var file_api_proto_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
+var file_api_proto_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 15)
 var file_api_proto_agent_proto_goTypes = []any{
 	(*RegisterRequest)(nil),       // 0: agent.v1.RegisterRequest
 	(*RegisterResponse)(nil),      // 1: agent.v1.RegisterResponse
@@ -879,32 +1007,36 @@ var file_api_proto_agent_proto_goTypes = []any{
 	(*InventoryResponse)(nil),     // 8: agent.v1.InventoryResponse
 	(*ServiceInventory)(nil),      // 9: agent.v1.ServiceInventory
 	(*DiscoveredService)(nil),     // 10: agent.v1.DiscoveredService
-	nil,                           // 11: agent.v1.RegisterRequest.MetadataEntry
-	nil,                           // 12: agent.v1.HeartbeatRequest.MetricsEntry
-	(*timestamppb.Timestamp)(nil), // 13: google.protobuf.Timestamp
+	(*PackageInventory)(nil),      // 11: agent.v1.PackageInventory
+	(*InstalledPackage)(nil),      // 12: agent.v1.InstalledPackage
+	nil,                           // 13: agent.v1.RegisterRequest.MetadataEntry
+	nil,                           // 14: agent.v1.HeartbeatRequest.MetricsEntry
+	(*timestamppb.Timestamp)(nil), // 15: google.protobuf.Timestamp
 }
 var file_api_proto_agent_proto_depIdxs = []int32{
-	11, // 0: agent.v1.RegisterRequest.metadata:type_name -> agent.v1.RegisterRequest.MetadataEntry
+	13, // 0: agent.v1.RegisterRequest.metadata:type_name -> agent.v1.RegisterRequest.MetadataEntry
 	2,  // 1: agent.v1.RegisterResponse.server_config:type_name -> agent.v1.ServerConfig
-	13, // 2: agent.v1.HeartbeatRequest.timestamp:type_name -> google.protobuf.Timestamp
-	12, // 3: agent.v1.HeartbeatRequest.metrics:type_name -> agent.v1.HeartbeatRequest.MetricsEntry
-	13, // 4: agent.v1.HeartbeatResponse.server_time:type_name -> google.protobuf.Timestamp
-	13, // 5: agent.v1.InventoryReport.collected_at:type_name -> google.protobuf.Timestamp
+	15, // 2: agent.v1.HeartbeatRequest.timestamp:type_name -> google.protobuf.Timestamp
+	14, // 3: agent.v1.HeartbeatRequest.metrics:type_name -> agent.v1.HeartbeatRequest.MetricsEntry
+	15, // 4: agent.v1.HeartbeatResponse.server_time:type_name -> google.protobuf.Timestamp
+	15, // 5: agent.v1.InventoryReport.collected_at:type_name -> google.protobuf.Timestamp
 	6,  // 6: agent.v1.InventoryReport.hardware:type_name -> agent.v1.Hardware
 	7,  // 7: agent.v1.InventoryReport.operating_system:type_name -> agent.v1.OperatingSystem
 	9,  // 8: agent.v1.InventoryReport.service_inventory:type_name -> agent.v1.ServiceInventory
-	10, // 9: agent.v1.ServiceInventory.services:type_name -> agent.v1.DiscoveredService
-	0,  // 10: agent.v1.AgentService.Register:input_type -> agent.v1.RegisterRequest
-	3,  // 11: agent.v1.AgentService.Heartbeat:input_type -> agent.v1.HeartbeatRequest
-	5,  // 12: agent.v1.AgentService.ReportInventory:input_type -> agent.v1.InventoryReport
-	1,  // 13: agent.v1.AgentService.Register:output_type -> agent.v1.RegisterResponse
-	4,  // 14: agent.v1.AgentService.Heartbeat:output_type -> agent.v1.HeartbeatResponse
-	8,  // 15: agent.v1.AgentService.ReportInventory:output_type -> agent.v1.InventoryResponse
-	13, // [13:16] is the sub-list for method output_type
-	10, // [10:13] is the sub-list for method input_type
-	10, // [10:10] is the sub-list for extension type_name
-	10, // [10:10] is the sub-list for extension extendee
-	0,  // [0:10] is the sub-list for field type_name
+	11, // 9: agent.v1.InventoryReport.package_inventory:type_name -> agent.v1.PackageInventory
+	10, // 10: agent.v1.ServiceInventory.services:type_name -> agent.v1.DiscoveredService
+	12, // 11: agent.v1.PackageInventory.packages:type_name -> agent.v1.InstalledPackage
+	0,  // 12: agent.v1.AgentService.Register:input_type -> agent.v1.RegisterRequest
+	3,  // 13: agent.v1.AgentService.Heartbeat:input_type -> agent.v1.HeartbeatRequest
+	5,  // 14: agent.v1.AgentService.ReportInventory:input_type -> agent.v1.InventoryReport
+	1,  // 15: agent.v1.AgentService.Register:output_type -> agent.v1.RegisterResponse
+	4,  // 16: agent.v1.AgentService.Heartbeat:output_type -> agent.v1.HeartbeatResponse
+	8,  // 17: agent.v1.AgentService.ReportInventory:output_type -> agent.v1.InventoryResponse
+	15, // [15:18] is the sub-list for method output_type
+	12, // [12:15] is the sub-list for method input_type
+	12, // [12:12] is the sub-list for extension type_name
+	12, // [12:12] is the sub-list for extension extendee
+	0,  // [0:12] is the sub-list for field type_name
 }
 
 func init() { file_api_proto_agent_proto_init() }
@@ -918,7 +1050,7 @@ func file_api_proto_agent_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_api_proto_agent_proto_rawDesc), len(file_api_proto_agent_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   13,
+			NumMessages:   15,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

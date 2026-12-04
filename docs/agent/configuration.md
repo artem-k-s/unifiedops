@@ -16,6 +16,8 @@ After gRPC registration, the agent reports its operating system, logical CPU cou
 
 The same snapshot includes services visible through `systemctl list-units` on Linux or `Get-Service` on Windows. The report includes the service name, display name, status, type and whether it is enabled. If enumeration fails, the agent still reports the OS and hardware. [Wire contract](../../control-plane-go/api/proto/agent.proto)
 
+Package collection reads `dpkg-query` and RPM on Linux. On Windows it reads the machine-wide uninstall entries in both registry views. Each entry includes its source, name and available version and architecture. Windows uninstall entries do not reliably identify application architecture, so the agent omits it. Package collection runs independently of service collection. Per-user Windows applications and Linux packages managed by other tools are outside this collection.
+
 ## Configuration File
 
 Location: `/etc/infra-agent/agent.yaml`
