@@ -3,6 +3,7 @@ package integration
 import (
 	"context"
 	"crypto/tls"
+	"errors"
 	"net"
 	"path/filepath"
 	"strings"
@@ -17,6 +18,20 @@ import (
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/status"
 )
+
+type observedServerCredentials struct {
+	credentials.TransportCredentials
+	handshakeResult chan<- error
+}
+
+func (c observedServerCredentials) ServerHandshake(rawConn net.Conn) (net.Conn, credentials.AuthInfo, error) {
+	conn, authInfo, err := c.TransportCredentials.ServerHandshake(rawConn)
+	select {
+	case c.handshakeResult <- err:
+	default:
+	}
+	return conn, authInfo, err
+}
 
 func TestGRPCWithMTLS(t *testing.T) {
 	certPath := func(name string) string {
@@ -34,14 +49,6 @@ func TestGRPCWithMTLS(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load untrusted test client certificate: %v", err)
 	}
-
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	server := agentgrpc.NewServerWithTLS(nil, nil, grpc.Creds(credentials.NewTLS(serverTLS)))
-	t.Cleanup(server.GracefulStop)
-	go func() { _ = server.Serve(listener) }()
 
 	withoutClientCert := trustedClient.Clone()
 	withoutClientCert.Certificates = nil
@@ -61,6 +68,16 @@ func TestGRPCWithMTLS(t *testing.T) {
 	}
 	for _, testCase := range testCases {
 		t.Run(testCase.name, func(t *testing.T) {
+			listener, err := net.Listen("tcp", "127.0.0.1:0")
+			if err != nil {
+				t.Fatal(err)
+			}
+			handshakeResult := make(chan error, 1)
+			serverCreds := observedServerCredentials{credentials.NewTLS(serverTLS), handshakeResult}
+			server := agentgrpc.NewServerWithTLS(nil, nil, grpc.Creds(serverCreds))
+			t.Cleanup(server.GracefulStop)
+			go func() { _ = server.Serve(listener) }()
+
 			conn, err := grpc.NewClient(listener.Addr().String(), grpc.WithTransportCredentials(credentials.NewTLS(testCase.tls)))
 			if err != nil {
 				t.Fatal(err)
@@ -77,8 +94,22 @@ func TestGRPCWithMTLS(t *testing.T) {
 				if response.GetStatus() != "ok" {
 					t.Fatalf("ReportInventory returned %q", response.GetStatus())
 				}
-			} else if !strings.Contains(err.Error(), "certificate") {
-				t.Fatalf("Expected certificate rejection, got %v", err)
+				return
+			}
+
+			// The RPC can see a closed socket before it receives the TLS alert.
+			select {
+			case err := <-handshakeResult:
+				if testCase.tls.GetClientCertificate != nil {
+					var verifyErr *tls.CertificateVerificationError
+					if !errors.As(err, &verifyErr) {
+						t.Fatalf("Expected server to reject the untrusted certificate, got %v", err)
+					}
+				} else if err == nil || !strings.Contains(err.Error(), "client didn't provide a certificate") {
+					t.Fatalf("Expected server to reject the missing certificate, got %v", err)
+				}
+			case <-ctx.Done():
+				t.Fatal("No server TLS handshake result")
 			}
 		})
 	}
