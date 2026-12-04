@@ -10,6 +10,10 @@ Control Plane derives the tenant and organization from the active, unexpired API
 
 Renewing a certificate with the same key pair preserves the association. An agent using a new key pair enrolls as a new pending record. When upgrading an existing deployment, apply migration `011` before restarting Control Plane and deploy the updated agent. Existing rows and audit history are preserved. Agents without a binding enroll as new pending records and require approval. [Database upgrade](../../go-deployment/README.md#upgrading-agent-enrollment)
 
+## Host inventory
+
+After gRPC registration, the agent reports its operating system, logical CPU count, and total memory immediately and then every five minutes. It uses the same organization API key and verified mTLS connection as heartbeat. Keep the system clock synchronized. Control Plane rejects reports dated more than five minutes ahead of its clock. [Inventory API](../api/control-plane-rest-api.md#get-agentsidinventory)
+
 ## Configuration File
 
 Location: `/etc/infra-agent/agent.yaml`

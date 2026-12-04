@@ -62,7 +62,7 @@ func TestGRPCWithMTLS(t *testing.T) {
 		tls  *tls.Config
 		code codes.Code
 	}{
-		{"trusted client", trustedClient, codes.OK},
+		{"trusted client", trustedClient, codes.Unauthenticated},
 		{"no client certificate", withoutClientCert, codes.Unavailable},
 		{"untrusted client certificate", withUntrustedCert, codes.Unavailable},
 	}
@@ -86,13 +86,13 @@ func TestGRPCWithMTLS(t *testing.T) {
 
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
-			response, err := pb.NewAgentServiceClient(conn).ReportInventory(ctx, &pb.InventoryReport{AgentId: "mtls-test"})
+			_, err = pb.NewAgentServiceClient(conn).Register(ctx, &pb.RegisterRequest{})
 			if got := status.Code(err); got != testCase.code {
-				t.Fatalf("ReportInventory status = %v, want %v (%v)", got, testCase.code, err)
+				t.Fatalf("Register status = %v, want %v (%v)", got, testCase.code, err)
 			}
-			if testCase.code == codes.OK {
-				if response.GetStatus() != "ok" {
-					t.Fatalf("ReportInventory returned %q", response.GetStatus())
+			if testCase.code == codes.Unauthenticated {
+				if status.Convert(err).Message() != "An organization API key is required" {
+					t.Fatalf("Trusted client did not reach enrollment authentication: %v", err)
 				}
 				return
 			}
