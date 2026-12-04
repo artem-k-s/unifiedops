@@ -58,6 +58,7 @@ message InventoryReport {
   OperatingSystem operating_system = 4;
   // Presence distinguishes a successful empty enumeration from a collection failure.
   ServiceInventory service_inventory = 8;
+  PackageInventory package_inventory = 9;
 }
 
 message Hardware {
@@ -90,4 +91,15 @@ message DiscoveredService {
   string status = 3;
   string type = 4;
   bool enabled = 5;
+}
+
+message PackageInventory {
+  repeated InstalledPackage packages = 1;
+}
+
+message InstalledPackage {
+  string name = 1;
+  string version = 2;
+  string architecture = 3;
+  string source = 4;
 }

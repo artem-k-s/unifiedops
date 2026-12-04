@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"sync"
 	"time"
 
 	"github.com/ai-devops/infra-agent/internal/client"
@@ -36,22 +37,49 @@ func inventorySnapshot(ctx context.Context, agentID string) (*agentv1.InventoryR
 			Kernel: system.KernelVersion, Architecture: system.KernelArch,
 		},
 	}
-	servicesCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	// Enumerate independently so either source can use the full collection budget.
+	var collectors sync.WaitGroup
+	collectors.Go(func() { report.ServiceInventory = collectServiceInventory(ctx) })
+	collectors.Go(func() { report.PackageInventory = collectPackageInventory(ctx) })
+	collectors.Wait()
+	return report, nil
+}
+
+func collectServiceInventory(ctx context.Context) *agentv1.ServiceInventory {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	services, err := discovery.DiscoverServices(servicesCtx)
+	services, err := discovery.DiscoverServices(ctx)
 	if err != nil {
 		log.Printf("Service inventory unavailable: %v", err)
-		return report, nil
+		return nil
 	}
 
-	report.ServiceInventory = &agentv1.ServiceInventory{Services: make([]*agentv1.DiscoveredService, 0, len(services))}
+	inventory := &agentv1.ServiceInventory{Services: make([]*agentv1.DiscoveredService, 0, len(services))}
 	for _, service := range services {
-		report.ServiceInventory.Services = append(report.ServiceInventory.Services, &agentv1.DiscoveredService{
+		inventory.Services = append(inventory.Services, &agentv1.DiscoveredService{
 			Name: service.Name, DisplayName: service.DisplayName, Status: service.Status,
 			Type: service.ServiceType, Enabled: service.Enabled,
 		})
 	}
-	return report, nil
+	return inventory
+}
+
+func collectPackageInventory(ctx context.Context) *agentv1.PackageInventory {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	packages, err := discovery.DiscoverPackages(ctx)
+	if err != nil {
+		log.Printf("Package inventory unavailable: %v", err)
+		return nil
+	}
+
+	inventory := &agentv1.PackageInventory{Packages: make([]*agentv1.InstalledPackage, 0, len(packages))}
+	for _, pkg := range packages {
+		inventory.Packages = append(inventory.Packages, &agentv1.InstalledPackage{
+			Name: pkg.Name, Version: pkg.Version, Architecture: pkg.Architecture, Source: pkg.Source,
+		})
+	}
+	return inventory
 }
 
 func runInventory(ctx context.Context, conn *client.GRPCClient, agentID string, interval time.Duration) {

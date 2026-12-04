@@ -4,7 +4,9 @@
 - Собранный Linux-агент с отключённой телеметрией отправил снимок в Control Plane. Снимок прочитан через HTTPS после двукратного применения миграции `012` к прежней схеме PostgreSQL. [Обновление БД](../go-deployment/README.md#upgrading-agent-inventory)
 - **IMPLEMENTED** — службы агента входят в снимок mTLS. JSON сохраняет различие между пустым результатом и отсутствием данных о службах. Существующие поля и RPC остались совместимыми при регенерации Go bindings. [Контракт gRPC](../control-plane-go/api/proto/agent.proto)
 - Сквозная проверка с тестовым выводом `systemctl` прошла от собранного Linux-агента до HTTPS API. Агент также собран для Windows amd64. [План тестирования](../docs/development/TEST_PLAN.md)
-- **PLANNED** — инвентарь установленных пакетов и сетевых интерфейсов. [План тестирования](../docs/development/TEST_PLAN.md)
+- **IMPLEMENTED** — инвентарь установленных пакетов dpkg и RPM и системных приложений Windows. REST различает пустой результат и недоступный источник. Снимки по умолчанию сохраняются в той же таблице PostgreSQL. [Контракт REST](../docs/api/control-plane-rest-api.md#get-agentsidinventory)
+- Проверено совпадение данных реального Debian-пакета в HTTPS-ответе с данными `dpkg-query`. Для RPM проверен разбор тестового вывода, для Windows — сборка агента amd64. [План тестирования](../docs/development/TEST_PLAN.md)
+- **PLANNED** — модель активов и связей, инвентарь сетевых интерфейсов. [План развития](ROADMAP.md)
 
 ## Регистрация и heartbeat, 2026-12-04
 
