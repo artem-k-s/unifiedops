@@ -1,8 +1,6 @@
 package grpc
 
 import (
-	"context"
-	"log"
 	"net"
 
 	pb "github.com/ai-devops/control-plane/api/proto"
@@ -95,16 +93,4 @@ func (s *Server) Serve(lis net.Listener) error {
 
 func (s *Server) GracefulStop() {
 	s.grpcServer.GracefulStop()
-}
-
-// ReportInventory implements AgentService.ReportInventory
-func (s *Server) ReportInventory(ctx context.Context, req *pb.InventoryReport) (*pb.InventoryResponse, error) {
-	log.Printf("Inventory report from agent %s", req.AgentId)
-	
-	// TODO: Store inventory in database
-	
-	return &pb.InventoryResponse{
-		Status:  "ok",
-		Message: "Inventory received",
-	}, nil
 }

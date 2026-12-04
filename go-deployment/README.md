@@ -54,6 +54,18 @@ docker compose -f go-deployment/docker-compose.yml exec -T postgres \
 
 Fresh databases already contain the new column and index. Existing agent records remain in the database with their approval status and history. After upgrading, provision a distinct client certificate and an organization API key for each agent deployment and approve its new registration. [Agent configuration](../docs/agent/configuration.md#grpc-registration-and-heartbeat)
 
+## Upgrading agent inventory
+
+Apply migration `012` to an existing database before rolling out the updated Control Plane and Agent. Run from the repository root.
+
+```bash
+docker compose -f go-deployment/docker-compose.yml exec -T postgres \
+  psql -X -v ON_ERROR_STOP=1 -U aidevops -d aidevops -f - \
+  < go-deployment/configs/migrations/012_agent_inventory.sql
+```
+
+Fresh databases already contain the inventory table. [Inventory schema](../docs/database/schema.md#agent_inventory)
+
 ## Services
 
 - **postgres** - PostgreSQL 15

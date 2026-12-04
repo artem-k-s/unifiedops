@@ -251,6 +251,10 @@ CREATE POLICY tenant_isolation ON policies
 
 Новые базы получают эту схему из `init-db.sql`. Для существующих баз используется миграция `010` из каталога `go-deployment/configs/migrations`. [Начальная схема](../../go-deployment/configs/init-db.sql) · [Миграция 010](../../go-deployment/configs/migrations/010_align_audit_log.sql) · [Обновление существующей БД](../../go-deployment/README.md#обновление-журнала-аудита)
 
+### agent_inventory
+
+PostgreSQL хранит один снимок на агента. `collected_at` задаёт агент, `received_at` фиксирует сервер. JSONB содержит отчёт gRPC, а отдельные `tenant_id` и `organization_id` фиксируют область доступа на момент получения. Чтение требует совпадения с текущей принадлежностью агента. Снимок удаляется вместе с агентом. Новая база получает таблицу из `init-db.sql`, существующая применяет миграцию `012`. [Миграция 012](../../go-deployment/configs/migrations/012_agent_inventory.sql)
+
 ### integrations
 
 Настройки интеграций.

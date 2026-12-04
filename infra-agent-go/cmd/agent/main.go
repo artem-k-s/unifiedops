@@ -127,7 +127,9 @@ func main() {
 	var span trace.Span
 	if otel != nil {
 		ctx, span = otel.StartSpan(ctx, "agent.startup")
-		defer span.End()
+		if span != nil {
+			defer span.End()
+		}
 	}
 
 	regCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
@@ -164,6 +166,10 @@ func main() {
 		log.Println("⏳ Waiting for approval in Web UI...")
 		log.Println("   Open: http://localhost:8443")
 	}
+
+	inventoryCtx, stopInventory := context.WithCancel(context.Background())
+	defer stopInventory()
+	go runInventory(inventoryCtx, grpcClient, regResp.GetAgentId(), 5*time.Minute)
 
 	// Start command processor
 	log.Println("🔄 Starting command processor...")

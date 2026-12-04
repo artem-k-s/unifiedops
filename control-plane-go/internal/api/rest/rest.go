@@ -182,6 +182,7 @@ func (api *API) RegisterRoutes(r chi.Router) {
 			
 			// Activity Logs (all authenticated)
 			r.With(api.requireAgentRead).Get("/agents/{id}/activity", api.getAgentActivityLogs)
+			r.Get("/agents/{id}/inventory", api.getAgentInventory)
 
 			// Stats (all authenticated)
 			r.Get("/stats", api.getStats)
