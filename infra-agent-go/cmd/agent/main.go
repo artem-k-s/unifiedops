@@ -15,7 +15,6 @@ import (
 	"github.com/ai-devops/infra-agent/internal/client"
 	"github.com/ai-devops/infra-agent/internal/commands"
 	"github.com/ai-devops/infra-agent/internal/config"
-	"github.com/ai-devops/infra-agent/internal/discovery"
 	"github.com/ai-devops/infra-agent/internal/identity"
 	"github.com/ai-devops/infra-agent/internal/telemetry"
 	agentv1 "github.com/ai-devops/infra-agent/pkg/proto"
@@ -181,37 +180,6 @@ func main() {
 	serverURL := fmt.Sprintf("http://%s:8444", grpcHost)
 	cmdProcessor := commands.NewProcessor(regResp.AgentId, serverURL)
 	go cmdProcessor.Start(ctx)
-
-	// Start service discovery loop
-	log.Println("🔍 Starting service discovery...")
-	go func() {
-		// Initial discovery
-		services, err := discovery.DiscoverServices()
-		if err != nil {
-			log.Printf("⚠️  Initial service discovery failed: %v", err)
-		} else {
-			log.Printf("📦 Discovered %d services", len(services))
-			if err := discovery.SyncServices(regResp.AgentId, serverURL, services); err != nil {
-				log.Printf("⚠️  Failed to sync services: %v", err)
-			}
-		}
-
-		// Periodic discovery every 5 minutes
-		ticker := time.NewTicker(5 * time.Minute)
-		defer ticker.Stop()
-
-		for range ticker.C {
-			services, err := discovery.DiscoverServices()
-			if err != nil {
-				log.Printf("⚠️  Service discovery failed: %v", err)
-				continue
-			}
-			log.Printf("🔄 Re-discovered %d services", len(services))
-			if err := discovery.SyncServices(regResp.AgentId, serverURL, services); err != nil {
-				log.Printf("⚠️  Failed to sync services: %v", err)
-			}
-		}
-	}()
 
 	// Start heartbeat loop with telemetry
 	log.Println("💓 Starting heartbeat loop...")

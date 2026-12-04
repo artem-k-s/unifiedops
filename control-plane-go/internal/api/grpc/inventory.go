@@ -24,7 +24,7 @@ func (s *Server) ReportInventory(ctx context.Context, req *pb.InventoryReport) (
 	if !collectedAt.IsValid() || collectedAt.AsTime().After(time.Now().Add(5*time.Minute)) {
 		return nil, status.Error(codes.InvalidArgument, "Invalid inventory collection time")
 	}
-	if req.GetHardware() == nil && req.GetOperatingSystem() == nil {
+	if req.GetHardware() == nil && req.GetOperatingSystem() == nil && req.GetServiceInventory() == nil {
 		return nil, status.Error(codes.InvalidArgument, "Inventory report is empty")
 	}
 	report, err := (protojson.MarshalOptions{UseProtoNames: true}).Marshal(req)

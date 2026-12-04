@@ -14,6 +14,8 @@ Renewing a certificate with the same key pair preserves the association. An agen
 
 After gRPC registration, the agent reports its operating system, logical CPU count, and total memory immediately and then every five minutes. It uses the same organization API key and verified mTLS connection as heartbeat. Keep the system clock synchronized. Control Plane rejects reports dated more than five minutes ahead of its clock. [Inventory API](../api/control-plane-rest-api.md#get-agentsidinventory)
 
+The same snapshot includes services visible through `systemctl list-units` on Linux or `Get-Service` on Windows. The report includes the service name, display name, status, type and whether it is enabled. If enumeration fails, the agent still reports the OS and hardware. [Wire contract](../../control-plane-go/api/proto/agent.proto)
+
 ## Configuration File
 
 Location: `/etc/infra-agent/agent.yaml`

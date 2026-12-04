@@ -49,6 +49,9 @@ func testInventoryRoundTrip(t *testing.T, env *TestEnvironment, client, otherCli
 		AgentId: id, CollectedAt: timestamppb.New(observedAt),
 		Hardware:        &pb.Hardware{CpuCount: 4, MemoryTotal: 8 << 30},
 		OperatingSystem: &pb.OperatingSystem{Name: "linux", Architecture: "amd64"},
+		ServiceInventory: &pb.ServiceInventory{Services: []*pb.DiscoveredService{
+			{Name: "test-service", DisplayName: "Test service", Status: "running", Type: "systemd", Enabled: true},
+		}},
 	}
 	for _, ctx := range []context.Context{otherOrgCtx, otherTenantCtx} {
 		if _, err := client.ReportInventory(ctx, report); status.Code(err) != codes.PermissionDenied {
@@ -86,6 +89,11 @@ func testInventoryRoundTrip(t *testing.T, env *TestEnvironment, client, otherCli
 	if err := protojson.Unmarshal(persisted.Report, &payload); err != nil {
 		t.Fatal(err)
 	}
+	services := payload.GetServiceInventory().GetServices()
+	if len(services) != 1 || services[0].GetName() != "test-service" ||
+		services[0].GetType() != "systemd" || services[0].GetStatus() != "running" || !services[0].GetEnabled() {
+		t.Fatalf("unexpected stored services: %s", persisted.Report)
+	}
 	if payload.GetAgentId() != id || payload.GetHardware().GetCpuCount() != 4 ||
 		payload.GetHardware().GetMemoryTotal() != 8<<30 || payload.GetOperatingSystem().GetName() != "linux" ||
 		!persisted.CollectedAt.Equal(observedAt) || persisted.ReceivedAt.IsZero() || !persisted.ReceivedAt.Equal(initial.ReceivedAt) {
@@ -93,6 +101,7 @@ func testInventoryRoundTrip(t *testing.T, env *TestEnvironment, client, otherCli
 	}
 
 	report.Hardware.CpuCount = 8
+	report.ServiceInventory = &pb.ServiceInventory{}
 	report.CollectedAt = timestamppb.New(observedAt.Add(time.Second))
 	if _, err := client.ReportInventory(ownerCtx, report); err != nil {
 		t.Fatal(err)
@@ -101,17 +110,30 @@ func testInventoryRoundTrip(t *testing.T, env *TestEnvironment, client, otherCli
 	if !updated.CollectedAt.Equal(observedAt.Add(time.Second)) {
 		t.Fatalf("newer snapshot did not replace previous snapshot: %v", updated.CollectedAt)
 	}
+	if err := protojson.Unmarshal(updated.Report, &payload); err != nil {
+		t.Fatal(err)
+	}
+	if payload.GetServiceInventory() == nil || len(payload.GetServiceInventory().GetServices()) != 0 {
+		t.Fatalf("expected the successful empty collection to be retained: %s", updated.Report)
+	}
 	if _, err := env.DB.Pool.Exec(ownerCtx, "UPDATE agents SET organization_id = $1 WHERE id = $2", otherOrg, id); err != nil {
 		t.Fatal(err)
 	}
 	readInventory(viewer, http.StatusNotFound)
 	readInventory(otherViewer, http.StatusNotFound)
 	report.CollectedAt = timestamppb.New(observedAt)
+	report.ServiceInventory = nil
 	result, err = client.ReportInventory(otherOrgCtx, report)
 	if err != nil || result.GetMessage() != "Inventory saved" {
 		t.Fatalf("save first report for new organization: %v, %v", result, err)
 	}
-	readInventory(otherViewer, http.StatusOK)
+	moved := readInventory(otherViewer, http.StatusOK)
+	if err := protojson.Unmarshal(moved.Report, &payload); err != nil {
+		t.Fatal(err)
+	}
+	if payload.GetServiceInventory() != nil {
+		t.Fatalf("unexpected service data for new organization: %s", moved.Report)
+	}
 	readInventory(viewer, http.StatusNotFound)
 	if _, err := env.DB.Pool.Exec(ownerCtx, "UPDATE agents SET organization_id = $1 WHERE id = $2", org, id); err != nil {
 		t.Fatal(err)

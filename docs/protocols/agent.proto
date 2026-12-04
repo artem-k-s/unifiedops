@@ -1,3 +1,5 @@
+// Design draft. The deployed agent.v1 wire contract is
+// control-plane-go/api/proto/agent.proto and is the source for Go generation.
 syntax = "proto3";
 
 package agent.v1;
