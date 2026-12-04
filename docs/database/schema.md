@@ -245,33 +245,11 @@ CREATE POLICY tenant_isolation ON policies
 
 ### audit_log
 
-Аудит всех операций.
+Журнал хранит тип и время события, исполнителя, действие, результат, ресурс и контекст запроса. Для событий агента Control Plane заполняет `tenant_id` по записи агента, если он ещё не задан. Чтение через REST проверяет tenant события и доступ к агенту в его текущей организации. При удалении агента ссылка `agent_id` очищается, а строка журнала сохраняется. При удалении tenant его записи удаляются каскадно.
 
-```sql
-CREATE TABLE audit_log (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    tenant_id UUID REFERENCES tenants(id),
-    user_id UUID REFERENCES users(id),
-    
-    action VARCHAR(100) NOT NULL,
-    resource_type VARCHAR(50),
-    resource_id UUID,
-    
-    details JSONB,
-    ip_address INET,
-    result VARCHAR(50) NOT NULL,
-    
-    created_at TIMESTAMP NOT NULL DEFAULT NOW()
-);
+Индекс по `(agent_id, timestamp DESC)` ускоряет выдачу событий агента. Дополнительные индексы покрывают время, тип события, исполнителя, ресурс и результат. Функция `cleanup_old_audit_logs()` при вызове удаляет события старше 30 дней. Для другого срока передайте количество дней. Автоматический запуск функции в текущей конфигурации отсутствует.
 
-CREATE INDEX idx_audit_log_tenant_id ON audit_log(tenant_id);
-CREATE INDEX idx_audit_log_created_at ON audit_log(created_at);
-
--- Row-level security
-ALTER TABLE audit_log ENABLE ROW LEVEL SECURITY;
-CREATE POLICY tenant_isolation ON audit_log
-    USING (tenant_id = current_setting('app.tenant_id')::uuid);
-```
+Новые базы получают эту схему из `init-db.sql`. Для существующих баз используется миграция `010` из каталога `go-deployment/configs/migrations`. [Начальная схема](../../go-deployment/configs/init-db.sql) · [Миграция 010](../../go-deployment/configs/migrations/010_align_audit_log.sql) · [Обновление существующей БД](../../go-deployment/README.md#обновление-журнала-аудита)
 
 ### integrations
 

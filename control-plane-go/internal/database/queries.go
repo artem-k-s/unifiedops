@@ -54,15 +54,6 @@ type AuditLog struct {
 	CreatedAt    time.Time              `json:"created_at"`
 }
 
-type ActivityLogEntry struct {
-	ID           string                 `json:"id"`
-	AgentID      string                 `json:"agent_id"`
-	EventType    string                 `json:"event_type"`
-	EventMessage string                 `json:"event_message"`
-	Metadata     map[string]interface{} `json:"metadata,omitempty"`
-	CreatedAt    time.Time              `json:"created_at"`
-}
-
 type AgentCommand struct {
 	ID             string     `json:"id"`
 	AgentID        string     `json:"agent_id"`
@@ -285,16 +276,17 @@ func (db *Database) GetAgent(ctx context.Context, id string) (*Agent, error) {
 	return &a, nil
 }
 
-func (db *Database) AgentVisible(ctx context.Context, agentID, tenantID string, viewerID *string) (bool, error) {
-	query := `SELECT EXISTS (
-		SELECT 1 FROM agents a
+const visibleAgentQuery = `
+		SELECT a.id FROM agents a
 		WHERE a.id = $1 AND a.tenant_id = $2
 		  AND ($3::uuid IS NULL OR EXISTS (
 		      SELECT 1 FROM user_organizations uo
 		      JOIN organizations o ON o.id = uo.organization_id AND o.tenant_id = a.tenant_id
 		      WHERE uo.organization_id = a.organization_id AND uo.user_id = $3 AND uo.status = 'active'
-		  ))
-	)`
+		  ))`
+
+func (db *Database) AgentVisible(ctx context.Context, agentID, tenantID string, viewerID *string) (bool, error) {
+	query := `SELECT EXISTS (` + visibleAgentQuery + `)`
 	var visible bool
 	err := db.Pool.QueryRow(ctx, query, agentID, tenantID, viewerID).Scan(&visible)
 	return visible, err
@@ -393,36 +385,6 @@ func (db *Database) LogAgentActivity(ctx context.Context, agentID, eventType, me
 
 func strPtr(s string) *string {
 	return &s
-}
-
-func (db *Database) GetAgentActivityLog(ctx context.Context, agentID string, limit int) ([]ActivityLogEntry, error) {
-	if limit <= 0 {
-		limit = 50
-	}
-	query := `
-		SELECT id, agent_id, event_type, COALESCE(event_message, ''), COALESCE(metadata::text, '{}')::jsonb, created_at
-		FROM agent_activity_log WHERE agent_id = $1 ORDER BY created_at DESC LIMIT $2`
-	
-	rows, err := db.Pool.Query(ctx, query, agentID, limit)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	
-	var entries []ActivityLogEntry
-	for rows.Next() {
-		var entry ActivityLogEntry
-		var metadataJSON []byte
-		err := rows.Scan(&entry.ID, &entry.AgentID, &entry.EventType, &entry.EventMessage, &metadataJSON, &entry.CreatedAt)
-		if err != nil {
-			return nil, err
-		}
-		if len(metadataJSON) > 0 {
-			json.Unmarshal(metadataJSON, &entry.Metadata)
-		}
-		entries = append(entries, entry)
-	}
-	return entries, nil
 }
 
 func (db *Database) ApproveAgent(ctx context.Context, id string) error {
@@ -597,7 +559,8 @@ func (db *Database) CreateActivityLog(ctx context.Context, log *AuditLog) error 
 			action, status, message, error_details,
 			agent_id, tenant_id, request_id, duration_ms, metadata
 		)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12,
+		        COALESCE($13::uuid, (SELECT tenant_id FROM agents WHERE id = $12)), $14, $15, $16)
 		RETURNING id, timestamp, created_at
 	`
 	err = db.Pool.QueryRow(ctx, query,
@@ -609,29 +572,29 @@ func (db *Database) CreateActivityLog(ctx context.Context, log *AuditLog) error 
 	return err
 }
 
-// GetActivityLogsByAgent returns activity logs for a specific agent (last 100)
-func (db *Database) GetActivityLogsByAgent(ctx context.Context, agentID string, limit int) ([]AuditLog, error) {
+// GetActivityLogsByAgent returns recent audit events for a visible agent in the viewer's tenant.
+func (db *Database) GetActivityLogsByAgent(ctx context.Context, agentID, tenantID string, viewerID *string, limit int) ([]AuditLog, error) {
 	if limit <= 0 {
 		limit = 100
 	}
 	if limit > 500 {
 		limit = 500
 	}
-	
+
 	query := `
 		SELECT id, event_type, timestamp, actor,
-		       ip_address, user_agent,
+		       ip_address::text, user_agent,
 		       resource_type, resource_id, resource_name,
-		       action, status, COALESCE(message, ''), error_details,
+		       COALESCE(action, ''), COALESCE(status, ''), COALESCE(message, ''), error_details,
 		       agent_id, tenant_id, request_id, duration_ms,
 		       COALESCE(metadata::text, '{}'), created_at
 		FROM audit_log
-		WHERE agent_id = $1
-		ORDER BY timestamp DESC
-		LIMIT $2
+		WHERE agent_id = (` + visibleAgentQuery + `) AND tenant_id = $2
+		ORDER BY timestamp DESC, id DESC
+		LIMIT $4
 	`
-	
-	rows, err := db.Pool.Query(ctx, query, agentID, limit)
+
+	rows, err := db.Pool.Query(ctx, query, agentID, tenantID, viewerID, limit)
 	if err != nil {
 		return nil, err
 	}

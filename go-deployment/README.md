@@ -28,6 +28,20 @@ curl http://localhost:8444/health
 
 ---
 
+## Обновление журнала аудита
+
+Для существующей PostgreSQL сделайте резервную копию и остановите Control Plane на время применения миграции. Запустите из корня репозитория.
+
+```bash
+docker compose -f go-deployment/docker-compose.yml exec -T postgres \
+  psql -X -v ON_ERROR_STOP=1 -U aidevops -d aidevops -f - \
+  < go-deployment/configs/migrations/010_align_audit_log.sql
+```
+
+Миграция поддерживает исходную таблицу `audit_log` из `init-db.sql` и универсальную схему после `008`. При наличии старых таблиц `agent_activity_log` и `activity_log` она переносит записи с исходными UUID и сохраняет сами таблицы под именами с суффиксом `_legacy`. Если старые даты записывались в часовом поясе, отличном от текущего часового пояса сеанса PostgreSQL, задайте исходный часовой пояс сеанса перед запуском. Для новых баз отдельный запуск миграции не требуется. [Скрипт миграции](configs/migrations/010_align_audit_log.sql)
+
+---
+
 ## Services
 
 - **postgres** - PostgreSQL 15

@@ -115,20 +115,6 @@ CREATE TABLE IF NOT EXISTS jobs (
 
 CREATE INDEX IF NOT EXISTS idx_jobs_status ON jobs(status);
 
--- Activity Log для агентов
-CREATE TABLE IF NOT EXISTS agent_activity_log (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    agent_id UUID NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
-    event_type VARCHAR(50) NOT NULL,
-    event_message TEXT,
-    metadata JSONB,
-    created_at TIMESTAMP NOT NULL DEFAULT NOW()
-);
-
-CREATE INDEX IF NOT EXISTS idx_agent_activity_log_agent_id ON agent_activity_log(agent_id);
-CREATE INDEX IF NOT EXISTS idx_agent_activity_log_created_at ON agent_activity_log(created_at DESC);
-CREATE INDEX IF NOT EXISTS idx_agent_activity_log_event_type ON agent_activity_log(event_type);
-
 -- Create job_executions table
 CREATE TABLE IF NOT EXISTS job_executions (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -146,18 +132,49 @@ CREATE TABLE IF NOT EXISTS job_executions (
 -- Create audit_log table
 CREATE TABLE IF NOT EXISTS audit_log (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    tenant_id UUID REFERENCES tenants(id),
-    user_id UUID REFERENCES users(id),
-    action VARCHAR(100) NOT NULL,
-    resource_type VARCHAR(50),
-    resource_id UUID,
-    details JSONB,
+    event_type VARCHAR(50) NOT NULL,
+    timestamp TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    actor VARCHAR(255) NOT NULL,
     ip_address INET,
-    result VARCHAR(50) NOT NULL,
-    created_at TIMESTAMP NOT NULL DEFAULT NOW()
+    user_agent TEXT,
+    resource_type VARCHAR(50),
+    resource_id VARCHAR(255),
+    resource_name VARCHAR(255),
+    action VARCHAR(100),
+    status VARCHAR(50),
+    message TEXT,
+    error_details TEXT,
+    agent_id UUID REFERENCES agents(id) ON DELETE SET NULL,
+    tenant_id UUID REFERENCES tenants(id) ON DELETE CASCADE,
+    user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+    request_id VARCHAR(100),
+    duration_ms INTEGER,
+    metadata JSONB,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT check_event_type CHECK (event_type IN (
+        'auth_login', 'auth_logout', 'auth_failed', 'view_page', 'view_data',
+        'command_execute', 'service_control', 'config_change',
+        'agent_approve', 'agent_reject', 'agent_delete', 'system_event'
+    ))
 );
 
-CREATE INDEX IF NOT EXISTS idx_audit_log_created_at ON audit_log(created_at);
+CREATE INDEX IF NOT EXISTS idx_audit_timestamp ON audit_log(timestamp DESC);
+CREATE INDEX IF NOT EXISTS idx_audit_event_type_time ON audit_log(event_type, timestamp DESC);
+CREATE INDEX IF NOT EXISTS idx_audit_actor ON audit_log(actor, timestamp DESC);
+CREATE INDEX IF NOT EXISTS idx_audit_agent ON audit_log(agent_id, timestamp DESC) WHERE agent_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_audit_resource ON audit_log(resource_type, resource_id, timestamp DESC);
+CREATE INDEX IF NOT EXISTS idx_audit_status ON audit_log(status, timestamp DESC);
+
+CREATE OR REPLACE FUNCTION cleanup_old_audit_logs(retention_days INTEGER DEFAULT 30)
+RETURNS INTEGER LANGUAGE plpgsql AS $$
+DECLARE
+    deleted_count INTEGER;
+BEGIN
+    DELETE FROM audit_log WHERE timestamp < NOW() - make_interval(days => retention_days);
+    GET DIAGNOSTICS deleted_count = ROW_COUNT;
+    RETURN deleted_count;
+END;
+$$;
 
 -- Insert default tenant
 INSERT INTO tenants (id, name, slug, status)
