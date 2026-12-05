@@ -3,17 +3,14 @@ package main
 import (
 	"context"
 	"flag"
-	"fmt"
 	"log"
 	"os"
 	"os/signal"
 	"runtime"
-	"strings"
 	"syscall"
 	"time"
 
 	"github.com/ai-devops/infra-agent/internal/client"
-	"github.com/ai-devops/infra-agent/internal/commands"
 	"github.com/ai-devops/infra-agent/internal/config"
 	"github.com/ai-devops/infra-agent/internal/identity"
 	"github.com/ai-devops/infra-agent/internal/telemetry"
@@ -170,17 +167,6 @@ func main() {
 	inventoryCtx, stopInventory := context.WithCancel(context.Background())
 	defer stopInventory()
 	go runInventory(inventoryCtx, grpcClient, regResp.GetAgentId(), 5*time.Minute, *dockerInventorySocket)
-
-	// Start command processor
-	log.Println("🔄 Starting command processor...")
-	// Extract host from grpc address and use port 8444 for HTTP
-	grpcHost := *grpcAddr
-	if idx := strings.Index(grpcHost, ":"); idx > 0 {
-		grpcHost = grpcHost[:idx]
-	}
-	serverURL := fmt.Sprintf("http://%s:8444", grpcHost)
-	cmdProcessor := commands.NewProcessor(regResp.AgentId, serverURL)
-	go cmdProcessor.Start(ctx)
 
 	// Start heartbeat loop with telemetry
 	log.Println("💓 Starting heartbeat loop...")

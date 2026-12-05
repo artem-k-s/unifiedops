@@ -90,7 +90,7 @@ go -C control-plane-go test -count=1 -v -run TestGRPCWithMTLS ./tests/integratio
 
 ## Что добавить в первую очередь
 
-Довести legacy REST-маршруты до тех же границ tenant и организации, что используют регистрация и инвентаризация gRPC. [План развития](../../memory-bank/ROADMAP.md)
+Укрепить хранение, выпуск и отзыв ключей организации. [План развития](../../memory-bank/ROADMAP.md)
 
 ### Генерация gRPC-кода
 

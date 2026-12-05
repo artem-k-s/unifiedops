@@ -276,14 +276,14 @@ func (db *Database) GetAgent(ctx context.Context, id string) (*Agent, error) {
 	return &a, nil
 }
 
-const visibleAgentQuery = `
-		SELECT a.id FROM agents a
-		WHERE a.id = $1 AND a.tenant_id = $2
+const visibleAgentScope = `a.tenant_id = $2
 		  AND ($3::uuid IS NULL OR EXISTS (
 		      SELECT 1 FROM user_organizations uo
 		      JOIN organizations o ON o.id = uo.organization_id AND o.tenant_id = a.tenant_id
 		      WHERE uo.organization_id = a.organization_id AND uo.user_id = $3 AND uo.status = 'active'
 		  ))`
+
+const visibleAgentQuery = `SELECT a.id FROM agents a WHERE a.id = $1 AND ` + visibleAgentScope
 
 func (db *Database) AgentVisible(ctx context.Context, agentID, tenantID string, viewerID *string) (bool, error) {
 	query := `SELECT EXISTS (` + visibleAgentQuery + `)`
@@ -387,49 +387,19 @@ func strPtr(s string) *string {
 	return &s
 }
 
-func (db *Database) ApproveAgent(ctx context.Context, id string) error {
-	query := `UPDATE agents SET status = 'active' WHERE id = $1`
-	_, err := db.Pool.Exec(ctx, query, id)
-	if err != nil {
-		return err
-	}
-	_ = db.LogAgentActivity(ctx, id, "approved", "Agent approved and set to active", nil)
-	return nil
-}
-
-// CreateCommand creates a new command for agent
-func (db *Database) CreateCommand(ctx context.Context, agentID, command string, timeoutSeconds int, createdBy string) (*AgentCommand, error) {
-	query := `
-		INSERT INTO agent_commands (agent_id, command, timeout_seconds, created_by)
-		VALUES ($1, $2, $3, $4)
-		RETURNING id, agent_id, command, status, 
-		          COALESCE(exit_code, 0), COALESCE(stdout, ''), COALESCE(stderr, ''), COALESCE(error, ''), 
-		          timeout_seconds, created_at, started_at, completed_at, created_by`
-	
-	var cmd AgentCommand
-	var exitCode int
-	err := db.Pool.QueryRow(ctx, query, agentID, command, timeoutSeconds, createdBy).Scan(
-		&cmd.ID, &cmd.AgentID, &cmd.Command, &cmd.Status, &exitCode, &cmd.Stdout,
-		&cmd.Stderr, &cmd.Error, &cmd.TimeoutSeconds, &cmd.CreatedAt, &cmd.StartedAt,
-		&cmd.CompletedAt, &cmd.CreatedBy,
-	)
-	if exitCode != 0 {
-		cmd.ExitCode = &exitCode
-	}
-	return &cmd, err
-}
-
-// GetCommand returns command by ID
-func (db *Database) GetCommand(ctx context.Context, id string) (*AgentCommand, error) {
+// GetCommand returns a command within the viewer's agent scope
+func (db *Database) GetCommand(ctx context.Context, id, tenantID string, viewerID *string) (*AgentCommand, error) {
 	query := `
 		SELECT id, agent_id, command, status, 
 		       COALESCE(exit_code, 0), COALESCE(stdout, ''), COALESCE(stderr, ''), COALESCE(error, ''),
 		       timeout_seconds, created_at, started_at, completed_at, created_by
-		FROM agent_commands WHERE id = $1`
+		FROM agent_commands c WHERE c.id = $1 AND EXISTS (
+			SELECT 1 FROM agents a WHERE a.id = c.agent_id AND ` + visibleAgentScope + `
+		)`
 	
 	var cmd AgentCommand
 	var exitCode int
-	err := db.Pool.QueryRow(ctx, query, id).Scan(
+	err := db.Pool.QueryRow(ctx, query, id, tenantID, viewerID).Scan(
 		&cmd.ID, &cmd.AgentID, &cmd.Command, &cmd.Status, &exitCode, &cmd.Stdout,
 		&cmd.Stderr, &cmd.Error, &cmd.TimeoutSeconds, &cmd.CreatedAt, &cmd.StartedAt,
 		&cmd.CompletedAt, &cmd.CreatedBy,
@@ -457,37 +427,17 @@ type Service struct {
 	LastSeenAt   time.Time  `json:"last_seen_at"`
 }
 
-// UpsertService creates or updates a service
-func (db *Database) UpsertService(ctx context.Context, service *Service) error {
-	query := `
-		INSERT INTO services (agent_id, name, display_name, status, enabled, description, service_type, last_seen_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, NOW())
-		ON CONFLICT (agent_id, name) 
-		DO UPDATE SET 
-			display_name = EXCLUDED.display_name,
-			status = EXCLUDED.status,
-			enabled = EXCLUDED.enabled,
-			description = EXCLUDED.description,
-			service_type = EXCLUDED.service_type,
-			last_seen_at = NOW()`
-	
-	_, err := db.Pool.Exec(ctx, query, 
-		service.AgentID, service.Name, service.DisplayName, 
-		service.Status, service.Enabled, service.Description, service.ServiceType)
-	return err
-}
-
 // GetServicesByAgent returns all services for a specific agent
-func (db *Database) GetServicesByAgent(ctx context.Context, agentID string) ([]Service, error) {
+func (db *Database) GetServicesByAgent(ctx context.Context, agentID, tenantID string, viewerID *string) ([]Service, error) {
 	query := `
 		SELECT id, agent_id, name, COALESCE(display_name, name), status, enabled, 
 		       COALESCE(description, ''), COALESCE(service_type, 'unknown'), 
 		       discovered_at, last_seen_at
 		FROM services 
-		WHERE agent_id = $1 
+		WHERE agent_id = (` + visibleAgentQuery + `)
 		ORDER BY name ASC`
 	
-	rows, err := db.Pool.Query(ctx, query, agentID)
+	rows, err := db.Pool.Query(ctx, query, agentID, tenantID, viewerID)
 	if err != nil {
 		return nil, err
 	}
@@ -505,7 +455,7 @@ func (db *Database) GetServicesByAgent(ctx context.Context, agentID string) ([]S
 		}
 		services = append(services, s)
 	}
-	return services, nil
+	return services, rows.Err()
 }
 
 // GetService returns a specific service by ID
@@ -628,59 +578,4 @@ func (db *Database) GetActivityLogsByAgent(ctx context.Context, agentID, tenantI
 	}
 	
 	return logs, rows.Err()
-}
-
-// GetPendingCommands returns pending commands for agent
-func (db *Database) GetPendingCommands(ctx context.Context, agentID string) ([]AgentCommand, error) {
-	query := `
-		SELECT id, agent_id, command, status, 
-		       COALESCE(exit_code, 0), COALESCE(stdout, ''), COALESCE(stderr, ''), COALESCE(error, ''),
-		       timeout_seconds, created_at, started_at, completed_at, created_by
-		FROM agent_commands 
-		WHERE agent_id = $1 AND status = 'pending'
-		ORDER BY created_at ASC
-		LIMIT 10`
-	
-	rows, err := db.Pool.Query(ctx, query, agentID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	
-	var commands []AgentCommand
-	for rows.Next() {
-		var cmd AgentCommand
-		var exitCode int
-		err := rows.Scan(
-			&cmd.ID, &cmd.AgentID, &cmd.Command, &cmd.Status, &exitCode, &cmd.Stdout,
-			&cmd.Stderr, &cmd.Error, &cmd.TimeoutSeconds, &cmd.CreatedAt, &cmd.StartedAt,
-			&cmd.CompletedAt, &cmd.CreatedBy,
-		)
-		if err != nil {
-			return nil, err
-		}
-		if exitCode != 0 {
-			cmd.ExitCode = &exitCode
-		}
-		commands = append(commands, cmd)
-	}
-	return commands, nil
-}
-
-// UpdateCommandStatus updates command status to running
-func (db *Database) UpdateCommandStatus(ctx context.Context, id, status string) error {
-	query := `UPDATE agent_commands SET status = $1, started_at = NOW() WHERE id = $2`
-	_, err := db.Pool.Exec(ctx, query, status, id)
-	return err
-}
-
-// UpdateCommandResult updates command with execution result
-func (db *Database) UpdateCommandResult(ctx context.Context, id string, exitCode int, stdout, stderr, errorMsg string) error {
-	query := `
-		UPDATE agent_commands 
-		SET status = CASE WHEN $2 = 0 THEN 'completed' ELSE 'failed' END,
-		    exit_code = $2, stdout = $3, stderr = $4, error = $5, completed_at = NOW()
-		WHERE id = $1`
-	_, err := db.Pool.Exec(ctx, query, id, exitCode, stdout, stderr, errorMsg)
-	return err
 }
