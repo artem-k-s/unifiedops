@@ -189,3 +189,18 @@ test('operator can read its organization resources and statistics', async (t) =>
     assert.equal(response.status, 404, path);
   }
 });
+
+test('agent inventory shows the missing snapshot and hides agents outside the viewer organization', async (t) => {
+  const cookie = await signIn(t, 'js-test-viewer');
+  const detail = await authenticatedRequest(`/agents/${westAgent}`, cookie);
+  assert.equal(detail.status, 200);
+  assert.ok((await detail.text()).includes(`href="/agents/${westAgent}/inventory"`));
+
+  const inventory = await authenticatedRequest(`/agents/${westAgent}/inventory`, cookie);
+  assert.equal(inventory.status, 200);
+  assert.match(await inventory.text(), /This agent has no inventory snapshot available/);
+
+  const other = await authenticatedRequest(`/agents/${eastAgent}/inventory`, cookie);
+  await other.body?.cancel();
+  assert.equal(other.status, 404);
+});

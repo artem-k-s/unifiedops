@@ -1,0 +1,72 @@
+{{define "content"}}
+<div class="d-flex flex-wrap gap-2 mb-4">
+    <a href="/agents/{{.AgentID}}" class="btn btn-outline-secondary">Back to Agent</a>
+    {{if .Report}}<a href="/api/v1/agents/{{.AgentID}}/inventory" class="btn btn-outline-primary">View JSON</a>{{end}}
+</div>
+
+{{if .Report}}
+<section class="stat-card" aria-labelledby="inventory-snapshot">
+    <h5 id="inventory-snapshot">Latest snapshot</h5>
+    <dl class="row mb-0">
+        <dt class="col-sm-3">Collected (UTC)</dt>
+        <dd class="col-sm-9"><time datetime="{{.Snapshot.CollectedAt.UTC.Format "2006-01-02T15:04:05Z"}}">{{.Snapshot.CollectedAt.UTC.Format "2006-01-02 15:04:05"}}</time></dd>
+        <dt class="col-sm-3">Received (UTC)</dt>
+        <dd class="col-sm-9"><time datetime="{{.Snapshot.ReceivedAt.UTC.Format "2006-01-02T15:04:05Z"}}">{{.Snapshot.ReceivedAt.UTC.Format "2006-01-02 15:04:05"}}</time></dd>
+        {{with .Report.OperatingSystem}}
+        <dt class="col-sm-3">Operating system</dt>
+        <dd class="col-sm-9">{{.Name}} {{.Version}} {{.Architecture}}</dd>
+        {{if .Kernel}}<dt class="col-sm-3">Kernel</dt><dd class="col-sm-9">{{.Kernel}}</dd>{{end}}
+        {{end}}
+        {{with .Report.Hardware}}
+        {{if .CpuCount}}<dt class="col-sm-3">Logical CPUs</dt><dd class="col-sm-9">{{.CpuCount}}{{if .CpuModel}} · {{.CpuModel}}{{end}}</dd>{{end}}
+        {{if .MemoryTotal}}<dt class="col-sm-3">Memory (bytes)</dt><dd class="col-sm-9">{{.MemoryTotal}}</dd>{{end}}
+        {{end}}
+        <dt class="col-sm-3">Services</dt>
+        <dd class="col-sm-9">{{if .Report.ServiceInventory}}{{.ServiceCount}}{{else}}Unavailable in this snapshot{{end}}</dd>
+        <dt class="col-sm-3">Installed packages</dt>
+        <dd class="col-sm-9">{{if .Report.PackageInventory}}{{.PackageCount}}{{else}}Unavailable in this snapshot{{end}}</dd>
+        <dt class="col-sm-3">Docker</dt>
+        <dd class="col-sm-9">{{with .Report.DockerInventory}}{{with .Engine}}{{if .Version}}{{.Version}} · {{end}}{{end}}{{$.ContainerCount}} containers, {{$.ImageCount}} images{{else}}Unavailable in this snapshot{{end}}</dd>
+    </dl>
+</section>
+<section class="stat-card" aria-labelledby="inventory-interfaces">
+    <h5 id="inventory-interfaces">Local network interfaces</h5>
+    {{with .Report.NetworkInventory}}
+    {{if .Interfaces}}
+    <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0">
+            <thead>
+                <tr>
+                    <th scope="col">Interface</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">MTU</th>
+                    <th scope="col">Hardware address</th>
+                    <th scope="col">IP addresses and prefixes</th>
+                </tr>
+            </thead>
+            <tbody>
+                {{range .Interfaces}}
+                <tr>
+                    <th scope="row"><code>{{.Name}}</code></th>
+                    <td>{{if .Up}}Up{{else}}Down{{end}}</td>
+                    <td>{{if .Mtu}}{{.Mtu}}{{else}}—{{end}}</td>
+                    <td><code>{{if .HardwareAddress}}{{.HardwareAddress}}{{else}}—{{end}}</code></td>
+                    <td>{{range .Addresses}}<code class="d-block text-break">{{.}}</code>{{else}}—{{end}}</td>
+                </tr>
+                {{end}}
+            </tbody>
+        </table>
+    </div>
+    {{else}}
+    <p class="mb-0 text-muted">The agent reported no non-loopback interfaces.</p>
+    {{end}}
+    {{else}}
+    <p class="mb-0 text-muted">Network information is unavailable in this snapshot.</p>
+    {{end}}
+</section>
+{{else}}
+<div class="stat-card">
+    <p class="mb-0 text-muted">This agent has no inventory snapshot available.</p>
+</div>
+{{end}}
+{{end}}
