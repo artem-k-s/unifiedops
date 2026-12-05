@@ -180,6 +180,8 @@ func (api *API) RegisterRoutes(r chi.Router) {
 			r.With(api.requireAgentRead).Get("/agents/{id}/activity", api.getAgentActivityLogs)
 			r.Get("/agents/{id}/inventory", api.getAgentInventory)
 			r.Get("/agents/{id}/assets", api.getAgentAssets)
+			r.Get("/agents/{id}/assets/{assetId}/scans/trivy", api.getTrivyScan)
+			r.With(api.authService.RequireWrite).Put("/agents/{id}/assets/{assetId}/scans/trivy", api.importTrivyScan)
 
 			// Stats (all authenticated)
 			r.Get("/stats", api.getStats)

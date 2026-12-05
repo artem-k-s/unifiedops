@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -53,13 +54,15 @@ func testDockerInventoryRoundTrip(t *testing.T, env *TestEnvironment, client pb.
 	if _, err := client.ReportInventory(ctx, report); status.Code(err) != codes.InvalidArgument {
 		t.Fatalf("invalid Docker snapshot: %v", err)
 	}
+	imageID := "sha256:" + strings.Repeat("a", 64)
+	manifestDigest := "sha256:" + strings.Repeat("b", 64)
 	docker := &pb.DockerInventory{
 		Engine: &pb.DockerEngine{Version: "29.1", ApiVersion: "1.52", OperatingSystem: "linux", Architecture: "amd64"},
 		Containers: []*pb.DockerContainer{
-			{Id: "container-1", Names: []string{"fixture"}, ImageId: "sha256:config", State: "exited"},
+			{Id: "container-1", Names: []string{"fixture"}, ImageId: imageID, State: "exited"},
 		},
 		Images: []*pb.DockerImage{
-			{Id: "sha256:config", RepoTags: []string{"example:latest"}, RepoDigests: []string{"example@sha256:manifest"}},
+			{Id: imageID, RepoTags: []string{"example:latest"}, RepoDigests: []string{"example@" + manifestDigest}},
 		},
 	}
 	report.DockerInventory = docker
@@ -77,7 +80,7 @@ func testDockerInventoryRoundTrip(t *testing.T, env *TestEnvironment, client pb.
 			t.Fatalf("unexpected Docker provenance: %+v", asset)
 		}
 		if asset.Kind == "docker_image" && (len(asset.Attributes.RepoDigests) != 1 ||
-			asset.Attributes.RepoDigests[0] != "example@sha256:manifest") {
+			asset.Attributes.RepoDigests[0] != "example@"+manifestDigest) {
 			t.Fatalf("image digest missing: %+v", asset)
 		}
 	}
@@ -92,6 +95,9 @@ func testDockerInventoryRoundTrip(t *testing.T, env *TestEnvironment, client pb.
 			t.Fatalf("unexpected relationship: %+v", edge)
 		}
 	}
+	t.Run("Trivy import", func(t *testing.T) {
+		testTrivyImport(t, env, id, tenant, org, ids["docker_image"], imageID, manifestDigest)
+	})
 	report.CollectedAt = timestamppb.New(observed.Add(time.Second))
 	report.DockerInventory = nil
 	report.Hardware = &pb.Hardware{CpuCount: 2}
