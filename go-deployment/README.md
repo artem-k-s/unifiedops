@@ -66,6 +66,18 @@ docker compose -f go-deployment/docker-compose.yml exec -T postgres \
 
 Fresh databases already contain the inventory table. [Inventory schema](../docs/database/schema.md#agent_inventory)
 
+## Upgrading the asset graph
+
+Apply migration `013` after `012` before restarting Control Plane with asset graph support. The migration adds the graph tables and reconciles existing snapshots that match each agent's current scope. Run from the repository root.
+
+```bash
+docker compose -f go-deployment/docker-compose.yml exec -T postgres \
+  psql -X -v ON_ERROR_STOP=1 -U aidevops -d aidevops -f - \
+  < go-deployment/configs/migrations/013_agent_asset_graph.sql
+```
+
+Fresh databases already contain the graph schema. The migration rewrites current inventory rows to build the graph. Use a maintenance window when upgrading a populated inventory. [Schema](../docs/database/schema.md#inventory_assets-и-inventory_relationships)
+
 ## Services
 
 - **postgres** - PostgreSQL 15
