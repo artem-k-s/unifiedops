@@ -32,6 +32,7 @@ func main() {
 	grpcAddr := flag.String("grpc", "localhost:9444", "Control Plane gRPC address")
 	otlpEndpoint := flag.String("otlp", "localhost:4317", "OpenTelemetry OTLP endpoint")
 	enableOtel := flag.Bool("enable-otel", true, "Enable OpenTelemetry")
+	dockerInventorySocket := flag.String("docker-inventory-socket", "", "Local Docker Unix socket for inventory (Linux)")
 
 	// TLS/mTLS flags
 	enableMTLS := flag.Bool("enable-mtls", false, "Enable mTLS for gRPC")
@@ -168,7 +169,7 @@ func main() {
 
 	inventoryCtx, stopInventory := context.WithCancel(context.Background())
 	defer stopInventory()
-	go runInventory(inventoryCtx, grpcClient, regResp.GetAgentId(), 5*time.Minute)
+	go runInventory(inventoryCtx, grpcClient, regResp.GetAgentId(), 5*time.Minute, *dockerInventorySocket)
 
 	// Start command processor
 	log.Println("🔄 Starting command processor...")

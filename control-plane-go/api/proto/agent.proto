@@ -59,6 +59,7 @@ message InventoryReport {
   // Presence distinguishes a successful empty enumeration from a collection failure.
   ServiceInventory service_inventory = 8;
   PackageInventory package_inventory = 9;
+  DockerInventory docker_inventory = 10;
 }
 
 message Hardware {
@@ -102,4 +103,32 @@ message InstalledPackage {
   string version = 2;
   string architecture = 3;
   string source = 4;
+}
+
+message DockerInventory {
+  DockerEngine engine = 1;
+  repeated DockerContainer containers = 2;
+  repeated DockerImage images = 3;
+}
+
+message DockerEngine {
+  string version = 1;
+  string api_version = 2;
+  string operating_system = 3;
+  string architecture = 4;
+}
+
+message DockerContainer {
+  string id = 1;
+  repeated string names = 2;
+  string image_id = 3;
+  string image_reference = 4;
+  string state = 5;
+}
+
+message DockerImage {
+  string id = 1;
+  repeated string repo_tags = 2;
+  repeated string repo_digests = 3;
+  int64 size_bytes = 4;
 }
