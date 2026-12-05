@@ -61,7 +61,7 @@ cd go-deployment
 docker-compose up -d
 ```
 
-Откройте https://localhost:8444
+Перед первым входом создайте администратора командой `bootstrap-admin`. Затем откройте `https://localhost:8444` с доверенным сертификатом CA стенда. [Первичная настройка администратора](go-deployment/README.md#creating-the-first-administrator)
 
 ### 4. Запуск Agent (опционально)
 
@@ -130,7 +130,7 @@ go run cmd/agent/main.go
 
 ```bash
 # Build
-cd control-plane-go && go build -o bin/control-plane cmd/server/main.go
+cd control-plane-go && go build -o bin/control-plane ./cmd/server
 cd infra-agent-go && go build -o bin/infra-agent cmd/agent/main.go
 
 # Tests

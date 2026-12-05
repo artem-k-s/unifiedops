@@ -114,6 +114,28 @@ docker compose -f go-deployment/docker-compose.yml exec -T postgres \
 
 [Import guide](../docs/security/trivy-image-import.md)
 
+## Creating the first administrator
+
+Start PostgreSQL and Control Plane, then create the first administrator using the installed Control Plane binary. The command accepts a password of 16 to 72 bytes on standard input and records the creation in the audit log. Use a unique username. For a tenant other than the initial one, pass its UUID with `-tenant`.
+
+```bash
+read -rs -p 'Administrator password: ' admin_password
+printf '\n'
+printf '%s\n' "$admin_password" | docker compose -f go-deployment/docker-compose.yml exec -T control-plane \
+  ./control-plane bootstrap-admin -username initial-admin -email admin@example.com
+unset admin_password
+```
+
+For a native installation, set `DATABASE_URL` and pipe the password to `bin/control-plane bootstrap-admin` with the same arguments. Bootstrap stops if the tenant already has an active administrator.
+
+Existing deployments apply migration `017` after `016`. It disables the seeded administrator if its password hash still matches the seed, and ends that account's sessions. If the tenant then has no active administrator, create a new account with a different username.
+
+```bash
+docker compose -f go-deployment/docker-compose.yml exec -T postgres \
+  psql -X -v ON_ERROR_STOP=1 -U aidevops -d aidevops -f - \
+  < go-deployment/configs/migrations/017_retire_seed_admin.sql
+```
+
 ## Services
 
 - **postgres** - PostgreSQL 15

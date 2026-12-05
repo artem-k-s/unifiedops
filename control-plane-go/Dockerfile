@@ -10,12 +10,12 @@ RUN go mod download
 COPY . .
 
 # Build
-RUN CGO_ENABLED=0 GOOS=linux GOMAXPROCS=2 go build -o /control-plane cmd/server/main.go
+RUN CGO_ENABLED=0 GOOS=linux GOMAXPROCS=2 go build -o /control-plane ./cmd/server
 
 # Final stage
 FROM alpine:latest
 
-RUN apk --no-cache add ca-certificates
+COPY --from=builder /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 
 WORKDIR /root/
 

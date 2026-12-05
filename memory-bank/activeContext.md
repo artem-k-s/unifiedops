@@ -7,6 +7,8 @@
 - Production требует TLS и mTLS. Добавлены точный список CORS, Secure-cookie по HTTPS, защита браузерных запросов от CSRF и ограничение входа. Выход использует `POST /logout`. [Настройки Control Plane](../docs/security/PRODUCTION-SECURITY.md#настройки-control-plane)
 - API-ключи организаций хранятся в виде SHA-256. Списки и отзыв ограничены tenant, а секрет возвращается при выпуске. [Обновление БД](../go-deployment/README.md#upgrading-agent-api-key-storage)
 
+- Первый администратор создаётся локальной командой с паролем на стандартном вводе. Миграция `017` отключает предустановленный аккаунт с неизменённым паролем. [Первичная настройка](../go-deployment/README.md#creating-the-first-administrator)
+
 **Отчёты Trivy, 2026-12-05**
 
 - Control Plane сверяет неизменяемую идентичность Docker-образа и импортирует нормализованные находки Trivy. Сквозная проверка реальным отчётом Trivy 0.64.1 прошла на изолированном образе. [Импорт отчёта](../docs/security/trivy-image-import.md)
