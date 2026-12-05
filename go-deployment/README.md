@@ -136,6 +136,10 @@ docker compose -f go-deployment/docker-compose.yml exec -T postgres \
   < go-deployment/configs/migrations/017_retire_seed_admin.sql
 ```
 
+## Backing up PostgreSQL
+
+Use `go-deployment/ops/postgres-snapshot.sh` to create a validated archive and restore it into a new database. [Backup and restore guide](../docs/database/backup-restore.md)
+
 ## Services
 
 - **postgres** - PostgreSQL 15

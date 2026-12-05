@@ -2,6 +2,10 @@
 
 Текущая ветка `main` отслеживает `origin/main` на GitHub. Для каждого завершённого блока разработки обновляем документацию и Memory Bank в том же локальном коммите. [Правила разработки](../.clinerules)
 
+**Резервное копирование, 2026-12-05**
+
+- В изолированной PostgreSQL проверено восстановление графа, отчётов Trivy и триггеров из резервной копии. [Руководство](../docs/database/backup-restore.md)
+
 **Защита Control Plane, 2026-12-05**
 
 - Production требует TLS и mTLS. Добавлены точный список CORS, Secure-cookie по HTTPS, защита браузерных запросов от CSRF и ограничение входа. Выход использует `POST /logout`. [Настройки Control Plane](../docs/security/PRODUCTION-SECURITY.md#настройки-control-plane)
