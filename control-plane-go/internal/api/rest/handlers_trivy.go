@@ -70,3 +70,21 @@ func (api *API) getTrivyScan(w http.ResponseWriter, r *http.Request) {
 	}
 	respondJSON(w, http.StatusOK, record)
 }
+
+func (api *API) getTrivySummary(w http.ResponseWriter, r *http.Request) {
+	user := auth.GetUserFromContext(r.Context())
+	var orgID *string
+	if id := r.URL.Query().Get("organization_id"); id != "" {
+		org := api.readOrganization(w, r, id)
+		if org == nil {
+			return
+		}
+		orgID = &org.ID
+	}
+	summary, err := api.db.GetTrivySummary(r.Context(), user.TenantID, orgID, readViewerID(user))
+	if err != nil {
+		respondError(w, http.StatusInternalServerError, "Failed to read Trivy summary")
+		return
+	}
+	respondJSON(w, http.StatusOK, summary)
+}

@@ -63,10 +63,28 @@ func testTrivyImport(t *testing.T, env *TestEnvironment, agentID, tenant, org, a
 				"Class": "os-pkgs", "Type": "debian",
 				"Vulnerabilities": []map[string]string{
 					{"VulnerabilityID": "CVE-TEST", "PkgName": "test", "InstalledVersion": "1", "FixedVersion": "2", "Severity": "MEDIUM"},
+					{"VulnerabilityID": "CVE-NO-FIX", "PkgName": "test-a", "InstalledVersion": "1", "Severity": "CRITICAL"},
+					{"VulnerabilityID": "CVE-HAS-FIX", "PkgName": "test-b", "InstalledVersion": "1", "FixedVersion": "2", "Severity": "CRITICAL"},
 				},
 			},
 			{"Class": "secret", "Secrets": []map[string]string{{"Match": "private-fixture-string"}}},
 		},
+	}
+	readSummary := func(user *TestUser, query string, want int) database.TrivySummary {
+		t.Helper()
+		resp := env.MakeAuthenticatedRequest(t, http.MethodGet, "/api/v1/security/trivy/summary"+query, user)
+		defer resp.Body.Close()
+		AssertHTTPStatus(t, resp, want)
+		var summary database.TrivySummary
+		if want == http.StatusOK {
+			if err := json.NewDecoder(resp.Body).Decode(&summary); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return summary
+	}
+	if summary := readSummary(viewer, "", http.StatusOK); summary.ImageAssets != 1 || summary.ScannedImages != 0 {
+		t.Fatalf("unexpected coverage before import: %+v", summary)
 	}
 	request(viewer, http.MethodGet, nil, http.StatusNotFound)
 	request(viewer, http.MethodPut, report, http.StatusForbidden)
@@ -85,9 +103,28 @@ func testTrivyImport(t *testing.T, env *TestEnvironment, agentID, tenant, org, a
 		t.Fatal(err)
 	}
 	if stored.AssetID != assetID || stored.ImageDigest != imageID || stored.ImportedAt.IsZero() ||
-		len(findings) != 1 || findings[0].VulnerabilityID != "CVE-TEST" || bytes.Contains(data, []byte("private-fixture-string")) {
+		len(findings) != 3 || findings[0].VulnerabilityID != "CVE-TEST" || bytes.Contains(data, []byte("private-fixture-string")) {
 		t.Fatal("unexpected persisted report")
 	}
+
+	summary := readSummary(viewer, "?organization_id="+org, http.StatusOK)
+	var counts map[string]int
+	if err := json.Unmarshal(summary.Severity, &counts); err != nil {
+		t.Fatal(err)
+	}
+	var ranked []security.Finding
+	if err := json.Unmarshal(summary.Findings, &ranked); err != nil {
+		t.Fatal(err)
+	}
+	if summary.ImageAssets != 1 || summary.ScannedImages != 1 || counts["critical"] != 2 || counts["medium"] != 1 ||
+		len(ranked) != 3 || ranked[0].VulnerabilityID != "CVE-HAS-FIX" || ranked[2].VulnerabilityID != "CVE-TEST" {
+		t.Fatalf("unexpected scan coverage or prioritization: %+v, %+v", counts, ranked)
+	}
+	if summary := readSummary(outsider, "", http.StatusOK); summary.ImageAssets != 0 || summary.ScannedImages != 0 ||
+		string(summary.Findings) != "[]" {
+		t.Fatal("summary returned another organization's findings")
+	}
+	readSummary(outsider, "?organization_id="+org, http.StatusNotFound)
 
 	delete(report, "Metadata")
 	report["Results"] = []map[string]string{{"Class": "os-pkgs", "Type": "debian"}}
@@ -95,6 +132,9 @@ func testTrivyImport(t *testing.T, env *TestEnvironment, agentID, tenant, org, a
 	data = request(viewer, http.MethodGet, nil, http.StatusOK)
 	if err := json.Unmarshal(data, &stored); err != nil || stored.ImageDigest != manifestDigest || string(stored.Findings) != "[]" {
 		t.Fatalf("clean qualified scan did not replace previous findings: %v", err)
+	}
+	if summary := readSummary(viewer, "", http.StatusOK); summary.ScannedImages != 1 || string(summary.Findings) != "[]" {
+		t.Fatal("summary did not reflect clean scan")
 	}
 	var audited int
 	err := env.DB.Pool.QueryRow(t.Context(), "SELECT count(*) FROM audit_log WHERE action = 'import_trivy' AND resource_id = $1", assetID).Scan(&audited)
