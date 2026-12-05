@@ -396,6 +396,7 @@ type InventoryReport struct {
 	ServiceInventory *ServiceInventory `protobuf:"bytes,8,opt,name=service_inventory,json=serviceInventory,proto3" json:"service_inventory,omitempty"`
 	PackageInventory *PackageInventory `protobuf:"bytes,9,opt,name=package_inventory,json=packageInventory,proto3" json:"package_inventory,omitempty"`
 	DockerInventory  *DockerInventory  `protobuf:"bytes,10,opt,name=docker_inventory,json=dockerInventory,proto3" json:"docker_inventory,omitempty"`
+	NetworkInventory *NetworkInventory `protobuf:"bytes,11,opt,name=network_inventory,json=networkInventory,proto3" json:"network_inventory,omitempty"`
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
 }
@@ -475,6 +476,13 @@ func (x *InventoryReport) GetPackageInventory() *PackageInventory {
 func (x *InventoryReport) GetDockerInventory() *DockerInventory {
 	if x != nil {
 		return x.DockerInventory
+	}
+	return nil
+}
+
+func (x *InventoryReport) GetNetworkInventory() *NetworkInventory {
+	if x != nil {
+		return x.NetworkInventory
 	}
 	return nil
 }
@@ -1179,6 +1187,126 @@ func (x *DockerImage) GetSizeBytes() int64 {
 	return 0
 }
 
+type NetworkInventory struct {
+	state         protoimpl.MessageState   `protogen:"open.v1"`
+	Interfaces    []*LocalNetworkInterface `protobuf:"bytes,1,rep,name=interfaces,proto3" json:"interfaces,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *NetworkInventory) Reset() {
+	*x = NetworkInventory{}
+	mi := &file_api_proto_agent_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *NetworkInventory) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*NetworkInventory) ProtoMessage() {}
+
+func (x *NetworkInventory) ProtoReflect() protoreflect.Message {
+	mi := &file_api_proto_agent_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use NetworkInventory.ProtoReflect.Descriptor instead.
+func (*NetworkInventory) Descriptor() ([]byte, []int) {
+	return file_api_proto_agent_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *NetworkInventory) GetInterfaces() []*LocalNetworkInterface {
+	if x != nil {
+		return x.Interfaces
+	}
+	return nil
+}
+
+type LocalNetworkInterface struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	Name            string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	HardwareAddress string                 `protobuf:"bytes,2,opt,name=hardware_address,json=hardwareAddress,proto3" json:"hardware_address,omitempty"`
+	Mtu             int32                  `protobuf:"varint,3,opt,name=mtu,proto3" json:"mtu,omitempty"`
+	Up              bool                   `protobuf:"varint,4,opt,name=up,proto3" json:"up,omitempty"`
+	Addresses       []string               `protobuf:"bytes,5,rep,name=addresses,proto3" json:"addresses,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *LocalNetworkInterface) Reset() {
+	*x = LocalNetworkInterface{}
+	mi := &file_api_proto_agent_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *LocalNetworkInterface) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*LocalNetworkInterface) ProtoMessage() {}
+
+func (x *LocalNetworkInterface) ProtoReflect() protoreflect.Message {
+	mi := &file_api_proto_agent_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use LocalNetworkInterface.ProtoReflect.Descriptor instead.
+func (*LocalNetworkInterface) Descriptor() ([]byte, []int) {
+	return file_api_proto_agent_proto_rawDescGZIP(), []int{18}
+}
+
+func (x *LocalNetworkInterface) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *LocalNetworkInterface) GetHardwareAddress() string {
+	if x != nil {
+		return x.HardwareAddress
+	}
+	return ""
+}
+
+func (x *LocalNetworkInterface) GetMtu() int32 {
+	if x != nil {
+		return x.Mtu
+	}
+	return 0
+}
+
+func (x *LocalNetworkInterface) GetUp() bool {
+	if x != nil {
+		return x.Up
+	}
+	return false
+}
+
+func (x *LocalNetworkInterface) GetAddresses() []string {
+	if x != nil {
+		return x.Addresses
+	}
+	return nil
+}
+
 var File_api_proto_agent_proto protoreflect.FileDescriptor
 
 const file_api_proto_agent_proto_rawDesc = "" +
@@ -1220,7 +1348,7 @@ const file_api_proto_agent_proto_rawDesc = "" +
 	"\x06status\x18\x01 \x01(\tR\x06status\x12;\n" +
 	"\vserver_time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"serverTime\x12'\n" +
-	"\x0fnew_certificate\x18\x03 \x01(\tR\x0enewCertificate\"\xb9\x03\n" +
+	"\x0fnew_certificate\x18\x03 \x01(\tR\x0enewCertificate\"\x82\x04\n" +
 	"\x0fInventoryReport\x12\x19\n" +
 	"\bagent_id\x18\x01 \x01(\tR\aagentId\x12=\n" +
 	"\fcollected_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\vcollectedAt\x12.\n" +
@@ -1229,7 +1357,8 @@ const file_api_proto_agent_proto_rawDesc = "" +
 	"\x11service_inventory\x18\b \x01(\v2\x1a.agent.v1.ServiceInventoryR\x10serviceInventory\x12G\n" +
 	"\x11package_inventory\x18\t \x01(\v2\x1a.agent.v1.PackageInventoryR\x10packageInventory\x12D\n" +
 	"\x10docker_inventory\x18\n" +
-	" \x01(\v2\x19.agent.v1.DockerInventoryR\x0fdockerInventory\"\xa1\x01\n" +
+	" \x01(\v2\x19.agent.v1.DockerInventoryR\x0fdockerInventory\x12G\n" +
+	"\x11network_inventory\x18\v \x01(\v2\x1a.agent.v1.NetworkInventoryR\x10networkInventory\"\xa1\x01\n" +
 	"\bHardware\x12\"\n" +
 	"\fmanufacturer\x18\x01 \x01(\tR\fmanufacturer\x12\x14\n" +
 	"\x05model\x18\x02 \x01(\tR\x05model\x12\x1b\n" +
@@ -1282,7 +1411,17 @@ const file_api_proto_agent_proto_rawDesc = "" +
 	"\trepo_tags\x18\x02 \x03(\tR\brepoTags\x12!\n" +
 	"\frepo_digests\x18\x03 \x03(\tR\vrepoDigests\x12\x1d\n" +
 	"\n" +
-	"size_bytes\x18\x04 \x01(\x03R\tsizeBytes2\xe2\x01\n" +
+	"size_bytes\x18\x04 \x01(\x03R\tsizeBytes\"S\n" +
+	"\x10NetworkInventory\x12?\n" +
+	"\n" +
+	"interfaces\x18\x01 \x03(\v2\x1f.agent.v1.LocalNetworkInterfaceR\n" +
+	"interfaces\"\x96\x01\n" +
+	"\x15LocalNetworkInterface\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12)\n" +
+	"\x10hardware_address\x18\x02 \x01(\tR\x0fhardwareAddress\x12\x10\n" +
+	"\x03mtu\x18\x03 \x01(\x05R\x03mtu\x12\x0e\n" +
+	"\x02up\x18\x04 \x01(\bR\x02up\x12\x1c\n" +
+	"\taddresses\x18\x05 \x03(\tR\taddresses2\xe2\x01\n" +
 	"\fAgentService\x12A\n" +
 	"\bRegister\x12\x19.agent.v1.RegisterRequest\x1a\x1a.agent.v1.RegisterResponse\x12D\n" +
 	"\tHeartbeat\x12\x1a.agent.v1.HeartbeatRequest\x1a\x1b.agent.v1.HeartbeatResponse\x12I\n" +
@@ -1300,7 +1439,7 @@ func file_api_proto_agent_proto_rawDescGZIP() []byte {
 	return file_api_proto_agent_proto_rawDescData
 }
 
-var file_api_proto_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 19)
+var file_api_proto_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 21)
 var file_api_proto_agent_proto_goTypes = []any{
 	(*RegisterRequest)(nil),       // 0: agent.v1.RegisterRequest
 	(*RegisterResponse)(nil),      // 1: agent.v1.RegisterResponse
@@ -1319,38 +1458,42 @@ var file_api_proto_agent_proto_goTypes = []any{
 	(*DockerEngine)(nil),          // 14: agent.v1.DockerEngine
 	(*DockerContainer)(nil),       // 15: agent.v1.DockerContainer
 	(*DockerImage)(nil),           // 16: agent.v1.DockerImage
-	nil,                           // 17: agent.v1.RegisterRequest.MetadataEntry
-	nil,                           // 18: agent.v1.HeartbeatRequest.MetricsEntry
-	(*timestamppb.Timestamp)(nil), // 19: google.protobuf.Timestamp
+	(*NetworkInventory)(nil),      // 17: agent.v1.NetworkInventory
+	(*LocalNetworkInterface)(nil), // 18: agent.v1.LocalNetworkInterface
+	nil,                           // 19: agent.v1.RegisterRequest.MetadataEntry
+	nil,                           // 20: agent.v1.HeartbeatRequest.MetricsEntry
+	(*timestamppb.Timestamp)(nil), // 21: google.protobuf.Timestamp
 }
 var file_api_proto_agent_proto_depIdxs = []int32{
-	17, // 0: agent.v1.RegisterRequest.metadata:type_name -> agent.v1.RegisterRequest.MetadataEntry
+	19, // 0: agent.v1.RegisterRequest.metadata:type_name -> agent.v1.RegisterRequest.MetadataEntry
 	2,  // 1: agent.v1.RegisterResponse.server_config:type_name -> agent.v1.ServerConfig
-	19, // 2: agent.v1.HeartbeatRequest.timestamp:type_name -> google.protobuf.Timestamp
-	18, // 3: agent.v1.HeartbeatRequest.metrics:type_name -> agent.v1.HeartbeatRequest.MetricsEntry
-	19, // 4: agent.v1.HeartbeatResponse.server_time:type_name -> google.protobuf.Timestamp
-	19, // 5: agent.v1.InventoryReport.collected_at:type_name -> google.protobuf.Timestamp
+	21, // 2: agent.v1.HeartbeatRequest.timestamp:type_name -> google.protobuf.Timestamp
+	20, // 3: agent.v1.HeartbeatRequest.metrics:type_name -> agent.v1.HeartbeatRequest.MetricsEntry
+	21, // 4: agent.v1.HeartbeatResponse.server_time:type_name -> google.protobuf.Timestamp
+	21, // 5: agent.v1.InventoryReport.collected_at:type_name -> google.protobuf.Timestamp
 	6,  // 6: agent.v1.InventoryReport.hardware:type_name -> agent.v1.Hardware
 	7,  // 7: agent.v1.InventoryReport.operating_system:type_name -> agent.v1.OperatingSystem
 	9,  // 8: agent.v1.InventoryReport.service_inventory:type_name -> agent.v1.ServiceInventory
 	11, // 9: agent.v1.InventoryReport.package_inventory:type_name -> agent.v1.PackageInventory
 	13, // 10: agent.v1.InventoryReport.docker_inventory:type_name -> agent.v1.DockerInventory
-	10, // 11: agent.v1.ServiceInventory.services:type_name -> agent.v1.DiscoveredService
-	12, // 12: agent.v1.PackageInventory.packages:type_name -> agent.v1.InstalledPackage
-	14, // 13: agent.v1.DockerInventory.engine:type_name -> agent.v1.DockerEngine
-	15, // 14: agent.v1.DockerInventory.containers:type_name -> agent.v1.DockerContainer
-	16, // 15: agent.v1.DockerInventory.images:type_name -> agent.v1.DockerImage
-	0,  // 16: agent.v1.AgentService.Register:input_type -> agent.v1.RegisterRequest
-	3,  // 17: agent.v1.AgentService.Heartbeat:input_type -> agent.v1.HeartbeatRequest
-	5,  // 18: agent.v1.AgentService.ReportInventory:input_type -> agent.v1.InventoryReport
-	1,  // 19: agent.v1.AgentService.Register:output_type -> agent.v1.RegisterResponse
-	4,  // 20: agent.v1.AgentService.Heartbeat:output_type -> agent.v1.HeartbeatResponse
-	8,  // 21: agent.v1.AgentService.ReportInventory:output_type -> agent.v1.InventoryResponse
-	19, // [19:22] is the sub-list for method output_type
-	16, // [16:19] is the sub-list for method input_type
-	16, // [16:16] is the sub-list for extension type_name
-	16, // [16:16] is the sub-list for extension extendee
-	0,  // [0:16] is the sub-list for field type_name
+	17, // 11: agent.v1.InventoryReport.network_inventory:type_name -> agent.v1.NetworkInventory
+	10, // 12: agent.v1.ServiceInventory.services:type_name -> agent.v1.DiscoveredService
+	12, // 13: agent.v1.PackageInventory.packages:type_name -> agent.v1.InstalledPackage
+	14, // 14: agent.v1.DockerInventory.engine:type_name -> agent.v1.DockerEngine
+	15, // 15: agent.v1.DockerInventory.containers:type_name -> agent.v1.DockerContainer
+	16, // 16: agent.v1.DockerInventory.images:type_name -> agent.v1.DockerImage
+	18, // 17: agent.v1.NetworkInventory.interfaces:type_name -> agent.v1.LocalNetworkInterface
+	0,  // 18: agent.v1.AgentService.Register:input_type -> agent.v1.RegisterRequest
+	3,  // 19: agent.v1.AgentService.Heartbeat:input_type -> agent.v1.HeartbeatRequest
+	5,  // 20: agent.v1.AgentService.ReportInventory:input_type -> agent.v1.InventoryReport
+	1,  // 21: agent.v1.AgentService.Register:output_type -> agent.v1.RegisterResponse
+	4,  // 22: agent.v1.AgentService.Heartbeat:output_type -> agent.v1.HeartbeatResponse
+	8,  // 23: agent.v1.AgentService.ReportInventory:output_type -> agent.v1.InventoryResponse
+	21, // [21:24] is the sub-list for method output_type
+	18, // [18:21] is the sub-list for method input_type
+	18, // [18:18] is the sub-list for extension type_name
+	18, // [18:18] is the sub-list for extension extendee
+	0,  // [0:18] is the sub-list for field type_name
 }
 
 func init() { file_api_proto_agent_proto_init() }
@@ -1364,7 +1507,7 @@ func file_api_proto_agent_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_api_proto_agent_proto_rawDesc), len(file_api_proto_agent_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   19,
+			NumMessages:   21,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

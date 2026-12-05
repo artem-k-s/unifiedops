@@ -20,6 +20,8 @@ The same snapshot includes services visible through `systemctl list-units` on Li
 
 Package collection reads `dpkg-query` and RPM on Linux. On Windows it reads the machine-wide uninstall entries in both registry views. Each entry includes its source, name and available version and architecture. Windows uninstall entries do not reliably identify application architecture, so the agent omits it. Package collection runs independently of service collection. Per-user Windows applications and Linux packages managed by other tools are outside this collection.
 
+The same snapshot reports local network interfaces other than loopback. It reads interface names, hardware addresses when available, MTU, administrative state, and IPv4 and IPv6 addresses with prefixes from the operating system. Collection uses local interface metadata.
+
 ## Docker inventory on Linux
 
 Pass `-docker-inventory-socket /var/run/docker.sock` when starting an agent that already has access to the local Docker API. Use the actual absolute Unix socket path for a rootless engine. The collector issues GET requests for the engine version and lists of containers and images. It reports running and stopped containers, image IDs, repository tags and available repository digests. If the socket is unavailable, the remaining inventory sections still report normally. [Asset graph](../api/control-plane-rest-api.md#get-agentsidassets)

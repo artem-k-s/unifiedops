@@ -60,6 +60,7 @@ message InventoryReport {
   ServiceInventory service_inventory = 8;
   PackageInventory package_inventory = 9;
   DockerInventory docker_inventory = 10;
+  NetworkInventory network_inventory = 11;
 }
 
 message Hardware {
@@ -131,4 +132,16 @@ message DockerImage {
   repeated string repo_tags = 2;
   repeated string repo_digests = 3;
   int64 size_bytes = 4;
+}
+
+message NetworkInventory {
+  repeated LocalNetworkInterface interfaces = 1;
+}
+
+message LocalNetworkInterface {
+  string name = 1;
+  string hardware_address = 2;
+  int32 mtu = 3;
+  bool up = 4;
+  repeated string addresses = 5;
 }

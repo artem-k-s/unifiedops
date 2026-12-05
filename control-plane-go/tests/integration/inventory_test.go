@@ -86,6 +86,10 @@ func testInventoryRoundTrip(t *testing.T, env *TestEnvironment, client, otherCli
 		PackageInventory: &pb.PackageInventory{Packages: []*pb.InstalledPackage{
 			{Name: "test-package", Version: "2:1.0-1", Architecture: "amd64", Source: "dpkg"},
 		}},
+		NetworkInventory: &pb.NetworkInventory{Interfaces: []*pb.LocalNetworkInterface{
+			{Name: "example-iface", HardwareAddress: "02:00:5e:10:00:00", Mtu: 1500, Up: true,
+				Addresses: []string{"192.0.2.9/24", "2001:db8::4/64"}},
+		}},
 	}
 	for _, ctx := range []context.Context{otherOrgCtx, otherTenantCtx} {
 		if _, err := client.ReportInventory(ctx, report); status.Code(err) != codes.PermissionDenied {
@@ -152,6 +156,11 @@ func testInventoryRoundTrip(t *testing.T, env *TestEnvironment, client, otherCli
 		packages[0].GetVersion() != "2:1.0-1" || packages[0].GetArchitecture() != "amd64" || packages[0].GetSource() != "dpkg" {
 		t.Fatalf("unexpected stored packages: %s", persisted.Report)
 	}
+	adapters := payload.GetNetworkInventory().GetInterfaces()
+	if len(adapters) != 1 || adapters[0].GetName() != "example-iface" || adapters[0].GetMtu() != 1500 ||
+		!adapters[0].GetUp() || len(adapters[0].GetAddresses()) != 2 {
+		t.Fatalf("unexpected stored interfaces: %s", persisted.Report)
+	}
 	if payload.GetAgentId() != id || payload.GetHardware().GetCpuCount() != 4 ||
 		payload.GetHardware().GetMemoryTotal() != 8<<30 || payload.GetOperatingSystem().GetName() != "linux" ||
 		!persisted.CollectedAt.Equal(observedAt) || persisted.ReceivedAt.IsZero() || !persisted.ReceivedAt.Equal(initial.ReceivedAt) {
@@ -160,7 +169,7 @@ func testInventoryRoundTrip(t *testing.T, env *TestEnvironment, client, otherCli
 
 	report.Hardware.CpuCount = 8
 	firstServices, firstPackages := report.ServiceInventory, report.PackageInventory
-	report.ServiceInventory, report.PackageInventory = nil, nil
+	report.ServiceInventory, report.PackageInventory, report.NetworkInventory = nil, nil, nil
 	report.CollectedAt = timestamppb.New(observedAt.Add(time.Second))
 	if _, err := client.ReportInventory(ownerCtx, report); err != nil {
 		t.Fatal(err)
@@ -177,6 +186,7 @@ func testInventoryRoundTrip(t *testing.T, env *TestEnvironment, client, otherCli
 
 	report.ServiceInventory = &pb.ServiceInventory{}
 	report.PackageInventory = &pb.PackageInventory{}
+	report.NetworkInventory = &pb.NetworkInventory{}
 	report.CollectedAt = timestamppb.New(observedAt.Add(2 * time.Second))
 	if _, err := client.ReportInventory(ownerCtx, report); err != nil {
 		t.Fatal(err)
@@ -193,6 +203,9 @@ func testInventoryRoundTrip(t *testing.T, env *TestEnvironment, client, otherCli
 	}
 	if payload.GetPackageInventory() == nil || len(payload.GetPackageInventory().GetPackages()) != 0 {
 		t.Fatalf("expected the successful empty package collection to be retained: %s", updated.Report)
+	}
+	if payload.GetNetworkInventory() == nil || len(payload.GetNetworkInventory().GetInterfaces()) != 0 {
+		t.Fatalf("expected the successful empty interface collection to be retained: %s", updated.Report)
 	}
 	emptyGraph := readGraph(viewer, http.StatusOK)
 	if len(emptyGraph.Assets) != 1 || emptyGraph.Assets[0].ID != assetIDs["host"] || len(emptyGraph.Relationships) != 0 {
@@ -222,6 +235,7 @@ func testInventoryRoundTrip(t *testing.T, env *TestEnvironment, client, otherCli
 	report.CollectedAt = timestamppb.New(observedAt)
 	report.ServiceInventory = nil
 	report.PackageInventory = nil
+	report.NetworkInventory = nil
 	result, err = client.ReportInventory(otherOrgCtx, report)
 	if err != nil || result.GetMessage() != "Inventory saved" {
 		t.Fatalf("save first report for new organization: %v, %v", result, err)
@@ -240,6 +254,9 @@ func testInventoryRoundTrip(t *testing.T, env *TestEnvironment, client, otherCli
 	}
 	if payload.GetPackageInventory() != nil {
 		t.Fatalf("unexpected package data for new organization: %s", moved.Report)
+	}
+	if payload.GetNetworkInventory() != nil {
+		t.Fatalf("unexpected interface data for new organization: %s", moved.Report)
 	}
 	readInventory(viewer, http.StatusNotFound)
 	if _, err := env.DB.Pool.Exec(ownerCtx, "UPDATE agents SET organization_id = $1 WHERE id = $2", org, id); err != nil {

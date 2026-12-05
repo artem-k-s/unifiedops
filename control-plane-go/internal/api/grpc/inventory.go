@@ -25,7 +25,7 @@ func (s *Server) ReportInventory(ctx context.Context, req *pb.InventoryReport) (
 		return nil, status.Error(codes.InvalidArgument, "Invalid inventory collection time")
 	}
 	if req.GetHardware() == nil && req.GetOperatingSystem() == nil && req.GetServiceInventory() == nil &&
-		req.GetPackageInventory() == nil && req.GetDockerInventory() == nil {
+		req.GetPackageInventory() == nil && req.GetDockerInventory() == nil && req.GetNetworkInventory() == nil {
 		return nil, status.Error(codes.InvalidArgument, "Inventory report is empty")
 	}
 	if docker := req.GetDockerInventory(); docker != nil && docker.GetEngine().GetVersion() == "" {
