@@ -2,14 +2,36 @@ package database
 
 import (
 	"context"
-	"encoding/json"
+	"time"
 )
 
 type TrivySummary struct {
-	ImageAssets   int64           `json:"image_assets"`
-	ScannedImages int64           `json:"scanned_images"`
-	Severity      json.RawMessage `json:"severity_counts"`
-	Findings      json.RawMessage `json:"priority_findings"`
+	ImageAssets   int64                  `json:"image_assets"`
+	ScannedImages int64                  `json:"scanned_images"`
+	Severity      TrivySeverityCounts    `json:"severity_counts"`
+	Findings      []TrivyPriorityFinding `json:"priority_findings"`
+}
+
+type TrivySeverityCounts struct {
+	Critical int64 `json:"critical"`
+	High     int64 `json:"high"`
+	Medium   int64 `json:"medium"`
+	Low      int64 `json:"low"`
+	Unknown  int64 `json:"unknown"`
+}
+
+type TrivyPriorityFinding struct {
+	AssetID          string    `json:"asset_id"`
+	AgentID          string    `json:"agent_id"`
+	ImageName        string    `json:"image_name"`
+	ImageDigest      string    `json:"image_digest"`
+	ImportedAt       time.Time `json:"imported_at"`
+	VulnerabilityID  string    `json:"vulnerability_id"`
+	Package          string    `json:"package"`
+	InstalledVersion string    `json:"installed_version"`
+	FixedVersion     *string   `json:"fixed_version"`
+	Severity         string    `json:"severity"`
+	Ecosystem        *string   `json:"ecosystem"`
 }
 
 func (db *Database) GetTrivySummary(ctx context.Context, tenantID string, orgID, viewerID *string) (TrivySummary, error) {
