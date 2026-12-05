@@ -73,7 +73,7 @@ func main() {
 
 	// Initialize REST API
 	router := chi.NewRouter()
-	
+
 	// Middleware
 	router.Use(middleware.Logger)
 	router.Use(middleware.Recoverer)
@@ -104,7 +104,7 @@ func main() {
 
 	go func() {
 		log.Printf("🌐 REST API listening on :%s", config.HTTPPort)
-		
+
 		if config.EnableTLS {
 			// HTTPS with TLS (no mTLS for web UI)
 			tlsConf, err := tlsconfig.HTTPServerConfig(config.TLSCertFile, config.TLSKeyFile)
@@ -112,7 +112,7 @@ func main() {
 				log.Fatalf("Failed to load TLS config: %v", err)
 			}
 			httpServer.TLSConfig = tlsConf
-			
+
 			log.Println("🔒 HTTPS enabled (TLS 1.3)")
 			if err := httpServer.ListenAndServeTLS("", ""); err != nil && err != http.ErrServerClosed {
 				log.Fatalf("HTTPS server error: %v", err)
@@ -132,16 +132,16 @@ func main() {
 	}
 
 	var grpcServer *grpc.Server
-	
+
 	if config.EnableTLS && config.EnableMTLS {
 		// mTLS for agent authentication
 		tlsConf, err := tlsconfig.ServerConfig(config.TLSCertFile, config.TLSKeyFile, config.TLSCAFile)
 		if err != nil {
 			log.Fatalf("Failed to load mTLS config: %v", err)
 		}
-		
+
 		log.Println("🔒 gRPC mTLS enabled (TLS 1.3 + client certificate verification)")
-		
+
 		// Convert tls.Config to grpc.ServerOption
 		creds := credentials.NewTLS(tlsConf)
 		grpcServer = grpc.NewServerWithTLS(db, otel, grpclib.Creds(creds))
@@ -149,7 +149,7 @@ func main() {
 		log.Println("⚠️  gRPC running without mTLS (insecure)")
 		grpcServer = grpc.NewServerWithTelemetry(db, otel)
 	}
-	
+
 	go func() {
 		log.Printf("🔌 gRPC server listening on :%s", config.GRPCPort)
 		if err := grpcServer.Serve(lis); err != nil {
@@ -183,7 +183,6 @@ type Config struct {
 	ListenHost     string
 	HTTPPort       string
 	GRPCPort       string
-	JWTSecret      string
 	Production     bool
 	AllowedOrigins []string
 	// TLS Configuration
@@ -209,7 +208,6 @@ func loadConfig() (*Config, error) {
 		ListenHost:     os.Getenv("LISTEN_HOST"),
 		HTTPPort:       getEnv("HTTP_PORT", "8443"),
 		GRPCPort:       getEnv("GRPC_PORT", "9443"),
-		JWTSecret:      getEnv("JWT_SECRET", "change-this-secret"),
 		Production:     production,
 		AllowedOrigins: origins,
 		// TLS Configuration

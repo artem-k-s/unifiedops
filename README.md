@@ -56,6 +56,8 @@ cd pki
 
 ### 3. Запуск Control Plane
 
+Задайте пароли PostgreSQL и Grafana в окружении Docker Compose. [Переменные и обновление существующей установки](go-deployment/README.md#1-build-and-start)
+
 ```bash
 cd go-deployment
 docker-compose up -d

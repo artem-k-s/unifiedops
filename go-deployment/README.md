@@ -3,6 +3,17 @@
 ## Quick Start
 
 ### 1. Build and Start
+
+Set `UNIFIEDOPS_DB_PASSWORD` and `UNIFIEDOPS_GRAFANA_PASSWORD` in the environment you use for Docker Compose. Compose requires both values. For a fresh installation in Bash, enter the passwords without echoing them.
+
+```bash
+read -rs -p 'PostgreSQL password: ' UNIFIEDOPS_DB_PASSWORD; printf '\n'
+read -rs -p 'Grafana administrator password: ' UNIFIEDOPS_GRAFANA_PASSWORD; printf '\n'
+export UNIFIEDOPS_DB_PASSWORD UNIFIEDOPS_GRAFANA_PASSWORD
+```
+
+For an existing PostgreSQL volume, supply the database role's current password. To rotate it, connect to PostgreSQL and use `\password aidevops` during a maintenance window, update the deployment environment, and recreate Control Plane. Grafana uses its environment password when initializing a new data directory. Change the password for an existing Grafana administrator through Grafana.
+
 ```bash
 cd d:/project/ai-devops/go-deployment
 docker-compose up -d --build
@@ -169,16 +180,16 @@ Use `go-deployment/ops/postgres-snapshot.sh` to create a validated archive and r
 
 ---
 
-## Default Credentials
+## Service Accounts
 
 **PostgreSQL**:
 - User: aidevops
-- Password: aidevops_pass_123
+- Password from `UNIFIEDOPS_DB_PASSWORD`
 - Database: aidevops
 
 **Grafana**:
 - User: admin
-- Password: admin_change_me
+- Initial password from `UNIFIEDOPS_GRAFANA_PASSWORD`
 
 ---
 

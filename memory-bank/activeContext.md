@@ -12,6 +12,8 @@
 
 **Защита Control Plane, 2026-12-05**
 
+- Compose требует пароли PostgreSQL и Grafana из окружения. Control Plane читает пароль PostgreSQL через `PGPASSWORD`, а URL содержит адрес базы. [Настройка Compose](../go-deployment/README.md#1-build-and-start)
+
 - Production требует TLS и mTLS. Добавлены точный список CORS, Secure-cookie по HTTPS, защита браузерных запросов от CSRF и ограничение входа. Выход использует `POST /logout`. [Настройки Control Plane](../docs/security/PRODUCTION-SECURITY.md#настройки-control-plane)
 - API-ключи организаций хранятся в виде SHA-256. Списки и отзыв ограничены tenant, а секрет возвращается при выпуске. [Обновление БД](../go-deployment/README.md#upgrading-agent-api-key-storage)
 

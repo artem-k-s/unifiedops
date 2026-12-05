@@ -8,7 +8,7 @@ services:
     environment:
       POSTGRES_DB: aidevops
       POSTGRES_USER: aidevops
-      POSTGRES_PASSWORD: aidevops_pass_123
+      POSTGRES_PASSWORD: "${UNIFIEDOPS_DB_PASSWORD:?Set UNIFIEDOPS_DB_PASSWORD}"
     ports:
       - "5433:5432"
     volumes:
@@ -29,7 +29,7 @@ services:
     environment:
       POSTGRES_DB: aidevops_test
       POSTGRES_USER: aidevops
-      POSTGRES_PASSWORD: aidevops_pass_123
+      POSTGRES_PASSWORD: "${UNIFIEDOPS_DB_PASSWORD:?Set UNIFIEDOPS_DB_PASSWORD}"
     ports:
       - "5434:5432"
     volumes:
@@ -66,11 +66,12 @@ services:
       dockerfile: Dockerfile
     container_name: aidevops-control-plane-go
     environment:
-      DATABASE_URL: postgresql://aidevops:aidevops_pass_123@postgres:5432/aidevops
+      DATABASE_URL: postgresql://postgres:5432/aidevops
+      PGUSER: aidevops
+      PGPASSWORD: "${UNIFIEDOPS_DB_PASSWORD:?Set UNIFIEDOPS_DB_PASSWORD}"
       REDIS_URL: redis://redis:6379/0
       HTTP_PORT: 8444
       GRPC_PORT: 9444
-      JWT_SECRET: change_this_in_production
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
       OTEL_SERVICE_NAME: ai-devops-control-plane
       # TLS/mTLS Configuration
@@ -118,7 +119,7 @@ services:
     image: grafana/grafana:latest
     container_name: aidevops-grafana-go
     environment:
-      - GF_SECURITY_ADMIN_PASSWORD=admin_change_me
+      GF_SECURITY_ADMIN_PASSWORD: "${UNIFIEDOPS_GRAFANA_PASSWORD:?Set UNIFIEDOPS_GRAFANA_PASSWORD}"
     volumes:
       - grafana_data_go:/var/lib/grafana
       - ./configs/grafana-datasources.yml:/etc/grafana/provisioning/datasources/datasources.yml
