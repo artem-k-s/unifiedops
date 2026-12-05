@@ -11,13 +11,16 @@ type AgentAssetGraph struct {
 	Relationships json.RawMessage `json:"relationships"`
 }
 
+const scopedAgentInventoryQuery = `
+	SELECT i.agent_id, i.tenant_id, i.organization_id
+	FROM agent_inventory i JOIN agents a
+	  ON a.id = i.agent_id AND a.tenant_id = i.tenant_id AND a.organization_id = i.organization_id
+	WHERE i.agent_id = (` + visibleAgentQuery + `)
+`
+
 func (db *Database) GetAgentAssets(ctx context.Context, agentID, tenantID string, viewerID *string) (AgentAssetGraph, error) {
 	query := `
-		WITH scoped AS (
-			SELECT i.agent_id, i.tenant_id, i.organization_id
-			FROM agent_inventory i JOIN agents a
-			  ON a.id = i.agent_id AND a.tenant_id = i.tenant_id AND a.organization_id = i.organization_id
-			WHERE i.agent_id = (` + visibleAgentQuery + `)
+		WITH scoped AS (` + scopedAgentInventoryQuery + `
 		), active AS (
 			SELECT a.id, a.provider, a.kind, a.external_id, a.name, a.attributes, a.observed_at, a.received_at
 			FROM inventory_assets a JOIN scoped s USING (agent_id, tenant_id, organization_id)

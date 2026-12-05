@@ -334,6 +334,15 @@ CREATE TRIGGER reconcile_docker_asset_graph
 AFTER INSERT OR UPDATE OF tenant_id, organization_id, collected_at, report ON agent_inventory
 FOR EACH ROW EXECUTE FUNCTION reconcile_docker_asset_graph();
 
+CREATE TABLE IF NOT EXISTS trivy_image_scans (
+    asset_id UUID PRIMARY KEY REFERENCES inventory_assets(id) ON DELETE CASCADE,
+    image_digest TEXT NOT NULL,
+    scanned_at TIMESTAMPTZ,
+    imported_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    imported_by UUID REFERENCES users(id) ON DELETE SET NULL,
+    findings JSONB NOT NULL CHECK (jsonb_typeof(findings) = 'array')
+);
+
 -- Create jobs table
 CREATE TABLE IF NOT EXISTS jobs (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),

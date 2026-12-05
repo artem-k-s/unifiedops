@@ -102,6 +102,18 @@ docker compose -f go-deployment/docker-compose.yml exec -T postgres \
 
 Fresh databases use hashes from the start. [Agent configuration](../docs/agent/configuration.md#grpc-registration-and-heartbeat)
 
+## Upgrading Trivy image reports
+
+Apply migration `016` after the asset graph migrations to enable image report imports.
+
+```bash
+docker compose -f go-deployment/docker-compose.yml exec -T postgres \
+  psql -X -v ON_ERROR_STOP=1 -U aidevops -d aidevops -f - \
+  < go-deployment/configs/migrations/016_trivy_image_scans.sql
+```
+
+[Import guide](../docs/security/trivy-image-import.md)
+
 ## Services
 
 - **postgres** - PostgreSQL 15

@@ -1,0 +1,72 @@
+package rest
+
+import (
+	"errors"
+	"net/http"
+
+	"github.com/ai-devops/control-plane/internal/auth"
+	"github.com/ai-devops/control-plane/internal/database"
+	"github.com/ai-devops/control-plane/internal/security"
+	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+)
+
+func imageScanIDs(r *http.Request) (agent, asset string, ok bool) {
+	agentID, agentErr := uuid.Parse(chi.URLParam(r, "id"))
+	assetID, assetErr := uuid.Parse(chi.URLParam(r, "assetId"))
+	if agentErr != nil || assetErr != nil {
+		return "", "", false
+	}
+	return agentID.String(), assetID.String(), true
+}
+
+func (api *API) importTrivyScan(w http.ResponseWriter, r *http.Request) {
+	agentID, assetID, ok := imageScanIDs(r)
+	if !ok {
+		respondError(w, http.StatusNotFound, "Image asset not found")
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, security.MaxTrivyReportBytes)
+	scan, err := security.ReadTrivyImageScan(r.Body)
+	if err != nil {
+		var limitError *http.MaxBytesError
+		if errors.As(err, &limitError) {
+			respondError(w, http.StatusRequestEntityTooLarge, "Trivy report exceeds the import limit")
+			return
+		}
+		respondError(w, http.StatusBadRequest, "Expected a Trivy v2 image vulnerability report with an immutable digest")
+		return
+	}
+	user := auth.GetUserFromContext(r.Context())
+	record, err := api.db.SaveTrivyScan(r.Context(), agentID, assetID, user, readViewerID(user), scan)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		respondError(w, http.StatusNotFound, "Image asset not found")
+	case errors.Is(err, database.ErrTrivyImageMismatch):
+		respondError(w, http.StatusUnprocessableEntity, "Report digest does not match the image asset")
+	case err != nil:
+		respondError(w, http.StatusInternalServerError, "Failed to import Trivy report")
+	default:
+		respondJSON(w, http.StatusOK, record)
+	}
+}
+
+func (api *API) getTrivyScan(w http.ResponseWriter, r *http.Request) {
+	agentID, assetID, ok := imageScanIDs(r)
+	if !ok {
+		respondError(w, http.StatusNotFound, "Image scan not found")
+		return
+	}
+	user := auth.GetUserFromContext(r.Context())
+	record, err := api.db.GetTrivyScan(r.Context(), agentID, user.TenantID, assetID, readViewerID(user))
+	if errors.Is(err, pgx.ErrNoRows) {
+		respondError(w, http.StatusNotFound, "Image scan not found")
+		return
+	}
+	if err != nil {
+		respondError(w, http.StatusInternalServerError, "Failed to read Trivy report")
+		return
+	}
+	respondJSON(w, http.StatusOK, record)
+}
