@@ -32,7 +32,7 @@ function authenticatedRequest(path, cookie) {
 }
 
 async function logout(cookie) {
-  const response = await authenticatedRequest('/logout', cookie);
+  const response = await request('/logout', { method: 'POST', headers: { cookie } });
   await response.body?.cancel();
   return response;
 }
@@ -48,6 +48,9 @@ async function signIn(t, username) {
   assert.ok(cookie && cookie !== 'session_token=', 'Expected a session cookie');
   t.after(() => logout(cookie));
   assert.ok(/(?:^|;\s*)HttpOnly(?:;|$)/i.test(header), 'Expected an HttpOnly session cookie');
+  if (new URL(process.env.UNIFIEDOPS_BASE_URL ?? 'https://127.0.0.1:18444').protocol === 'https:') {
+    assert.ok(/(?:^|;\s*)Secure(?:;|$)/i.test(header), 'Expected a Secure cookie over HTTPS');
+  }
   return cookie;
 }
 
@@ -65,6 +68,7 @@ test('accepts a signed-in session and invalidates it on logout', async (t) => {
   const dashboard = await authenticatedRequest('/', cookie);
   await dashboard.body?.cancel();
   assert.equal(dashboard.status, 200);
+  assert.equal(dashboard.headers.get('cache-control'), 'no-store');
 
   const logoutResponse = await logout(cookie);
   assert.equal(logoutResponse.status, 303);

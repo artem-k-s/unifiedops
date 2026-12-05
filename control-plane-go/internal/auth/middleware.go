@@ -24,10 +24,12 @@ func (s *AuthService) AuthMiddleware(next http.Handler) http.Handler {
 
 		user, err := s.ValidateSession(r.Context(), sessionToken)
 		if err != nil {
-			ClearSessionCookie(w)
+			ClearSessionCookie(w, r)
 			http.Redirect(w, r, "/login?error=session_expired", http.StatusSeeOther)
 			return
 		}
+
+		w.Header().Set("Cache-Control", "no-store")
 
 		// Add user to context
 		ctx := context.WithValue(r.Context(), userContextKey, user)

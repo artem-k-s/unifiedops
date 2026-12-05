@@ -2,11 +2,13 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"log"
 	"net"
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"syscall"
 	"time"
 
@@ -17,7 +19,6 @@ import (
 	"github.com/ai-devops/control-plane/internal/tlsconfig"
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
-	"github.com/go-chi/cors"
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 	grpclib "google.golang.org/grpc"
 	"google.golang.org/grpc/credentials"
@@ -27,7 +28,10 @@ func main() {
 	log.Println("🚀 AI-DevOps Control Plane starting...")
 
 	// Load configuration
-	config := loadConfig()
+	config, err := loadConfig()
+	if err != nil {
+		log.Fatalf("Invalid server configuration: %v", err)
+	}
 
 	// Initialize OpenTelemetry
 	telemetryConfig := &telemetry.Config{
@@ -69,13 +73,10 @@ func main() {
 	router.Use(middleware.Recoverer)
 	router.Use(middleware.RequestID)
 	router.Use(middleware.Timeout(60 * time.Second))
-	router.Use(cors.Handler(cors.Options{
-		AllowedOrigins:   []string{"*"},
-		AllowedMethods:   []string{"GET", "POST", "PUT", "DELETE", "OPTIONS"},
-		AllowedHeaders:   []string{"Accept", "Authorization", "Content-Type"},
-		AllowCredentials: false,
-		MaxAge:           300,
-	}))
+	if config.Production {
+		router.Use(strictTransportSecurity)
+	}
+	router.Use(corsPolicy(config.AllowedOrigins))
 
 	// OpenTelemetry HTTP instrumentation
 	if otel != nil {
@@ -171,35 +172,51 @@ func main() {
 }
 
 type Config struct {
-	DatabaseURL string
-	RedisURL    string
-	ListenHost  string
-	HTTPPort    string
-	GRPCPort    string
-	JWTSecret   string
+	DatabaseURL    string
+	RedisURL       string
+	ListenHost     string
+	HTTPPort       string
+	GRPCPort       string
+	JWTSecret      string
+	Production     bool
+	AllowedOrigins []string
 	// TLS Configuration
-	EnableTLS       bool
-	TLSCertFile     string
-	TLSKeyFile      string
-	TLSCAFile       string
-	EnableMTLS      bool // mTLS for gRPC (agents)
+	EnableTLS   bool
+	TLSCertFile string
+	TLSKeyFile  string
+	TLSCAFile   string
+	EnableMTLS  bool // mTLS for gRPC (agents)
 }
 
-func loadConfig() *Config {
-	return &Config{
-		DatabaseURL: getEnv("DATABASE_URL", "postgresql://aidevops:pass@localhost:5432/aidevops"),
-		RedisURL:    getEnv("REDIS_URL", "redis://:pass@localhost:6379/0"),
-		ListenHost:  os.Getenv("LISTEN_HOST"),
-		HTTPPort:    getEnv("HTTP_PORT", "8443"),
-		GRPCPort:    getEnv("GRPC_PORT", "9443"),
-		JWTSecret:   getEnv("JWT_SECRET", "change-this-secret"),
-		// TLS Configuration
-		EnableTLS:       getEnvBool("ENABLE_TLS", false),
-		TLSCertFile:     getEnv("TLS_CERT_FILE", "/certs/server/server.pem"),
-		TLSKeyFile:      getEnv("TLS_KEY_FILE", "/certs/server/server-key.pem"),
-		TLSCAFile:       getEnv("TLS_CA_FILE", "/certs/ca/ca.pem"),
-		EnableMTLS:      getEnvBool("ENABLE_MTLS", false),
+func loadConfig() (*Config, error) {
+	production, err := strconv.ParseBool(getEnv("PRODUCTION", "false"))
+	if err != nil {
+		return nil, fmt.Errorf("PRODUCTION must be a boolean")
 	}
+	origins, err := parseAllowedOrigins(os.Getenv("CORS_ALLOWED_ORIGINS"))
+	if err != nil {
+		return nil, err
+	}
+	config := &Config{
+		DatabaseURL:    getEnv("DATABASE_URL", "postgresql://aidevops:pass@localhost:5432/aidevops"),
+		RedisURL:       getEnv("REDIS_URL", "redis://:pass@localhost:6379/0"),
+		ListenHost:     os.Getenv("LISTEN_HOST"),
+		HTTPPort:       getEnv("HTTP_PORT", "8443"),
+		GRPCPort:       getEnv("GRPC_PORT", "9443"),
+		JWTSecret:      getEnv("JWT_SECRET", "change-this-secret"),
+		Production:     production,
+		AllowedOrigins: origins,
+		// TLS Configuration
+		EnableTLS:   getEnvBool("ENABLE_TLS", false),
+		TLSCertFile: getEnv("TLS_CERT_FILE", "/certs/server/server.pem"),
+		TLSKeyFile:  getEnv("TLS_KEY_FILE", "/certs/server/server-key.pem"),
+		TLSCAFile:   getEnv("TLS_CA_FILE", "/certs/ca/ca.pem"),
+		EnableMTLS:  getEnvBool("ENABLE_MTLS", false),
+	}
+	if config.Production && (!config.EnableTLS || !config.EnableMTLS) {
+		return nil, fmt.Errorf("PRODUCTION requires ENABLE_TLS=true and ENABLE_MTLS=true")
+	}
+	return config, nil
 }
 
 func getEnv(key, defaultValue string) string {

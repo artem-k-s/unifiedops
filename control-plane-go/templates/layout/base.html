@@ -87,7 +87,11 @@
                             <li><a class="dropdown-item" href="/profile"><i class="fas fa-user"></i> Profile</a></li>
                             <li><a class="dropdown-item" href="/settings"><i class="fas fa-cog"></i> Settings</a></li>
                             <li><hr class="dropdown-divider"></li>
-                            <li><a class="dropdown-item text-danger" href="/logout"><i class="fas fa-sign-out-alt"></i> Logout</a></li>
+                            <li>
+                                <form method="post" action="/logout">
+                                    <button class="dropdown-item text-danger" type="submit"><i class="fas fa-sign-out-alt"></i> Logout</button>
+                                </form>
+                            </li>
                         </ul>
                     </div>
                     {{end}}
