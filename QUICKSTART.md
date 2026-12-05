@@ -15,6 +15,8 @@ cd ai-devops
 
 ## Шаг 2: Запустите инфраструктуру
 
+Перед запуском задайте пароли PostgreSQL и Grafana в окружении Docker Compose. [Настройка паролей](go-deployment/README.md#1-build-and-start)
+
 ```bash
 cd go-deployment
 docker-compose up -d

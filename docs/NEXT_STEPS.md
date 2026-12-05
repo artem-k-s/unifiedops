@@ -5,7 +5,7 @@
 - [ ] Rotate/revoke real credentials and certificates if applicable.
 - [ ] Add archive allowlist; exclude `.env`, private keys, binaries, local DB data and `.git` unless explicitly requested.
 - [ ] Confirm `.gitignore` and secret scanning.
-- [ ] Replace Compose credentials with required environment/secrets; fail startup if missing.
+- [x] Require PostgreSQL and Grafana passwords in the [Compose environment](../go-deployment/README.md#1-build-and-start).
 - [ ] Pin infrastructure image versions/digests and restrict published ports.
 - [ ] Review Portainer/Docker socket exposure.
 
