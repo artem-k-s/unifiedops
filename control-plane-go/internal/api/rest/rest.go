@@ -181,6 +181,7 @@ func (api *API) RegisterRoutes(r chi.Router) {
 			r.Get("/agents/{id}/inventory", api.getAgentInventory)
 			r.Get("/agents/{id}/assets", api.getAgentAssets)
 			r.Get("/agents/{id}/assets/{assetId}/scans/trivy", api.getTrivyScan)
+			r.Get("/security/trivy/summary", api.getTrivySummary)
 			r.With(api.authService.RequireWrite).Put("/agents/{id}/assets/{assetId}/scans/trivy", api.importTrivyScan)
 
 			// Stats (all authenticated)
