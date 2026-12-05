@@ -3,7 +3,6 @@ package rest
 import (
 	"encoding/json"
 	"errors"
-	"log"
 	"net/http"
 	"net/http/httputil"
 	"net/url"
@@ -134,14 +133,10 @@ func (api *API) RegisterRoutes(r chi.Router) {
 		// Auth endpoint (public)
 		r.With(loginLimit).Post("/auth/login", api.login)
 		
-		// Agent endpoints (protected with API key authentication)
-		r.Group(func(r chi.Router) {
-			r.Use(api.authService.AgentAuthMiddleware)
-			
-			r.Get("/agents/{id}/commands/pending", api.getPendingCommands)
-			r.Post("/agents/{id}/services/sync", api.syncAgentServices)
-			r.Post("/commands/{commandId}/result", api.updateCommandResult)
-		})
+		// Old agents get an explicit retirement response without exposing queues.
+		r.Get("/agents/{id}/commands/pending", legacyAgentOperationGone)
+		r.Post("/agents/{id}/services/sync", legacyAgentOperationGone)
+		r.Post("/commands/{commandId}/result", legacyAgentOperationGone)
 
 		// Protected API routes (web user authentication)
 		r.Group(func(r chi.Router) {
@@ -167,7 +162,7 @@ func (api *API) RegisterRoutes(r chi.Router) {
 
 			// Agent management (admin/operator)
 			r.With(api.authService.RequireWrite).Group(func(r chi.Router) {
-				r.Post("/agents/{id}/execute", api.executeCommand)
+				r.Post("/agents/{id}/execute", legacyAgentOperationGone)
 				r.Post("/agents/{id}/approve", api.approveAgent)
 			})
 
@@ -177,12 +172,10 @@ func (api *API) RegisterRoutes(r chi.Router) {
 			// Commands (admin/operator can view)
 			r.Get("/commands/{commandId}", api.getCommand)
 
-			// Services (all can view, admin/operator can control)
+			// Service snapshots are read-only.
 			r.With(api.requireAgentRead).Get("/agents/{id}/services", api.getAgentServices)
-			r.With(api.authService.RequireWrite).Group(func(r chi.Router) {
-				r.Post("/services/{id}/{action}", api.controlService)
-			})
-			
+			r.With(api.authService.RequireWrite).Post("/services/{id}/{action}", legacyAgentOperationGone)
+
 			// Activity Logs (all authenticated)
 			r.With(api.requireAgentRead).Get("/agents/{id}/activity", api.getAgentActivityLogs)
 			r.Get("/agents/{id}/inventory", api.getAgentInventory)
@@ -291,31 +284,6 @@ func (api *API) indexPage(w http.ResponseWriter, r *http.Request) {
 	w.Write([]byte(html))
 }
 
-// Delete agent
-func (api *API) deleteAgent(w http.ResponseWriter, r *http.Request) {
-	agentID := chi.URLParam(r, "id")
-
-	query := `DELETE FROM agents WHERE id = $1`
-	result, err := api.db.Pool.Exec(r.Context(), query, agentID)
-	if err != nil {
-		respondJSON(w, http.StatusInternalServerError, map[string]interface{}{
-			"error": "Failed to delete agent",
-		})
-		return
-	}
-
-	if result.RowsAffected() == 0 {
-		respondJSON(w, http.StatusNotFound, map[string]interface{}{
-			"error": "Agent not found",
-		})
-		return
-	}
-
-	respondJSON(w, http.StatusOK, map[string]interface{}{
-		"message": "Agent deleted successfully",
-	})
-}
-
 func (api *API) healthCheck(w http.ResponseWriter, r *http.Request) {
 	respondJSON(w, http.StatusOK, map[string]interface{}{
 		"status":    "healthy",
@@ -389,36 +357,6 @@ func (api *API) getAgent(w http.ResponseWriter, r *http.Request) {
 	}
 
 	respondJSON(w, http.StatusOK, agent)
-}
-
-func (api *API) approveAgent(w http.ResponseWriter, r *http.Request) {
-	agentID := chi.URLParam(r, "id")
-
-	err := api.db.ApproveAgent(r.Context(), agentID)
-	if err != nil {
-		respondError(w, http.StatusInternalServerError, "Failed to approve agent")
-		return
-	}
-
-	// Log audit event
-	auditLog := &database.AuditLog{
-		EventType:    "agent_approve",
-		Actor:        "web-ui", // TODO: use actual username from session
-		AgentID:      &agentID,
-		ResourceType: strPtr("agent"),
-		ResourceID:   &agentID,
-		Action:       "approve",
-		Status:       "success",
-		Message:      "Agent approved by administrator",
-	}
-	if err := api.db.CreateActivityLog(r.Context(), auditLog); err != nil {
-		log.Printf("Warning: failed to log audit event: %v", err)
-	}
-
-	respondJSON(w, http.StatusOK, map[string]string{
-		"id":     agentID,
-		"status": "approved",
-	})
 }
 
 func (api *API) getStats(w http.ResponseWriter, r *http.Request) {

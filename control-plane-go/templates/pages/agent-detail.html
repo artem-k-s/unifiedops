@@ -58,78 +58,6 @@
                 </div>
             </div>
 
-            <!-- Command Execution Widget -->
-            <div class="row mt-4">
-                <div class="col-md-12">
-                    <div class="stat-card" x-data="commandExecutor()">
-                        <h5><i class="fas fa-terminal"></i> Execute Command</h5>
-                        <div class="mb-3">
-                            <label class="form-label">Command</label>
-                            <textarea 
-                                x-model="command" 
-                                class="form-control font-monospace" 
-                                rows="3" 
-                                placeholder="Windows: Get-Process | Select-Object -First 5&#10;Linux: ps aux | head -5"
-                                :disabled="executing"></textarea>
-                            <small class="text-muted">Examples: Get-Service, systemctl status nginx, df -h</small>
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label">Timeout (seconds)</label>
-                            <input 
-                                type="number" 
-                                x-model="timeout" 
-                                class="form-control" 
-                                min="1" 
-                                max="300" 
-                                :disabled="executing">
-                            <small class="text-muted">Max: 300 seconds (5 minutes)</small>
-                        </div>
-                        <button 
-                            @click="execute()" 
-                            class="btn btn-primary" 
-                            :disabled="executing || !command.trim()">
-                            <i class="fas" :class="executing ? 'fa-spinner fa-spin' : 'fa-play'"></i>
-                            <span x-text="executing ? 'Executing...' : 'Execute'"></span>
-                        </button>
-                        
-                        <!-- Result Display -->
-                        <template x-if="result">
-                            <div class="mt-4">
-                                <div class="d-flex justify-content-between align-items-center mb-2">
-                                    <h6>Result</h6>
-                                    <span class="badge" :class="result.status === 'completed' ? 'bg-success' : 'bg-danger'">
-                                        <span x-text="result.status"></span>
-                                        <span x-show="result.exit_code !== undefined"> (exit: <span x-text="result.exit_code"></span>)</span>
-                                    </span>
-                                </div>
-                                
-                                <!-- Stdout -->
-                                <div x-show="result.stdout" class="mb-2">
-                                    <label class="form-label text-success">Output:</label>
-                                    <pre class="bg-dark text-light p-3 rounded" style="max-height: 300px; overflow-y: auto;"><code x-text="result.stdout"></code></pre>
-                                </div>
-                                
-                                <!-- Stderr -->
-                                <div x-show="result.stderr" class="mb-2">
-                                    <label class="form-label text-danger">Error Output:</label>
-                                    <pre class="bg-danger text-white p-3 rounded" style="max-height: 200px; overflow-y: auto;"><code x-text="result.stderr"></code></pre>
-                                </div>
-                                
-                                <!-- Error Message -->
-                                <div x-show="result.error" class="alert alert-danger">
-                                    <strong>Error:</strong> <span x-text="result.error"></span>
-                                </div>
-                                
-                                <!-- Timing -->
-                                <small class="text-muted">
-                                    Executed: <span x-text="new Date(result.completed_at).toLocaleString()"></span>
-                                </small>
-                            </div>
-                        </template>
-                    </div>
-                </div>
-            </div>
-
             <!-- Activity Log Section (moved above Services) -->
             <div class="row mt-4">
                 <div class="col-12">
@@ -280,7 +208,6 @@
                                                 <th width="35%">Description</th>
                                                 <th width="10%">Status</th>
                                                 <th width="10%">Enabled</th>
-                                                <th width="15%">Actions</th>
                                             </tr>
                                         </thead>
                                         <tbody>
@@ -305,40 +232,12 @@
                                                         <span x-show="service.enabled" class="text-success"><i class="fas fa-check"></i></span>
                                                         <span x-show="!service.enabled" class="text-muted"><i class="fas fa-times"></i></span>
                                                     </td>
-                                                    <td>
-                                                        <div class="btn-group btn-group-sm" role="group">
-                                                            <button 
-                                                                @click="controlService(service.id, 'start')" 
-                                                                class="btn btn-outline-success"
-                                                                :disabled="controlling === service.id || service.status === 'running'"
-                                                                title="Start">
-                                                                <i class="fas fa-play"></i>
-                                                            </button>
-                                                            <button 
-                                                                @click="controlService(service.id, 'restart')" 
-                                                                class="btn btn-outline-primary"
-                                                                :disabled="controlling === service.id"
-                                                                title="Restart">
-                                                                <i class="fas fa-redo"></i>
-                                                            </button>
-                                                            <button 
-                                                                @click="controlService(service.id, 'stop')" 
-                                                                class="btn btn-outline-danger"
-                                                                :disabled="controlling === service.id || service.status === 'stopped'"
-                                                                title="Stop">
-                                                                <i class="fas fa-stop"></i>
-                                                            </button>
-                                                        </div>
-                                                        <span x-show="controlling === service.id" class="ms-2">
-                                                            <div class="spinner-border spinner-border-sm"></div>
-                                                        </span>
-                                                    </td>
                                                 </tr>
                                             </template>
                                             
                                             <!-- Сообщение, если фильтры ничего не нашли -->
                                             <tr x-show="filteredServices.length === 0">
-                                                <td colspan="6" class="text-center text-muted py-3">
+                                                <td colspan="5" class="text-center text-muted py-3">
                                                     No services match your search.
                                                 </td>
                                             </tr>
@@ -438,94 +337,11 @@ function agentDetail() {
     }
 }
 
-function commandExecutor() {
-    return {
-        command: '',
-        timeout: 30,
-        executing: false,
-        result: null,
-        commandId: null,
-        pollInterval: null,
-
-        async execute() {
-            if (!this.command.trim()) return;
-
-            this.executing = true;
-            this.result = null;
-            this.commandId = null;
-
-            try {
-                // Create command
-                const createRes = await fetch('/api/v1/agents/{{.AgentID}}/execute', {
-                    method: 'POST',
-                    headers: {'Content-Type': 'application/json'},
-                    body: JSON.stringify({
-                        command: this.command,
-                        timeout_seconds: this.timeout
-                    })
-                });
-
-                if (!createRes.ok) {
-                    throw new Error('Failed to create command');
-                }
-
-                const createData = await createRes.json();
-                this.commandId = createData.data.id;
-
-                // Poll for result
-                this.pollForResult();
-
-            } catch (err) {
-                alert('Error: ' + err.message);
-                this.executing = false;
-            }
-        },
-
-        async pollForResult() {
-            const maxAttempts = 60; // 60 attempts * 2 seconds = 2 minutes max
-            let attempts = 0;
-
-            const poll = async () => {
-                if (attempts >= maxAttempts) {
-                    this.executing = false;
-                    this.result = {
-                        status: 'timeout',
-                        error: 'Polling timeout - command may still be running'
-                    };
-                    return;
-                }
-
-                attempts++;
-
-                try {
-                    const res = await fetch('/api/v1/commands/' + this.commandId);
-                    const data = await res.json();
-                    const cmd = data.data;
-
-                    if (cmd.status === 'completed' || cmd.status === 'failed') {
-                        this.result = cmd;
-                        this.executing = false;
-                    } else {
-                        // Keep polling
-                        setTimeout(poll, 2000);
-                    }
-                } catch (err) {
-                    console.error('Poll error:', err);
-                    setTimeout(poll, 2000);
-                }
-            };
-
-            poll();
-        }
-    };
-}
-
 function servicesManager() {
     return {
         services: [],
         loading: true,
         error: null,
-        controlling: null,
         agentId: '{{.AgentID}}',
         servicesCollapsed: false,  // Добавлено для сворачивания секции
         
@@ -563,26 +379,6 @@ function servicesManager() {
                 console.error('Error loading services:', err);
                 this.error = err.message;
                 this.loading = false;
-            }
-        },
-
-        async controlService(serviceId, action) {
-            if (!confirm(`Are you sure you want to ${action} this service?`)) return;
-
-            this.controlling = serviceId;
-            try {
-                const response = await fetch(`/api/v1/services/${serviceId}/${action}`, {
-                    method: 'POST'
-                });
-                if (!response.ok) throw new Error(`Failed to ${action} service`);
-                const result = await response.json();
-                alert(`Service ${action} command sent! Command ID: ${result.command_id}`);
-                setTimeout(() => this.loadServices(), 2000);
-            } catch (err) {
-                console.error(`Error ${action} service:`, err);
-                alert(`Error: ${err.message}`);
-            } finally {
-                this.controlling = null;
             }
         },
 
