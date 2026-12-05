@@ -54,6 +54,9 @@ func NewAPI(db *database.Database) *API {
 }
 
 func (api *API) RegisterRoutes(r chi.Router) {
+	r.Use(http.NewCrossOriginProtection().Handler)
+	loginLimit := (&loginLimiter{clients: make(map[string]loginWindow)}).middleware
+
 	// Serve static files (public)
 	fileServer := http.FileServer(http.Dir("static"))
 	r.Handle("/static/*", http.StripPrefix("/static/", fileServer))
@@ -61,8 +64,8 @@ func (api *API) RegisterRoutes(r chi.Router) {
 	// Public routes
 	r.Get("/health", api.healthCheck)
 	r.Get("/login", api.loginPage)
-	r.Post("/login", api.handleLogin)
-	r.Get("/logout", api.handleLogout)
+	r.With(loginLimit).Post("/login", api.handleLogin)
+	r.Post("/logout", api.handleLogout)
 
 	// Protected Web UI routes (require authentication)
 	r.Group(func(r chi.Router) {
@@ -129,7 +132,7 @@ func (api *API) RegisterRoutes(r chi.Router) {
 	// API v1
 	r.Route("/api/v1", func(r chi.Router) {
 		// Auth endpoint (public)
-		r.Post("/auth/login", api.login)
+		r.With(loginLimit).Post("/auth/login", api.login)
 		
 		// Agent endpoints (protected with API key authentication)
 		r.Group(func(r chi.Router) {

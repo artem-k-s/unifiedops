@@ -67,9 +67,12 @@ func (s *AuthService) Login(ctx context.Context, username, password, ipAddress, 
 	session := &database.Session{
 		UserID:       user.ID,
 		SessionToken: sessionToken,
-		IPAddress:    &ipAddress,
 		UserAgent:    &userAgent,
 		ExpiresAt:    time.Now().Add(SessionDuration),
+	}
+
+	if ipAddress != "" {
+		session.IPAddress = &ipAddress
 	}
 
 	if err := s.db.CreateSession(ctx, session); err != nil {
@@ -102,14 +105,16 @@ func (s *AuthService) ValidateSession(ctx context.Context, sessionToken string) 
 		return nil, ErrSessionExpired
 	}
 
-	// Update last activity
-	s.db.UpdateSessionActivity(ctx, sessionToken)
-
 	// Get user
 	user, err := s.db.GetUserByID(ctx, session.UserID)
 	if err != nil {
 		return nil, err
 	}
+
+	if user.Status != "active" {
+		return nil, ErrUnauthorized
+	}
+	_ = s.db.UpdateSessionActivity(ctx, sessionToken)
 
 	return user, nil
 }
@@ -158,27 +163,27 @@ func GetSessionFromRequest(r *http.Request) string {
 }
 
 // SetSessionCookie sets session cookie in response
-func SetSessionCookie(w http.ResponseWriter, sessionToken string, expires time.Time) {
+func SetSessionCookie(w http.ResponseWriter, r *http.Request, sessionToken string, expires time.Time) {
 	http.SetCookie(w, &http.Cookie{
 		Name:     SessionCookieName,
 		Value:    sessionToken,
 		Path:     "/",
 		Expires:  expires,
 		HttpOnly: true,
-		Secure:   false, // Set to true in production with HTTPS
+		Secure:   r.TLS != nil,
 		SameSite: http.SameSiteLaxMode,
 	})
 }
 
 // ClearSessionCookie removes session cookie
-func ClearSessionCookie(w http.ResponseWriter) {
+func ClearSessionCookie(w http.ResponseWriter, r *http.Request) {
 	http.SetCookie(w, &http.Cookie{
 		Name:     SessionCookieName,
 		Value:    "",
 		Path:     "/",
 		MaxAge:   -1,
 		HttpOnly: true,
-		Secure:   false, // Set to true in production with HTTPS
+		Secure:   r.TLS != nil,
 		SameSite: http.SameSiteLaxMode,
 	})
 }

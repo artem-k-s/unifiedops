@@ -4,11 +4,11 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"html/template"
 	"log"
 	"net/http"
 	"path/filepath"
-	"strings"
 
 	"github.com/ai-devops/control-plane/internal/auth"
 	"github.com/ai-devops/control-plane/internal/database"
@@ -105,23 +105,28 @@ func (api *API) loginPage(w http.ResponseWriter, r *http.Request) {
 }
 
 func (api *API) handleLogin(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
 	if r.Method != http.MethodPost {
 		http.Redirect(w, r, "/login", http.StatusSeeOther)
 		return
 	}
 
-	username := r.FormValue("username")
-	password := r.FormValue("password")
+	r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
+	if err := r.ParseForm(); err != nil {
+		var limitError *http.MaxBytesError
+		if errors.As(err, &limitError) {
+			http.Error(w, "Login request is too large", http.StatusRequestEntityTooLarge)
+			return
+		}
+		http.Error(w, "Invalid login form", http.StatusBadRequest)
+		return
+	}
+	username := r.PostForm.Get("username")
+	password := r.PostForm.Get("password")
 
 	if username == "" || password == "" {
 		http.Redirect(w, r, "/login?error=missing_credentials", http.StatusSeeOther)
 		return
-	}
-
-	// Extract IP address (remove port)
-	ipAddress := r.RemoteAddr
-	if idx := strings.LastIndex(ipAddress, ":"); idx != -1 {
-		ipAddress = ipAddress[:idx]
 	}
 
 	// Authenticate
@@ -129,7 +134,7 @@ func (api *API) handleLogin(w http.ResponseWriter, r *http.Request) {
 		r.Context(),
 		username,
 		password,
-		ipAddress,
+		remoteIP(r.RemoteAddr),
 		r.UserAgent(),
 	)
 
@@ -140,7 +145,7 @@ func (api *API) handleLogin(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Set session cookie
-	auth.SetSessionCookie(w, session.SessionToken, session.ExpiresAt)
+	auth.SetSessionCookie(w, r, session.SessionToken, session.ExpiresAt)
 
 	// Log audit event
 	log.Printf("User %s (%s) logged in successfully", user.Username, user.Role)
@@ -149,12 +154,16 @@ func (api *API) handleLogin(w http.ResponseWriter, r *http.Request) {
 }
 
 func (api *API) handleLogout(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
 	sessionToken := auth.GetSessionFromRequest(r)
 	if sessionToken != "" {
-		api.authService.Logout(r.Context(), sessionToken)
+		if err := api.authService.Logout(r.Context(), sessionToken); err != nil {
+			http.Error(w, "Failed to end session", http.StatusInternalServerError)
+			return
+		}
 	}
 
-	auth.ClearSessionCookie(w)
+	auth.ClearSessionCookie(w, r)
 	http.Redirect(w, r, "/login", http.StatusSeeOther)
 }
 
@@ -311,10 +320,12 @@ func (api *API) handleLogoutAll(w http.ResponseWriter, r *http.Request) {
 	// Delete all sessions for this user
 	if err := api.db.DeleteUserSessions(r.Context(), user.ID); err != nil {
 		log.Printf("Error deleting user sessions: %v", err)
+		http.Error(w, "Failed to end sessions", http.StatusInternalServerError)
+		return
 	}
 
 	// Clear cookie
-	auth.ClearSessionCookie(w)
+	auth.ClearSessionCookie(w, r)
 
 	// Redirect to login
 	http.Redirect(w, r, "/login?message=all_sessions_logged_out", http.StatusSeeOther)

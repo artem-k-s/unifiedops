@@ -74,6 +74,8 @@ services:
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
       OTEL_SERVICE_NAME: ai-devops-control-plane
       # TLS/mTLS Configuration
+      PRODUCTION: "${PRODUCTION:-false}"
+      CORS_ALLOWED_ORIGINS: "${CORS_ALLOWED_ORIGINS:-}"
       ENABLE_TLS: "true"    # Set to "true" to enable TLS
       ENABLE_MTLS: "true"   # Set to "true" to enable mTLS for agents
       TLS_CERT_FILE: /certs/server/server.pem

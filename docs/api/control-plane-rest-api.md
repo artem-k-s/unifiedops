@@ -14,6 +14,8 @@
 
 ## Authentication
 
+Веб-интерфейс создаёт cookie-сессию через `POST /login` с формой `application/x-www-form-urlencoded`. Выход через `POST /logout` завершает сессию и очищает cookie. Запросы изменения от другого origin отклоняются с кодом `403`. При превышении лимита входа ответ `429` содержит `Retry-After`. [Настройки Control Plane](../security/PRODUCTION-SECURITY.md#настройки-control-plane)
+
 ### POST /auth/login
 
 Аутентификация пользователя.

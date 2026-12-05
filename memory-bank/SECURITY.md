@@ -2,7 +2,11 @@
 
 **Статус:** BLOCKED for production use until critical findings are addressed and verified.
 
-## 1. Подтверждённые code-level findings
+## Защита Control Plane, 2026-12-05
+
+Реализованы требования TLS и mTLS в production, Secure-cookie по HTTPS, точный список CORS, защита браузерных запросов от CSRF и лимиты входа. Режим разработки сохраняет настраиваемый транспорт. [Настройки Control Plane](../docs/security/PRODUCTION-SECURITY.md#настройки-control-plane)
+
+## 1. Выводы исходного аудита
 ### Critical
 - `infra-agent-go/internal/executor/executor.go` выполняет произвольные строки через `sh -c` / PowerShell `-Command`.
 - `infra-agent-go/internal/commands/processor.go` использует hardcoded fallback API key, если переменная окружения отсутствует.

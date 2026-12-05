@@ -1,3 +1,7 @@
+## Защита Control Plane, 2026-12-05
+
+- **IMPLEMENTED** — TLS и mTLS как условие production-старта, HSTS, точный список CORS, Secure-cookie, CSRF-защита, POST-выход и ограничение входа. Проверки проходят со свежей БД и включённым production-режимом. [Настройки Control Plane](../docs/security/PRODUCTION-SECURITY.md#настройки-control-plane)
+
 ## Граф активов, 2026-12-05
 
 - **IMPLEMENTED** — граф агентских хостов, служб и установленных пакетов. Сохранение атомарно со снимком. UUID сохраняются при повторном обнаружении, а частичный отчёт сохраняет дату предыдущего наблюдения. [ADR-0004](decisions/ADR-0004-agent-asset-graph.md)
