@@ -41,6 +41,7 @@ func inventorySnapshot(ctx context.Context, agentID, dockerSocket string) (*agen
 	var collectors sync.WaitGroup
 	collectors.Go(func() { report.ServiceInventory = collectServiceInventory(ctx) })
 	collectors.Go(func() { report.PackageInventory = collectPackageInventory(ctx) })
+	collectors.Go(func() { report.NetworkInventory = collectNetworkInventory(ctx) })
 	if dockerSocket != "" {
 		collectors.Go(func() { report.DockerInventory = collectDockerInventory(ctx, dockerSocket) })
 	}
@@ -80,6 +81,22 @@ func collectPackageInventory(ctx context.Context) *agentv1.PackageInventory {
 	for _, pkg := range packages {
 		inventory.Packages = append(inventory.Packages, &agentv1.InstalledPackage{
 			Name: pkg.Name, Version: pkg.Version, Architecture: pkg.Architecture, Source: pkg.Source,
+		})
+	}
+	return inventory
+}
+
+func collectNetworkInventory(ctx context.Context) *agentv1.NetworkInventory {
+	interfaces, err := discovery.DiscoverNetworkInterfaces(ctx)
+	if err != nil {
+		log.Printf("Network interface inventory unavailable: %v", err)
+		return nil
+	}
+	inventory := &agentv1.NetworkInventory{Interfaces: make([]*agentv1.LocalNetworkInterface, 0, len(interfaces))}
+	for _, adapter := range interfaces {
+		inventory.Interfaces = append(inventory.Interfaces, &agentv1.LocalNetworkInterface{
+			Name: adapter.Name, HardwareAddress: adapter.HardwareAddress, Mtu: int32(adapter.MTU),
+			Up: adapter.Up, Addresses: adapter.Addresses,
 		})
 	}
 	return inventory

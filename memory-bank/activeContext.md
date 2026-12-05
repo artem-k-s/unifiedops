@@ -27,7 +27,7 @@
 **Инвентаризация агента, 2026-12-04**
 
 - Agent передаёт ОС, CPU и память по mTLS. Control Plane хранит последний снимок в PostgreSQL и выдаёт его через REST в пределах текущей области доступа агента. [Контракт REST](../docs/api/control-plane-rest-api.md#get-agentsidinventory)
-- Агент добавляет к снимку службы Linux и Windows, а также пакеты dpkg, RPM и системные приложения из реестра Windows. [План тестирования](../docs/development/TEST_PLAN.md)
+- Агент добавляет к снимку службы Linux и Windows, установленные пакеты и сведения о локальных сетевых интерфейсах. [План тестирования](../docs/development/TEST_PLAN.md)
 
 **Регистрация и heartbeat, 2026-12-04**
 
