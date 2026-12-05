@@ -88,3 +88,35 @@ func (api *API) getTrivySummary(w http.ResponseWriter, r *http.Request) {
 	}
 	respondJSON(w, http.StatusOK, summary)
 }
+
+func (api *API) webImageSecurity(w http.ResponseWriter, r *http.Request) {
+	user := auth.GetUserFromContext(r.Context())
+	organizations, err := api.visibleOrganizations(r.Context(), user)
+	if err != nil {
+		http.Error(w, "Failed to load organizations", http.StatusInternalServerError)
+		return
+	}
+	var organizationID *string
+	selected := r.URL.Query().Get("organization_id")
+	if selected != "" {
+		for _, organization := range organizations {
+			if organization.ID == selected {
+				organizationID = &organization.ID
+				break
+			}
+		}
+		if organizationID == nil {
+			http.NotFound(w, r)
+			return
+		}
+	}
+	summary, err := api.db.GetTrivySummary(r.Context(), user.TenantID, organizationID, readViewerID(user))
+	if err != nil {
+		http.Error(w, "Failed to load image security", http.StatusInternalServerError)
+		return
+	}
+	api.renderTemplate(w, "image-security", map[string]any{
+		"Title": "Image Security", "PageTitle": "Image Security", "Active": "image-security", "User": user,
+		"Organizations": organizations, "SelectedOrganization": selected, "Summary": summary,
+	})
+}

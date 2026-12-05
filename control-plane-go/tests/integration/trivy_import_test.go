@@ -108,20 +108,13 @@ func testTrivyImport(t *testing.T, env *TestEnvironment, agentID, tenant, org, a
 	}
 
 	summary := readSummary(viewer, "?organization_id="+org, http.StatusOK)
-	var counts map[string]int
-	if err := json.Unmarshal(summary.Severity, &counts); err != nil {
-		t.Fatal(err)
-	}
-	var ranked []security.Finding
-	if err := json.Unmarshal(summary.Findings, &ranked); err != nil {
-		t.Fatal(err)
-	}
-	if summary.ImageAssets != 1 || summary.ScannedImages != 1 || counts["critical"] != 2 || counts["medium"] != 1 ||
+	counts, ranked := summary.Severity, summary.Findings
+	if summary.ImageAssets != 1 || summary.ScannedImages != 1 || counts.Critical != 2 || counts.Medium != 1 ||
 		len(ranked) != 3 || ranked[0].VulnerabilityID != "CVE-HAS-FIX" || ranked[2].VulnerabilityID != "CVE-TEST" {
 		t.Fatalf("unexpected scan coverage or prioritization: %+v, %+v", counts, ranked)
 	}
 	if summary := readSummary(outsider, "", http.StatusOK); summary.ImageAssets != 0 || summary.ScannedImages != 0 ||
-		string(summary.Findings) != "[]" {
+		len(summary.Findings) != 0 {
 		t.Fatal("summary returned another organization's findings")
 	}
 	readSummary(outsider, "?organization_id="+org, http.StatusNotFound)
@@ -133,7 +126,7 @@ func testTrivyImport(t *testing.T, env *TestEnvironment, agentID, tenant, org, a
 	if err := json.Unmarshal(data, &stored); err != nil || stored.ImageDigest != manifestDigest || string(stored.Findings) != "[]" {
 		t.Fatalf("clean qualified scan did not replace previous findings: %v", err)
 	}
-	if summary := readSummary(viewer, "", http.StatusOK); summary.ScannedImages != 1 || string(summary.Findings) != "[]" {
+	if summary := readSummary(viewer, "", http.StatusOK); summary.ScannedImages != 1 || len(summary.Findings) != 0 {
 		t.Fatal("summary did not reflect clean scan")
 	}
 	var audited int

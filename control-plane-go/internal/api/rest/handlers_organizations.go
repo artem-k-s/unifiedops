@@ -1,6 +1,7 @@
 package rest
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"regexp"
@@ -18,35 +19,33 @@ func (api *API) listOrganizations(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	orgs, err := api.visibleOrganizations(r.Context(), user)
+	if err != nil {
+		respondError(w, http.StatusInternalServerError, "Failed to list organizations")
+		return
+	}
+	respondJSON(w, http.StatusOK, map[string]interface{}{"data": orgs})
+}
+
+func (api *API) visibleOrganizations(ctx context.Context, user *database.User) ([]*database.Organization, error) {
+	if user.Role == auth.RoleAdmin {
+		return api.db.ListOrganizations(ctx, user.TenantID)
+	}
+	userOrgs, err := api.db.GetUserOrganizations(ctx, user.ID)
+	if err != nil {
+		return nil, err
+	}
 	var orgs []*database.Organization
-	var err error
-
-	// Admin sees all organizations
-	if user.Role == "admin" {
-		orgs, err = api.db.ListOrganizations(r.Context(), user.TenantID)
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-			return
+	for _, membership := range userOrgs {
+		if membership.Status != "active" {
+			continue
 		}
-	} else {
-		// Regular users see only their organizations
-		userOrgs, errUser := api.db.GetUserOrganizations(r.Context(), user.ID)
-		if errUser != nil {
-			http.Error(w, errUser.Error(), http.StatusInternalServerError)
-			return
-		}
-
-		// Convert to Organization objects
-		for _, uo := range userOrgs {
-			org, errOrg := api.db.GetOrganizationByID(r.Context(), uo.OrganizationID)
-			if errOrg == nil && uo.Status == "active" && org.TenantID == user.TenantID && org.Status == "active" {
-				orgs = append(orgs, org)
-			}
+		org, err := api.db.GetOrganizationByID(ctx, membership.OrganizationID)
+		if err == nil && org.TenantID == user.TenantID && org.Status == "active" {
+			orgs = append(orgs, org)
 		}
 	}
-
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]interface{}{"data": orgs})
+	return orgs, nil
 }
 
 func (api *API) createOrganization(w http.ResponseWriter, r *http.Request) {

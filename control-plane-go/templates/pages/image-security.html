@@ -1,0 +1,66 @@
+{{define "content"}}
+<form method="get" action="/security/images" class="row align-items-end g-2 mb-4">
+    <div class="col-sm-8 col-md-5 col-lg-4">
+        <label class="form-label" for="security-organization">Organization</label>
+        <select class="form-select" id="security-organization" name="organization_id">
+            <option value="">All accessible organizations</option>
+            {{range .Organizations}}
+            <option value="{{.ID}}"{{if eq $.SelectedOrganization .ID}} selected{{end}}>{{.Name}}</option>
+            {{end}}
+        </select>
+    </div>
+    <div class="col-auto">
+        <button type="submit" class="btn btn-primary">Apply</button>
+    </div>
+</form>
+
+<section class="stat-card" aria-labelledby="image-coverage">
+    <h5 id="image-coverage">Scan coverage</h5>
+    <p class="mb-3"><strong>{{.Summary.ScannedImages}} of {{.Summary.ImageAssets}}</strong> inventory images have a Trivy report.</p>
+    <dl class="d-flex flex-wrap gap-3 mb-0">
+        <div><dt>Critical</dt><dd class="text-danger mb-0">{{.Summary.Severity.Critical}}</dd></div>
+        <div><dt>High</dt><dd class="mb-0">{{.Summary.Severity.High}}</dd></div>
+        <div><dt>Medium</dt><dd class="mb-0">{{.Summary.Severity.Medium}}</dd></div>
+        <div><dt>Low</dt><dd class="mb-0">{{.Summary.Severity.Low}}</dd></div>
+        <div><dt>Unknown</dt><dd class="mb-0">{{.Summary.Severity.Unknown}}</dd></div>
+    </dl>
+</section>
+
+<section class="stat-card" aria-labelledby="image-priority">
+    <h5 id="image-priority">Priority findings</h5>
+    {{if .Summary.Findings}}
+    <div class="overflow-auto">
+        <table class="table table-hover align-middle mb-0">
+            <thead>
+                <tr>
+                    <th scope="col">Severity</th>
+                    <th scope="col">Finding</th>
+                    <th scope="col">Package</th>
+                    <th scope="col">Installed</th>
+                    <th scope="col">Fixed</th>
+                    <th scope="col">Image</th>
+                    <th scope="col">Imported (UTC)</th>
+                </tr>
+            </thead>
+            <tbody>
+                {{range .Summary.Findings}}
+                <tr>
+                    <td>{{if eq .Severity "CRITICAL"}}<span class="badge bg-danger">{{.Severity}}</span>{{else}}{{.Severity}}{{end}}</td>
+                    <td class="text-break"><code>{{.VulnerabilityID}}</code></td>
+                    <td class="text-break">{{.Package}}</td>
+                    <td class="text-break">{{.InstalledVersion}}</td>
+                    <td class="text-break">{{if .FixedVersion}}{{.FixedVersion}}{{else}}—{{end}}</td>
+                    <td class="text-break"><a href="/agents/{{.AgentID}}">{{.ImageName}}</a></td>
+                    <td><time datetime="{{.ImportedAt.UTC.Format "2006-01-02T15:04:05Z"}}">{{.ImportedAt.UTC.Format "2006-01-02 15:04"}}</time></td>
+                </tr>
+                {{end}}
+            </tbody>
+        </table>
+    </div>
+    {{else if eq .Summary.ScannedImages 0}}
+    <p class="mb-0 text-muted">No Trivy reports have been imported for these images.</p>
+    {{else}}
+    <p class="mb-0 text-muted">The imported reports contain no package findings.</p>
+    {{end}}
+</section>
+{{end}}

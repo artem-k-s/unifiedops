@@ -60,6 +60,7 @@
         <ul class="sidebar-menu">
             <li><a href="/" class="{{if eq .Active "dashboard"}}active{{end}}"><i class="fas fa-home"></i> Dashboard</a></li>
             <li><a href="/agents" class="{{if eq .Active "agents"}}active{{end}}"><i class="fas fa-server"></i> Agents</a></li>
+            <li><a href="/security/images" {{if eq .Active "image-security"}}class="active" aria-current="page"{{end}}><i class="fas fa-shield-alt"></i> Image Security</a></li>
             <li><a href="/metrics" class="{{if eq .Active "metrics"}}active{{end}}"><i class="fas fa-chart-line"></i> Metrics</a></li>
             <li><a href="/salt" class="{{if eq .Active "salt"}}active{{end}}"><i class="fas fa-terminal"></i> Salt Stack</a></li>
             <li><a href="/settings" class="{{if eq .Active "settings"}}active{{end}}"><i class="fas fa-cog"></i> Settings</a></li>
