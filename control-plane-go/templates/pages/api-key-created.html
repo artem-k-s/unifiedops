@@ -1,0 +1,9 @@
+{{define "content"}}
+<main class="container py-4">
+    <h1 class="h3">API key created</h1>
+    <p>Save this key now. The key is available in this response only.</p>
+    <label for="issued-api-key" class="form-label">Organization API key</label>
+    <input class="form-control font-monospace mb-3" id="issued-api-key" value="{{.IssuedKey}}" readonly>
+    <a class="btn btn-primary" href="/settings#apikeys">Back to API keys</a>
+</main>
+{{end}}

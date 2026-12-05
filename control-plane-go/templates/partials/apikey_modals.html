@@ -19,10 +19,8 @@
                     </div>
                     <div class="mb-3">
                         <label class="form-label">Organization</label>
-                        <select class="form-select" name="organization_id">
-                            {{if eq $.User.Role "admin"}}
-                            <option value="">Global (all organizations)</option>
-                            {{end}}
+                        <select class="form-select" name="organization_id" required>
+                            <option value="">Select an organization</option>
                             {{range $.Organizations}}
                             <option value="{{.ID}}">{{.Name}}</option>
                             {{end}}
@@ -30,7 +28,7 @@
                         <small class="text-muted">Organization-scoped keys can only access that organization's resources</small>
                     </div>
                     <div class="mb-3">
-                        <label class="form-label">Expires At</label>
+                        <label class="form-label">Expires At (UTC)</label>
                         <input type="datetime-local" class="form-control" name="expires_at">
                         <small class="text-muted">Leave empty for no expiration</small>
                     </div>
@@ -55,11 +53,5 @@ function revokeKey(id, name) {
     }
 }
 
-function copyToClipboard() {
-    const input = document.getElementById('newApiKey');
-    input.select();
-    document.execCommand('copy');
-    alert('API Key copied to clipboard!');
-}
 </script>
 {{end}}

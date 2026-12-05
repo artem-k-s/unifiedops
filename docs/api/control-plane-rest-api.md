@@ -16,6 +16,10 @@
 
 Веб-интерфейс создаёт cookie-сессию через `POST /login` с формой `application/x-www-form-urlencoded`. Выход через `POST /logout` завершает сессию и очищает cookie. Запросы изменения от другого origin отклоняются с кодом `403`. При превышении лимита входа ответ `429` содержит `Retry-After`. [Настройки Control Plane](../security/PRODUCTION-SECURITY.md#настройки-control-plane)
 
+### API-ключи организации
+
+Администратор выпускает ключ через `POST /api/v1/api-keys`. Передайте `name`, `organization_id` своего tenant и при необходимости `description` и `expires_at` в RFC 3339. Значение `key` доступно в ответе создания. `GET /api/v1/api-keys` возвращает метаданные своего tenant, а `DELETE /api/v1/api-keys/:id` отзывает ключ этого tenant.
+
 ### POST /auth/login
 
 Аутентификация пользователя.

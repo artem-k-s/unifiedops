@@ -446,31 +446,19 @@ CREATE TABLE IF NOT EXISTS api_keys (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     tenant_id UUID NOT NULL REFERENCES tenants(id),
     organization_id UUID REFERENCES organizations(id),
-    key VARCHAR(255) UNIQUE NOT NULL,
+    key_hash BYTEA NOT NULL CHECK (octet_length(key_hash) = 32),
     name VARCHAR(255) NOT NULL,
     description TEXT,
     status VARCHAR(50) NOT NULL DEFAULT 'active',
-    expires_at TIMESTAMP,
+    expires_at TIMESTAMPTZ,
     created_by UUID REFERENCES users(id),
     created_at TIMESTAMP NOT NULL DEFAULT NOW(),
-    last_used_at TIMESTAMP
+    last_used_at TIMESTAMPTZ
 );
 
-CREATE INDEX IF NOT EXISTS idx_api_keys_key ON api_keys(key);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_api_keys_key_hash ON api_keys(key_hash);
 CREATE INDEX IF NOT EXISTS idx_api_keys_status ON api_keys(status);
 CREATE INDEX IF NOT EXISTS idx_api_keys_organization_id ON api_keys(organization_id);
-
--- Insert default API key for agents
-INSERT INTO api_keys (tenant_id, key, name, description, status, created_by)
-VALUES (
-    '00000000-0000-0000-0000-000000000001',
-    'aidevops_default_agent_key_change_me_in_production',
-    'Default Agent API Key',
-    'Default API key for agent authentication. Change this in production!',
-    'active',
-    (SELECT id FROM users WHERE username = 'admin' LIMIT 1)
-)
-ON CONFLICT (key) DO NOTHING;
 
 -- Create user_organizations table (many-to-many relationship)
 CREATE TABLE IF NOT EXISTS user_organizations (

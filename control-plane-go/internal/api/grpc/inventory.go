@@ -12,7 +12,7 @@ import (
 )
 
 func (s *Server) ReportInventory(ctx context.Context, req *pb.InventoryReport) (*pb.InventoryResponse, error) {
-	apiKey, publicKeyHash, err := enrollmentIdentity(ctx)
+	apiKeyHash, publicKeyHash, err := enrollmentIdentity(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -57,13 +57,14 @@ func (s *Server) ReportInventory(ctx context.Context, req *pb.InventoryReport) (
 		SELECT EXISTS (SELECT 1 FROM target), EXISTS (SELECT 1 FROM saved)
 	`
 	var authorized, saved bool
-	err = s.db.Pool.QueryRow(ctx, query, apiKey, id.String(), publicKeyHash, collectedAt.AsTime(), report).Scan(&authorized, &saved)
+	err = s.db.Pool.QueryRow(ctx, query, apiKeyHash, id.String(), publicKeyHash, collectedAt.AsTime(), report).Scan(&authorized, &saved)
 	if err != nil {
 		return nil, status.Error(codes.Internal, "Failed to save inventory")
 	}
 	if !authorized {
 		return nil, status.Error(codes.PermissionDenied, "Inventory reporting is not permitted")
 	}
+	s.recordEnrollmentKeyUse(ctx, apiKeyHash)
 	message := "Inventory is already current"
 	if saved {
 		message = "Inventory saved"
