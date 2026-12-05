@@ -204,3 +204,17 @@ test('agent inventory shows the missing snapshot and hides agents outside the vi
   await other.body?.cancel();
   assert.equal(other.status, 404);
 });
+
+test('image security filters reports to the viewer organization', async (t) => {
+  const cookie = await signIn(t, 'js-test-viewer');
+  const page = await authenticatedRequest(`/security/images?organization_id=${westOrg}`, cookie);
+  assert.equal(page.status, 200);
+  const html = await page.text();
+  assert.ok(html.includes(`value="${westOrg}" selected`));
+  assert.ok(!html.includes(`value="${eastOrg}"`));
+  assert.match(html, /No Trivy reports have been imported/);
+
+  const other = await authenticatedRequest(`/security/images?organization_id=${eastOrg}`, cookie);
+  await other.body?.cancel();
+  assert.equal(other.status, 404);
+});
