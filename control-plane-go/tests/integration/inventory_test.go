@@ -44,6 +44,37 @@ func testInventoryRoundTrip(t *testing.T, env *TestEnvironment, client, otherCli
 	}
 	readInventory(viewer, http.StatusNotFound)
 
+	type graphAsset struct {
+		ID         string    `json:"id"`
+		Kind       string    `json:"kind"`
+		Provider   string    `json:"provider"`
+		ObservedAt time.Time `json:"observed_at"`
+	}
+	type graphEdge struct {
+		Source string `json:"source_id"`
+		Target string `json:"target_id"`
+		Kind   string `json:"kind"`
+	}
+	type assetGraph struct {
+		AgentID       string       `json:"agent_id"`
+		Assets        []graphAsset `json:"assets"`
+		Relationships []graphEdge  `json:"relationships"`
+	}
+	readGraph := func(user *TestUser, want int) assetGraph {
+		t.Helper()
+		response := env.MakeAuthenticatedRequest(t, http.MethodGet, "/api/v1/agents/"+id+"/assets", user)
+		defer response.Body.Close()
+		AssertHTTPStatus(t, response, want)
+		var graph assetGraph
+		if want == http.StatusOK {
+			if err := json.NewDecoder(response.Body).Decode(&graph); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return graph
+	}
+	readGraph(viewer, http.StatusNotFound)
+
 	observedAt := time.Now().UTC().Truncate(time.Microsecond)
 	report := &pb.InventoryReport{
 		AgentId: id, CollectedAt: timestamppb.New(observedAt),
@@ -78,6 +109,25 @@ func testInventoryRoundTrip(t *testing.T, env *TestEnvironment, client, otherCli
 	initial := readInventory(viewer, http.StatusOK)
 	readInventory(otherViewer, http.StatusNotFound)
 	readInventory(externalViewer, http.StatusNotFound)
+	initialGraph := readGraph(viewer, http.StatusOK)
+	readGraph(otherViewer, http.StatusNotFound)
+	readGraph(externalViewer, http.StatusNotFound)
+	if initialGraph.AgentID != id || len(initialGraph.Assets) != 3 || len(initialGraph.Relationships) != 2 {
+		t.Fatalf("unexpected initial asset graph: %+v", initialGraph)
+	}
+	assetIDs := make(map[string]string)
+	for _, asset := range initialGraph.Assets {
+		if asset.Provider != "agent" || !asset.ObservedAt.Equal(observedAt) {
+			t.Fatalf("unexpected provenance: %+v", asset)
+		}
+		assetIDs[asset.Kind] = asset.ID
+	}
+	targetKinds := map[string]string{"hosts_service": "service", "has_installed_package": "installed_package"}
+	for _, edge := range initialGraph.Relationships {
+		if edge.Source != assetIDs["host"] || edge.Target != assetIDs[targetKinds[edge.Kind]] {
+			t.Fatalf("unexpected typed relationship: %+v", edge)
+		}
+	}
 
 	report.Hardware.CpuCount = 99
 	for _, observed := range []time.Time{observedAt, observedAt.Add(-time.Hour)} {
@@ -109,14 +159,30 @@ func testInventoryRoundTrip(t *testing.T, env *TestEnvironment, client, otherCli
 	}
 
 	report.Hardware.CpuCount = 8
-	report.ServiceInventory = &pb.ServiceInventory{}
-	report.PackageInventory = &pb.PackageInventory{}
+	firstServices, firstPackages := report.ServiceInventory, report.PackageInventory
+	report.ServiceInventory, report.PackageInventory = nil, nil
 	report.CollectedAt = timestamppb.New(observedAt.Add(time.Second))
 	if _, err := client.ReportInventory(ownerCtx, report); err != nil {
 		t.Fatal(err)
 	}
+	partialGraph := readGraph(viewer, http.StatusOK)
+	if len(partialGraph.Assets) != 3 || len(partialGraph.Relationships) != 2 {
+		t.Fatalf("partial snapshot retired known assets: %+v", partialGraph)
+	}
+	for _, asset := range partialGraph.Assets {
+		if asset.Kind != "host" && !asset.ObservedAt.Equal(observedAt) {
+			t.Fatalf("partial snapshot refreshed an unobserved asset: %+v", asset)
+		}
+	}
+
+	report.ServiceInventory = &pb.ServiceInventory{}
+	report.PackageInventory = &pb.PackageInventory{}
+	report.CollectedAt = timestamppb.New(observedAt.Add(2 * time.Second))
+	if _, err := client.ReportInventory(ownerCtx, report); err != nil {
+		t.Fatal(err)
+	}
 	updated := readInventory(viewer, http.StatusOK)
-	if !updated.CollectedAt.Equal(observedAt.Add(time.Second)) {
+	if !updated.CollectedAt.Equal(observedAt.Add(2 * time.Second)) {
 		t.Fatalf("newer snapshot did not replace previous snapshot: %v", updated.CollectedAt)
 	}
 	if err := protojson.Unmarshal(updated.Report, &payload); err != nil {
@@ -128,11 +194,31 @@ func testInventoryRoundTrip(t *testing.T, env *TestEnvironment, client, otherCli
 	if payload.GetPackageInventory() == nil || len(payload.GetPackageInventory().GetPackages()) != 0 {
 		t.Fatalf("expected the successful empty package collection to be retained: %s", updated.Report)
 	}
+	emptyGraph := readGraph(viewer, http.StatusOK)
+	if len(emptyGraph.Assets) != 1 || emptyGraph.Assets[0].ID != assetIDs["host"] || len(emptyGraph.Relationships) != 0 {
+		t.Fatalf("empty snapshot did not retire previous assets and hide their relationships: %+v", emptyGraph)
+	}
+	report.ServiceInventory, report.PackageInventory = firstServices, firstPackages
+	report.CollectedAt = timestamppb.New(observedAt.Add(3 * time.Second))
+	if _, err := client.ReportInventory(ownerCtx, report); err != nil {
+		t.Fatal(err)
+	}
+	restoredGraph := readGraph(viewer, http.StatusOK)
+	if len(restoredGraph.Assets) != 3 || len(restoredGraph.Relationships) != 2 {
+		t.Fatalf("restored snapshot omitted known assets: %+v", restoredGraph)
+	}
+	for _, asset := range restoredGraph.Assets {
+		if asset.ID != assetIDs[asset.Kind] {
+			t.Fatalf("restored asset received a different ID: %+v", asset)
+		}
+	}
 	if _, err := env.DB.Pool.Exec(ownerCtx, "UPDATE agents SET organization_id = $1 WHERE id = $2", otherOrg, id); err != nil {
 		t.Fatal(err)
 	}
 	readInventory(viewer, http.StatusNotFound)
 	readInventory(otherViewer, http.StatusNotFound)
+	readGraph(viewer, http.StatusNotFound)
+	readGraph(otherViewer, http.StatusNotFound)
 	report.CollectedAt = timestamppb.New(observedAt)
 	report.ServiceInventory = nil
 	report.PackageInventory = nil
@@ -141,6 +227,11 @@ func testInventoryRoundTrip(t *testing.T, env *TestEnvironment, client, otherCli
 		t.Fatalf("save first report for new organization: %v, %v", result, err)
 	}
 	moved := readInventory(otherViewer, http.StatusOK)
+	movedGraph := readGraph(otherViewer, http.StatusOK)
+	if len(movedGraph.Assets) != 1 || movedGraph.Assets[0].ID == assetIDs["host"] || len(movedGraph.Relationships) != 0 {
+		t.Fatalf("unexpected graph after organization change: %+v", movedGraph)
+	}
+	readGraph(viewer, http.StatusNotFound)
 	if err := protojson.Unmarshal(moved.Report, &payload); err != nil {
 		t.Fatal(err)
 	}
