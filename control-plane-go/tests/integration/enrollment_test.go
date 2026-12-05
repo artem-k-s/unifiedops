@@ -151,6 +151,9 @@ func TestAgentEnrollmentScope(t *testing.T) {
 		testInventoryRoundTrip(t, env, client, secondClient, first.GetAgentId(),
 			withKey(key), withKey(otherKey), withKey(externalKey), tenant, org, otherOrg, externalTenant, externalOrg)
 	})
+	t.Run("docker inventory", func(t *testing.T) {
+		testDockerInventoryRoundTrip(t, env, client, withKey(key), first.GetAgentId(), tenant, org)
+	})
 	if _, err := env.DB.Pool.Exec(ctx, "UPDATE api_keys SET status = 'revoked' WHERE key = $1", key); err != nil {
 		t.Fatal("could not revoke fixture API key")
 	}

@@ -395,6 +395,7 @@ type InventoryReport struct {
 	// Presence distinguishes a successful empty enumeration from a collection failure.
 	ServiceInventory *ServiceInventory `protobuf:"bytes,8,opt,name=service_inventory,json=serviceInventory,proto3" json:"service_inventory,omitempty"`
 	PackageInventory *PackageInventory `protobuf:"bytes,9,opt,name=package_inventory,json=packageInventory,proto3" json:"package_inventory,omitempty"`
+	DockerInventory  *DockerInventory  `protobuf:"bytes,10,opt,name=docker_inventory,json=dockerInventory,proto3" json:"docker_inventory,omitempty"`
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
 }
@@ -467,6 +468,13 @@ func (x *InventoryReport) GetServiceInventory() *ServiceInventory {
 func (x *InventoryReport) GetPackageInventory() *PackageInventory {
 	if x != nil {
 		return x.PackageInventory
+	}
+	return nil
+}
+
+func (x *InventoryReport) GetDockerInventory() *DockerInventory {
+	if x != nil {
+		return x.DockerInventory
 	}
 	return nil
 }
@@ -899,6 +907,278 @@ func (x *InstalledPackage) GetSource() string {
 	return ""
 }
 
+type DockerInventory struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Engine        *DockerEngine          `protobuf:"bytes,1,opt,name=engine,proto3" json:"engine,omitempty"`
+	Containers    []*DockerContainer     `protobuf:"bytes,2,rep,name=containers,proto3" json:"containers,omitempty"`
+	Images        []*DockerImage         `protobuf:"bytes,3,rep,name=images,proto3" json:"images,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DockerInventory) Reset() {
+	*x = DockerInventory{}
+	mi := &file_api_proto_agent_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DockerInventory) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DockerInventory) ProtoMessage() {}
+
+func (x *DockerInventory) ProtoReflect() protoreflect.Message {
+	mi := &file_api_proto_agent_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DockerInventory.ProtoReflect.Descriptor instead.
+func (*DockerInventory) Descriptor() ([]byte, []int) {
+	return file_api_proto_agent_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *DockerInventory) GetEngine() *DockerEngine {
+	if x != nil {
+		return x.Engine
+	}
+	return nil
+}
+
+func (x *DockerInventory) GetContainers() []*DockerContainer {
+	if x != nil {
+		return x.Containers
+	}
+	return nil
+}
+
+func (x *DockerInventory) GetImages() []*DockerImage {
+	if x != nil {
+		return x.Images
+	}
+	return nil
+}
+
+type DockerEngine struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	Version         string                 `protobuf:"bytes,1,opt,name=version,proto3" json:"version,omitempty"`
+	ApiVersion      string                 `protobuf:"bytes,2,opt,name=api_version,json=apiVersion,proto3" json:"api_version,omitempty"`
+	OperatingSystem string                 `protobuf:"bytes,3,opt,name=operating_system,json=operatingSystem,proto3" json:"operating_system,omitempty"`
+	Architecture    string                 `protobuf:"bytes,4,opt,name=architecture,proto3" json:"architecture,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *DockerEngine) Reset() {
+	*x = DockerEngine{}
+	mi := &file_api_proto_agent_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DockerEngine) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DockerEngine) ProtoMessage() {}
+
+func (x *DockerEngine) ProtoReflect() protoreflect.Message {
+	mi := &file_api_proto_agent_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DockerEngine.ProtoReflect.Descriptor instead.
+func (*DockerEngine) Descriptor() ([]byte, []int) {
+	return file_api_proto_agent_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *DockerEngine) GetVersion() string {
+	if x != nil {
+		return x.Version
+	}
+	return ""
+}
+
+func (x *DockerEngine) GetApiVersion() string {
+	if x != nil {
+		return x.ApiVersion
+	}
+	return ""
+}
+
+func (x *DockerEngine) GetOperatingSystem() string {
+	if x != nil {
+		return x.OperatingSystem
+	}
+	return ""
+}
+
+func (x *DockerEngine) GetArchitecture() string {
+	if x != nil {
+		return x.Architecture
+	}
+	return ""
+}
+
+type DockerContainer struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	Id             string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Names          []string               `protobuf:"bytes,2,rep,name=names,proto3" json:"names,omitempty"`
+	ImageId        string                 `protobuf:"bytes,3,opt,name=image_id,json=imageId,proto3" json:"image_id,omitempty"`
+	ImageReference string                 `protobuf:"bytes,4,opt,name=image_reference,json=imageReference,proto3" json:"image_reference,omitempty"`
+	State          string                 `protobuf:"bytes,5,opt,name=state,proto3" json:"state,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *DockerContainer) Reset() {
+	*x = DockerContainer{}
+	mi := &file_api_proto_agent_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DockerContainer) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DockerContainer) ProtoMessage() {}
+
+func (x *DockerContainer) ProtoReflect() protoreflect.Message {
+	mi := &file_api_proto_agent_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DockerContainer.ProtoReflect.Descriptor instead.
+func (*DockerContainer) Descriptor() ([]byte, []int) {
+	return file_api_proto_agent_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *DockerContainer) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *DockerContainer) GetNames() []string {
+	if x != nil {
+		return x.Names
+	}
+	return nil
+}
+
+func (x *DockerContainer) GetImageId() string {
+	if x != nil {
+		return x.ImageId
+	}
+	return ""
+}
+
+func (x *DockerContainer) GetImageReference() string {
+	if x != nil {
+		return x.ImageReference
+	}
+	return ""
+}
+
+func (x *DockerContainer) GetState() string {
+	if x != nil {
+		return x.State
+	}
+	return ""
+}
+
+type DockerImage struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	RepoTags      []string               `protobuf:"bytes,2,rep,name=repo_tags,json=repoTags,proto3" json:"repo_tags,omitempty"`
+	RepoDigests   []string               `protobuf:"bytes,3,rep,name=repo_digests,json=repoDigests,proto3" json:"repo_digests,omitempty"`
+	SizeBytes     int64                  `protobuf:"varint,4,opt,name=size_bytes,json=sizeBytes,proto3" json:"size_bytes,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DockerImage) Reset() {
+	*x = DockerImage{}
+	mi := &file_api_proto_agent_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DockerImage) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DockerImage) ProtoMessage() {}
+
+func (x *DockerImage) ProtoReflect() protoreflect.Message {
+	mi := &file_api_proto_agent_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DockerImage.ProtoReflect.Descriptor instead.
+func (*DockerImage) Descriptor() ([]byte, []int) {
+	return file_api_proto_agent_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *DockerImage) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *DockerImage) GetRepoTags() []string {
+	if x != nil {
+		return x.RepoTags
+	}
+	return nil
+}
+
+func (x *DockerImage) GetRepoDigests() []string {
+	if x != nil {
+		return x.RepoDigests
+	}
+	return nil
+}
+
+func (x *DockerImage) GetSizeBytes() int64 {
+	if x != nil {
+		return x.SizeBytes
+	}
+	return 0
+}
+
 var File_api_proto_agent_proto protoreflect.FileDescriptor
 
 const file_api_proto_agent_proto_rawDesc = "" +
@@ -940,14 +1220,16 @@ const file_api_proto_agent_proto_rawDesc = "" +
 	"\x06status\x18\x01 \x01(\tR\x06status\x12;\n" +
 	"\vserver_time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"serverTime\x12'\n" +
-	"\x0fnew_certificate\x18\x03 \x01(\tR\x0enewCertificate\"\xf3\x02\n" +
+	"\x0fnew_certificate\x18\x03 \x01(\tR\x0enewCertificate\"\xb9\x03\n" +
 	"\x0fInventoryReport\x12\x19\n" +
 	"\bagent_id\x18\x01 \x01(\tR\aagentId\x12=\n" +
 	"\fcollected_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\vcollectedAt\x12.\n" +
 	"\bhardware\x18\x03 \x01(\v2\x12.agent.v1.HardwareR\bhardware\x12D\n" +
 	"\x10operating_system\x18\x04 \x01(\v2\x19.agent.v1.OperatingSystemR\x0foperatingSystem\x12G\n" +
 	"\x11service_inventory\x18\b \x01(\v2\x1a.agent.v1.ServiceInventoryR\x10serviceInventory\x12G\n" +
-	"\x11package_inventory\x18\t \x01(\v2\x1a.agent.v1.PackageInventoryR\x10packageInventory\"\xa1\x01\n" +
+	"\x11package_inventory\x18\t \x01(\v2\x1a.agent.v1.PackageInventoryR\x10packageInventory\x12D\n" +
+	"\x10docker_inventory\x18\n" +
+	" \x01(\v2\x19.agent.v1.DockerInventoryR\x0fdockerInventory\"\xa1\x01\n" +
 	"\bHardware\x12\"\n" +
 	"\fmanufacturer\x18\x01 \x01(\tR\fmanufacturer\x12\x14\n" +
 	"\x05model\x18\x02 \x01(\tR\x05model\x12\x1b\n" +
@@ -976,7 +1258,31 @@ const file_api_proto_agent_proto_rawDesc = "" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x18\n" +
 	"\aversion\x18\x02 \x01(\tR\aversion\x12\"\n" +
 	"\farchitecture\x18\x03 \x01(\tR\farchitecture\x12\x16\n" +
-	"\x06source\x18\x04 \x01(\tR\x06source2\xe2\x01\n" +
+	"\x06source\x18\x04 \x01(\tR\x06source\"\xab\x01\n" +
+	"\x0fDockerInventory\x12.\n" +
+	"\x06engine\x18\x01 \x01(\v2\x16.agent.v1.DockerEngineR\x06engine\x129\n" +
+	"\n" +
+	"containers\x18\x02 \x03(\v2\x19.agent.v1.DockerContainerR\n" +
+	"containers\x12-\n" +
+	"\x06images\x18\x03 \x03(\v2\x15.agent.v1.DockerImageR\x06images\"\x98\x01\n" +
+	"\fDockerEngine\x12\x18\n" +
+	"\aversion\x18\x01 \x01(\tR\aversion\x12\x1f\n" +
+	"\vapi_version\x18\x02 \x01(\tR\n" +
+	"apiVersion\x12)\n" +
+	"\x10operating_system\x18\x03 \x01(\tR\x0foperatingSystem\x12\"\n" +
+	"\farchitecture\x18\x04 \x01(\tR\farchitecture\"\x91\x01\n" +
+	"\x0fDockerContainer\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
+	"\x05names\x18\x02 \x03(\tR\x05names\x12\x19\n" +
+	"\bimage_id\x18\x03 \x01(\tR\aimageId\x12'\n" +
+	"\x0fimage_reference\x18\x04 \x01(\tR\x0eimageReference\x12\x14\n" +
+	"\x05state\x18\x05 \x01(\tR\x05state\"|\n" +
+	"\vDockerImage\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1b\n" +
+	"\trepo_tags\x18\x02 \x03(\tR\brepoTags\x12!\n" +
+	"\frepo_digests\x18\x03 \x03(\tR\vrepoDigests\x12\x1d\n" +
+	"\n" +
+	"size_bytes\x18\x04 \x01(\x03R\tsizeBytes2\xe2\x01\n" +
 	"\fAgentService\x12A\n" +
 	"\bRegister\x12\x19.agent.v1.RegisterRequest\x1a\x1a.agent.v1.RegisterResponse\x12D\n" +
 	"\tHeartbeat\x12\x1a.agent.v1.HeartbeatRequest\x1a\x1b.agent.v1.HeartbeatResponse\x12I\n" +
@@ -994,7 +1300,7 @@ func file_api_proto_agent_proto_rawDescGZIP() []byte {
 	return file_api_proto_agent_proto_rawDescData
 }
 
-var file_api_proto_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 15)
+var file_api_proto_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 19)
 var file_api_proto_agent_proto_goTypes = []any{
 	(*RegisterRequest)(nil),       // 0: agent.v1.RegisterRequest
 	(*RegisterResponse)(nil),      // 1: agent.v1.RegisterResponse
@@ -1009,34 +1315,42 @@ var file_api_proto_agent_proto_goTypes = []any{
 	(*DiscoveredService)(nil),     // 10: agent.v1.DiscoveredService
 	(*PackageInventory)(nil),      // 11: agent.v1.PackageInventory
 	(*InstalledPackage)(nil),      // 12: agent.v1.InstalledPackage
-	nil,                           // 13: agent.v1.RegisterRequest.MetadataEntry
-	nil,                           // 14: agent.v1.HeartbeatRequest.MetricsEntry
-	(*timestamppb.Timestamp)(nil), // 15: google.protobuf.Timestamp
+	(*DockerInventory)(nil),       // 13: agent.v1.DockerInventory
+	(*DockerEngine)(nil),          // 14: agent.v1.DockerEngine
+	(*DockerContainer)(nil),       // 15: agent.v1.DockerContainer
+	(*DockerImage)(nil),           // 16: agent.v1.DockerImage
+	nil,                           // 17: agent.v1.RegisterRequest.MetadataEntry
+	nil,                           // 18: agent.v1.HeartbeatRequest.MetricsEntry
+	(*timestamppb.Timestamp)(nil), // 19: google.protobuf.Timestamp
 }
 var file_api_proto_agent_proto_depIdxs = []int32{
-	13, // 0: agent.v1.RegisterRequest.metadata:type_name -> agent.v1.RegisterRequest.MetadataEntry
+	17, // 0: agent.v1.RegisterRequest.metadata:type_name -> agent.v1.RegisterRequest.MetadataEntry
 	2,  // 1: agent.v1.RegisterResponse.server_config:type_name -> agent.v1.ServerConfig
-	15, // 2: agent.v1.HeartbeatRequest.timestamp:type_name -> google.protobuf.Timestamp
-	14, // 3: agent.v1.HeartbeatRequest.metrics:type_name -> agent.v1.HeartbeatRequest.MetricsEntry
-	15, // 4: agent.v1.HeartbeatResponse.server_time:type_name -> google.protobuf.Timestamp
-	15, // 5: agent.v1.InventoryReport.collected_at:type_name -> google.protobuf.Timestamp
+	19, // 2: agent.v1.HeartbeatRequest.timestamp:type_name -> google.protobuf.Timestamp
+	18, // 3: agent.v1.HeartbeatRequest.metrics:type_name -> agent.v1.HeartbeatRequest.MetricsEntry
+	19, // 4: agent.v1.HeartbeatResponse.server_time:type_name -> google.protobuf.Timestamp
+	19, // 5: agent.v1.InventoryReport.collected_at:type_name -> google.protobuf.Timestamp
 	6,  // 6: agent.v1.InventoryReport.hardware:type_name -> agent.v1.Hardware
 	7,  // 7: agent.v1.InventoryReport.operating_system:type_name -> agent.v1.OperatingSystem
 	9,  // 8: agent.v1.InventoryReport.service_inventory:type_name -> agent.v1.ServiceInventory
 	11, // 9: agent.v1.InventoryReport.package_inventory:type_name -> agent.v1.PackageInventory
-	10, // 10: agent.v1.ServiceInventory.services:type_name -> agent.v1.DiscoveredService
-	12, // 11: agent.v1.PackageInventory.packages:type_name -> agent.v1.InstalledPackage
-	0,  // 12: agent.v1.AgentService.Register:input_type -> agent.v1.RegisterRequest
-	3,  // 13: agent.v1.AgentService.Heartbeat:input_type -> agent.v1.HeartbeatRequest
-	5,  // 14: agent.v1.AgentService.ReportInventory:input_type -> agent.v1.InventoryReport
-	1,  // 15: agent.v1.AgentService.Register:output_type -> agent.v1.RegisterResponse
-	4,  // 16: agent.v1.AgentService.Heartbeat:output_type -> agent.v1.HeartbeatResponse
-	8,  // 17: agent.v1.AgentService.ReportInventory:output_type -> agent.v1.InventoryResponse
-	15, // [15:18] is the sub-list for method output_type
-	12, // [12:15] is the sub-list for method input_type
-	12, // [12:12] is the sub-list for extension type_name
-	12, // [12:12] is the sub-list for extension extendee
-	0,  // [0:12] is the sub-list for field type_name
+	13, // 10: agent.v1.InventoryReport.docker_inventory:type_name -> agent.v1.DockerInventory
+	10, // 11: agent.v1.ServiceInventory.services:type_name -> agent.v1.DiscoveredService
+	12, // 12: agent.v1.PackageInventory.packages:type_name -> agent.v1.InstalledPackage
+	14, // 13: agent.v1.DockerInventory.engine:type_name -> agent.v1.DockerEngine
+	15, // 14: agent.v1.DockerInventory.containers:type_name -> agent.v1.DockerContainer
+	16, // 15: agent.v1.DockerInventory.images:type_name -> agent.v1.DockerImage
+	0,  // 16: agent.v1.AgentService.Register:input_type -> agent.v1.RegisterRequest
+	3,  // 17: agent.v1.AgentService.Heartbeat:input_type -> agent.v1.HeartbeatRequest
+	5,  // 18: agent.v1.AgentService.ReportInventory:input_type -> agent.v1.InventoryReport
+	1,  // 19: agent.v1.AgentService.Register:output_type -> agent.v1.RegisterResponse
+	4,  // 20: agent.v1.AgentService.Heartbeat:output_type -> agent.v1.HeartbeatResponse
+	8,  // 21: agent.v1.AgentService.ReportInventory:output_type -> agent.v1.InventoryResponse
+	19, // [19:22] is the sub-list for method output_type
+	16, // [16:19] is the sub-list for method input_type
+	16, // [16:16] is the sub-list for extension type_name
+	16, // [16:16] is the sub-list for extension extendee
+	0,  // [0:16] is the sub-list for field type_name
 }
 
 func init() { file_api_proto_agent_proto_init() }
@@ -1050,7 +1364,7 @@ func file_api_proto_agent_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_api_proto_agent_proto_rawDesc), len(file_api_proto_agent_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   15,
+			NumMessages:   19,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

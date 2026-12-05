@@ -78,6 +78,18 @@ docker compose -f go-deployment/docker-compose.yml exec -T postgres \
 
 Fresh databases already contain the graph schema. The migration rewrites current inventory rows to build the graph. Use a maintenance window when upgrading a populated inventory. [Schema](../docs/database/schema.md#inventory_assets-и-inventory_relationships)
 
+## Upgrading Docker inventory
+
+Apply migration `014` after `013` before using the Docker collector. The migration extends the existing graph with engine, container and image assets. Run from the repository root.
+
+```bash
+docker compose -f go-deployment/docker-compose.yml exec -T postgres \
+  psql -X -v ON_ERROR_STOP=1 -U aidevops -d aidevops -f - \
+  < go-deployment/configs/migrations/014_docker_asset_graph.sql
+```
+
+Fresh databases include Docker graph support. Enable collection on a Linux agent by specifying the local Unix socket path. [Agent configuration](../docs/agent/configuration.md#docker-inventory-on-linux)
+
 ## Services
 
 - **postgres** - PostgreSQL 15
