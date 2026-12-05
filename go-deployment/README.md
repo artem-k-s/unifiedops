@@ -28,6 +28,25 @@ curl http://localhost:8444/health
 
 ---
 
+## Схема PostgreSQL и порядок обновления
+
+Для новой базы Docker Compose загружает [актуальную схему](configs/init-db.sql). Для существующей базы применяйте через `psql` нужные SQL-файлы из [каталога миграций](configs/migrations) по возрастанию номера. Исторический скрипт `control-plane-go/migrations/007_add_is_primary_to_user_organizations.sql` сохранён для справки. Поле `is_primary` на поддерживаемом пути добавляет миграция `009`.
+
+Если база уже поддерживает снимки агента (миграция `012`), следующий блок обновляет граф активов, хранение ключей, отчёты Trivy и начальную учётную запись. Сделайте [резервную копию](../docs/database/backup-restore.md), остановите Control Plane и выполните из корня репозитория в Bash.
+
+```bash
+(
+  set -e
+  for migration in go-deployment/configs/migrations/0{13,14,15,16,17}_*.sql; do
+    printf 'Applying %s\n' "$migration"
+    docker compose -f go-deployment/docker-compose.yml exec -T postgres \
+      psql -X -v ON_ERROR_STOP=1 -U aidevops -d aidevops -f - < "$migration"
+  done
+)
+```
+
+Команда рассчитана на стандартное имя базы `aidevops`. При ошибке остановка происходит на текущем файле. Каждый файл фиксирует изменения своей транзакцией. После диагностики продолжите с файла, который завершился ошибкой. Запустите обновлённый Control Plane после успешного применения всех файлов и проверьте `GET /health` и вход администратора.
+
 ## Обновление журнала аудита
 
 Для существующей PostgreSQL сделайте резервную копию и остановите Control Plane на время применения миграции. Запустите из корня репозитория.
