@@ -90,6 +90,18 @@ docker compose -f go-deployment/docker-compose.yml exec -T postgres \
 
 Fresh databases include Docker graph support. Enable collection on a Linux agent by specifying the local Unix socket path. [Agent configuration](../docs/agent/configuration.md#docker-inventory-on-linux)
 
+## Upgrading agent API key storage
+
+Stop Control Plane before applying `015` and restart it with the matching binary. The migration replaces existing plaintext values with SHA-256 digests, preserves existing organization keys, and revokes the old shared bootstrap credential. If the previous database used a custom session time zone for key expiration, use that time zone while applying the migration.
+
+```bash
+docker compose -f go-deployment/docker-compose.yml exec -T postgres \
+  psql -X -v ON_ERROR_STOP=1 -U aidevops -d aidevops -f - \
+  < go-deployment/configs/migrations/015_hash_organization_api_keys.sql
+```
+
+Fresh databases use hashes from the start. [Agent configuration](../docs/agent/configuration.md#grpc-registration-and-heartbeat)
+
 ## Services
 
 - **postgres** - PostgreSQL 15

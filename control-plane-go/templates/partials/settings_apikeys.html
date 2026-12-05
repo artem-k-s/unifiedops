@@ -7,26 +7,11 @@
         </button>
     </div>
     <div class="card-body">
-        {{if .NewKey}}
-        <div class="alert alert-warning" role="alert">
-            <h6 class="alert-heading"><i class="fas fa-key"></i> New API Key Created</h6>
-            <p><strong>⚠️ IMPORTANT:</strong> Save this key now - it won't be shown again!</p>
-            <div class="input-group mb-2">
-                <input type="text" class="form-control font-monospace" id="newApiKey" value="{{.NewKey}}" readonly>
-                <button class="btn btn-outline-secondary" type="button" onclick="copyToClipboard()">
-                    <i class="fas fa-copy"></i> Copy
-                </button>
-            </div>
-            <small class="text-muted">Use this key in your agents' AGENT_API_KEY environment variable</small>
-        </div>
-        {{end}}
-
         <div class="table-responsive">
             <table class="table table-hover">
                 <thead>
                     <tr>
                         <th>Name</th>
-                        <th>Key</th>
                         <th>Organization</th>
                         <th>Status</th>
                         <th>Created</th>
@@ -41,12 +26,11 @@
                             <strong>{{.Name}}</strong>
                             {{if .Description}}<br><small class="text-muted">{{.Description}}</small>{{end}}
                         </td>
-                        <td><code>{{.Key}}</code></td>
                         <td>
                             {{if .OrganizationID}}
                             <span class="badge bg-info">{{.OrganizationName}}</span>
                             {{else}}
-                            <span class="badge bg-secondary">Global</span>
+                            <span class="badge bg-secondary">Legacy unscoped</span>
                             {{end}}
                         </td>
                         <td>
@@ -65,7 +49,7 @@
                             {{end}}
                         </td>
                         <td>
-                            {{if eq .Status "active"}}
+                            {{if and (eq $.User.Role "admin") (eq .Status "active")}}
                             <button class="btn btn-sm btn-outline-danger" onclick="revokeKey('{{.ID}}', '{{.Name}}')">
                                 <i class="fas fa-ban"></i> Revoke
                             </button>
@@ -74,7 +58,7 @@
                     </tr>
                     {{else}}
                     <tr>
-                        <td colspan="7" class="text-center text-muted">No API keys found</td>
+                        <td colspan="6" class="text-center text-muted">No API keys found</td>
                     </tr>
                     {{end}}
                 </tbody>

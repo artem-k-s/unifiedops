@@ -22,21 +22,22 @@ import (
 
 const enrollmentKeyHeader = "x-agent-api-key"
 
-func enrollmentIdentity(ctx context.Context) (apiKey, publicKeyHash string, err error) {
+func enrollmentIdentity(ctx context.Context) (apiKeyHash []byte, publicKeyHash string, err error) {
 	p, ok := peer.FromContext(ctx)
 	if !ok {
-		return "", "", status.Error(codes.Unauthenticated, "A verified client certificate is required")
+		return nil, "", status.Error(codes.Unauthenticated, "A verified client certificate is required")
 	}
 	tlsInfo, ok := p.AuthInfo.(credentials.TLSInfo)
 	if !ok || len(tlsInfo.State.VerifiedChains) == 0 || len(tlsInfo.State.VerifiedChains[0]) == 0 {
-		return "", "", status.Error(codes.Unauthenticated, "A verified client certificate is required")
+		return nil, "", status.Error(codes.Unauthenticated, "A verified client certificate is required")
 	}
 	keys := metadata.ValueFromIncomingContext(ctx, enrollmentKeyHeader)
 	if len(keys) != 1 || keys[0] == "" || len(keys[0]) > 255 {
-		return "", "", status.Error(codes.Unauthenticated, "An organization API key is required")
+		return nil, "", status.Error(codes.Unauthenticated, "An organization API key is required")
 	}
 	digest := sha256.Sum256(tlsInfo.State.VerifiedChains[0][0].RawSubjectPublicKeyInfo)
-	return keys[0], hex.EncodeToString(digest[:]), nil
+	keyDigest := sha256.Sum256([]byte(keys[0]))
+	return keyDigest[:], hex.EncodeToString(digest[:]), nil
 }
 
 // Lock the key until the statement completes so revocation and agent updates
@@ -44,12 +45,23 @@ func enrollmentIdentity(ctx context.Context) (apiKey, publicKeyHash string, err 
 const activeEnrollmentScope = `
 	SELECT k.tenant_id, k.organization_id
 	FROM api_keys k JOIN organizations o ON o.id = k.organization_id AND o.tenant_id = k.tenant_id
-	WHERE k.key = $1 AND k.status = 'active' AND (k.expires_at IS NULL OR k.expires_at > NOW())
+	WHERE k.key_hash = $1 AND k.status = 'active' AND (k.expires_at IS NULL OR k.expires_at > NOW())
 	FOR SHARE OF k, o
 `
 
+func (s *Server) recordEnrollmentKeyUse(ctx context.Context, keyHash []byte) {
+	_, err := s.db.Pool.Exec(ctx, `
+		UPDATE api_keys SET last_used_at = NOW()
+		WHERE key_hash = $1 AND status = 'active'
+		  AND (last_used_at IS NULL OR last_used_at < NOW() - INTERVAL '5 minutes')
+	`, keyHash)
+	if err != nil {
+		log.Print("Failed to record agent key usage")
+	}
+}
+
 func (s *Server) Register(ctx context.Context, req *pb.RegisterRequest) (*pb.RegisterResponse, error) {
-	apiKey, publicKeyHash, err := enrollmentIdentity(ctx)
+	apiKeyHash, publicKeyHash, err := enrollmentIdentity(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -85,7 +97,7 @@ func (s *Server) Register(ctx context.Context, req *pb.RegisterRequest) (*pb.Reg
 		WHERE agents.tenant_id = EXCLUDED.tenant_id AND agents.organization_id = EXCLUDED.organization_id
 		RETURNING id, status
 	`
-	err = s.db.Pool.QueryRow(ctx, query, apiKey, newID, publicKeyHash, hostname, clientIP,
+	err = s.db.Pool.QueryRow(ctx, query, apiKeyHash, newID, publicKeyHash, hostname, clientIP,
 		req.GetPlatform(), req.GetArchitecture(), req.GetOsName(), req.GetOsVersion(),
 		req.GetAgentVersion(), req.GetCpuCount(), req.GetMemoryTotal(), req.GetCsr()).Scan(&id, &agentStatus)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -94,6 +106,7 @@ func (s *Server) Register(ctx context.Context, req *pb.RegisterRequest) (*pb.Reg
 	if err != nil {
 		return nil, status.Error(codes.Internal, "Failed to register agent")
 	}
+	s.recordEnrollmentKeyUse(ctx, apiKeyHash)
 
 	message := "Agent already registered"
 	if id == newID {
@@ -109,7 +122,7 @@ func (s *Server) Register(ctx context.Context, req *pb.RegisterRequest) (*pb.Reg
 }
 
 func (s *Server) Heartbeat(ctx context.Context, req *pb.HeartbeatRequest) (*pb.HeartbeatResponse, error) {
-	apiKey, publicKeyHash, err := enrollmentIdentity(ctx)
+	apiKeyHash, publicKeyHash, err := enrollmentIdentity(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -131,13 +144,14 @@ func (s *Server) Heartbeat(ctx context.Context, req *pb.HeartbeatRequest) (*pb.H
 		FROM target WHERE a.id = target.id
 		RETURNING target.was_offline
 	`
-	err = s.db.Pool.QueryRow(ctx, query, apiKey, id.String(), publicKeyHash).Scan(&wasOffline)
+	err = s.db.Pool.QueryRow(ctx, query, apiKeyHash, id.String(), publicKeyHash).Scan(&wasOffline)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, status.Error(codes.PermissionDenied, "Heartbeat is not permitted")
 	}
 	if err != nil {
 		return nil, status.Error(codes.Internal, "Failed to update heartbeat")
 	}
+	s.recordEnrollmentKeyUse(ctx, apiKeyHash)
 	if wasOffline {
 		if err := s.db.LogAgentActivity(ctx, id.String(), "reconnected", "Agent reconnected after being offline", nil); err != nil {
 			log.Printf("Failed to record reconnection for agent %s", id)

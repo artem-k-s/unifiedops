@@ -94,7 +94,7 @@ func (api *API) RegisterRoutes(r chi.Router) {
 		
 		// Settings - API Keys (admin only)
 		r.Post("/settings/api-keys/create", api.handleCreateAPIKey)
-		r.Post("/settings/api-keys/{id}/revoke", api.handleRevokeAPIKey)
+		r.With(api.authService.RequireAdmin).Post("/settings/api-keys/{id}/revoke", api.handleRevokeAPIKey)
 		
 		// Settings - Users (admin only)
 		r.Post("/settings/users/create", api.handleCreateUser)

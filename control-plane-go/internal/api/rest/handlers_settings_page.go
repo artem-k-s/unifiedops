@@ -73,18 +73,12 @@ func (api *API) handleSettingsPage(w http.ResponseWriter, r *http.Request) {
 		orgMap[org.ID] = org.Name
 	}
 
-	// Get API keys (global admin sees all, org_admin sees only their orgs' keys)
+	// The same tenant and active organization membership rules apply to both lists.
 	var apiKeys []*database.APIKey
-	if user.Role == "admin" {
-		apiKeys, err = api.db.ListAPIKeys(r.Context())
+	if user.Role == "admin" || isOrgAdmin {
+		apiKeys, err = api.db.ListAPIKeys(r.Context(), user.TenantID, readViewerID(user))
 		if err != nil {
 			log.Printf("Error listing API keys: %v", err)
-		}
-	} else if isOrgAdmin && len(orgAdminOrgIDs) > 0 {
-		// Org admins see API keys for their organizations
-		apiKeys, err = api.db.ListAPIKeysByOrganizations(r.Context(), orgAdminOrgIDs)
-		if err != nil {
-			log.Printf("Error listing API keys for org admin: %v", err)
 		}
 	}
 
@@ -95,7 +89,7 @@ func (api *API) handleSettingsPage(w http.ResponseWriter, r *http.Request) {
 	}
 	apiKeysWithOrg := []APIKeyWithOrg{}
 	for _, key := range apiKeys {
-		orgName := "Global"
+		orgName := "Legacy unscoped"
 		if key.OrganizationID != nil && *key.OrganizationID != "" {
 			if name, ok := orgMap[*key.OrganizationID]; ok {
 				orgName = name

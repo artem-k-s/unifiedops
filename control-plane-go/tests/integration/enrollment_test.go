@@ -37,8 +37,8 @@ func TestAgentEnrollmentScope(t *testing.T) {
 		t.Helper()
 		key := uuid.NewString()
 		_, err := env.DB.Pool.Exec(ctx, `
-			INSERT INTO api_keys (tenant_id, organization_id, key, name)
-			VALUES ($1, NULLIF($2, '')::uuid, $3, 'enrollment test')
+			INSERT INTO api_keys (tenant_id, organization_id, key_hash, name)
+			VALUES ($1, NULLIF($2, '')::uuid, sha256(convert_to($3, 'UTF8')), 'enrollment test')
 		`, tenant, org, key)
 		if err != nil {
 			t.Fatal("could not create fixture API key")
@@ -51,7 +51,7 @@ func TestAgentEnrollmentScope(t *testing.T) {
 	unscopedKey := insertKey(tenant, "")
 	inconsistentKey := insertKey(externalTenant, org)
 	expiredKey := insertKey(tenant, org)
-	if _, err := env.DB.Pool.Exec(ctx, "UPDATE api_keys SET expires_at = NOW() - INTERVAL '1 hour' WHERE key = $1", expiredKey); err != nil {
+	if _, err := env.DB.Pool.Exec(ctx, "UPDATE api_keys SET expires_at = NOW() - INTERVAL '1 hour' WHERE key_hash = sha256(convert_to($1, 'UTF8'))", expiredKey); err != nil {
 		t.Fatal("could not expire fixture API key")
 	}
 
@@ -154,7 +154,7 @@ func TestAgentEnrollmentScope(t *testing.T) {
 	t.Run("docker inventory", func(t *testing.T) {
 		testDockerInventoryRoundTrip(t, env, client, withKey(key), first.GetAgentId(), tenant, org)
 	})
-	if _, err := env.DB.Pool.Exec(ctx, "UPDATE api_keys SET status = 'revoked' WHERE key = $1", key); err != nil {
+	if _, err := env.DB.Pool.Exec(ctx, "UPDATE api_keys SET status = 'revoked' WHERE key_hash = sha256(convert_to($1, 'UTF8'))", key); err != nil {
 		t.Fatal("could not revoke fixture API key")
 	}
 	_, err = client.Heartbeat(withKey(key), heartbeat)
