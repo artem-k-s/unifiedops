@@ -11,7 +11,7 @@ Roadmap is dependency-driven, not a calendar promise.
 - Secure gRPC enrollment and agent identity.
 - Enforce TLS, session, CORS, CSRF and rate-limit policies.
 - Establish audit coverage.
-- Select canonical migration tool/path.
+- Use PostgreSQL `psql` and the [canonical migration directory](../go-deployment/README.md#схема-postgresql-и-порядок-обновления).
 - Run tests with Go version required by go.mod.
 - Document reproducible dev, backup and restore.
 

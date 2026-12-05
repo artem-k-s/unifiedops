@@ -38,7 +38,7 @@
 - [ ] Run `go vet ./...`.
 - [ ] Add linting and dependency/image scanning.
 - [ ] Document local setup, test DB, migrations and backup/restore.
-- [ ] Decide canonical migration tool and directory.
+- [x] Use `psql` for [deployment SQL migrations](../go-deployment/README.md#схема-postgresql-и-порядок-обновления).
 
 ## Exit gate
 Do not add automated remediation or AI-triggered operations until command execution and agent identity blockers are closed.
