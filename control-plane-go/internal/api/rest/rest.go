@@ -74,6 +74,7 @@ func (api *API) RegisterRoutes(r chi.Router) {
 		r.Get("/agents", api.webAgents)
 		r.Get("/security/images", api.webImageSecurity)
 		r.With(api.requireAgentRead).Get("/agents/{id}", api.webAgentDetail)
+		r.With(api.requireAgentRead).Get("/agents/{id}/inventory", api.webAgentInventory)
 		r.Get("/metrics", api.webMetrics)
 		r.With(api.requireAgentRead).Get("/metrics/{id}", api.webAgentMetrics)
 		
