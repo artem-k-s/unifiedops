@@ -7,7 +7,7 @@
 go mod download
 
 # Build
-go build -o bin/control-plane cmd/server/main.go
+go build -o bin/control-plane ./cmd/server
 
 # Run
 ./bin/control-plane
@@ -17,7 +17,7 @@ go build -o bin/control-plane cmd/server/main.go
 
 ```bash
 # Run with hot reload
-go run cmd/server/main.go
+go run ./cmd/server
 ```
 
 ## Environment Variables

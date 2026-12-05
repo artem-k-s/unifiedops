@@ -434,18 +434,6 @@ VALUES
     ('00000000-0000-0000-0000-000000000014', '00000000-0000-0000-0000-000000000001', 'Client C', 'client-c', 'Sample client organization C', 'active')
 ON CONFLICT (tenant_id, slug) DO NOTHING;
 
--- Insert default admin user (password: admin123)
-INSERT INTO users (tenant_id, username, email, password_hash, role, organization_id)
-VALUES (
-    '00000000-0000-0000-0000-000000000001',
-    'admin',
-    'admin@localhost',
-    '$2a$10$ZrVmFpTetv4YyERnXWHHB.IXx9nXkacgt6qqoNc.GwSCqo.yu6h6W',
-    'admin',
-    '00000000-0000-0000-0000-000000000011' -- Default Organization
-)
-ON CONFLICT (tenant_id, username) DO NOTHING;
-
 -- Grant permissions
 GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO aidevops;
 GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO aidevops;

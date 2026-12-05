@@ -19,11 +19,11 @@ help:
 
 build:
 	@echo "🔨 Building Control Plane..."
-	go build -o bin/control-plane cmd/server/main.go
+	go build -o bin/control-plane ./cmd/server
 
 run:
 	@echo "🚀 Running Control Plane..."
-	go run cmd/server/main.go
+	go run ./cmd/server
 
 test:
 	@echo "🧪 Running all tests..."
