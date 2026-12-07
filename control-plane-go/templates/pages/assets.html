@@ -49,7 +49,7 @@
             <tbody>
                 {{range .Assets}}
                 <tr>
-                    <th scope="row" class="text-break">{{.Name}}</th>
+                    <th scope="row" class="text-break"><a href="/assets/{{.ID}}">{{.Name}}</a></th>
                     <td>{{or (index $.KindLabels .Kind) .Kind}}</td>
                     <td class="text-break">{{.OrganizationName}}</td>
                     <td class="text-break"><a href="/agents/{{.AgentID}}/inventory">{{.AgentHostname}}</a></td>
