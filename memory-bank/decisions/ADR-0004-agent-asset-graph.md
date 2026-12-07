@@ -16,6 +16,7 @@ An authenticated agent submits bounded inventory snapshots. The inventory API ex
 - A successful collection reconciles the complete section. An omitted section retains the last observation timestamps. Missing assets from a complete section are retired. Rediscovery within the same identity restores the existing UUID.
 - The API serves the current agent scope. The first accepted report in a new scope retires observations from the previous scope. Graph readers see active assets and relationships between active assets.
 - Migration `013` backfills the graph from current scoped snapshots and preserves identities on repeated application.
+- Migration `018` projects local interfaces from the agent report. The native identity is the interface name. The host owns the interface through `has_network_interface`. Changes to addresses and MTU update that interface, while a rename creates an asset under the new name.
 
 ## Consequences
 

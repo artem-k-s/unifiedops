@@ -45,10 +45,13 @@ func testInventoryRoundTrip(t *testing.T, env *TestEnvironment, client, otherCli
 	readInventory(viewer, http.StatusNotFound)
 
 	type graphAsset struct {
-		ID         string    `json:"id"`
-		Kind       string    `json:"kind"`
-		Provider   string    `json:"provider"`
-		ObservedAt time.Time `json:"observed_at"`
+		ID         string          `json:"id"`
+		Kind       string          `json:"kind"`
+		Provider   string          `json:"provider"`
+		Name       string          `json:"name"`
+		ExternalID []string        `json:"external_id"`
+		Attributes json.RawMessage `json:"attributes"`
+		ObservedAt time.Time       `json:"observed_at"`
 	}
 	type graphEdge struct {
 		Source string `json:"source_id"`
@@ -116,7 +119,7 @@ func testInventoryRoundTrip(t *testing.T, env *TestEnvironment, client, otherCli
 	initialGraph := readGraph(viewer, http.StatusOK)
 	readGraph(otherViewer, http.StatusNotFound)
 	readGraph(externalViewer, http.StatusNotFound)
-	if initialGraph.AgentID != id || len(initialGraph.Assets) != 3 || len(initialGraph.Relationships) != 2 {
+	if initialGraph.AgentID != id || len(initialGraph.Assets) != 4 || len(initialGraph.Relationships) != 3 {
 		t.Fatalf("unexpected initial asset graph: %+v", initialGraph)
 	}
 	assetIDs := make(map[string]string)
@@ -125,8 +128,23 @@ func testInventoryRoundTrip(t *testing.T, env *TestEnvironment, client, otherCli
 			t.Fatalf("unexpected provenance: %+v", asset)
 		}
 		assetIDs[asset.Kind] = asset.ID
+		if asset.Kind == "network_interface" {
+			var adapter pb.LocalNetworkInterface
+			if err := protojson.Unmarshal(asset.Attributes, &adapter); err != nil {
+				t.Fatal(err)
+			}
+			if asset.Name != "example-iface" || len(asset.ExternalID) != 1 || asset.ExternalID[0] != asset.Name ||
+				adapter.GetHardwareAddress() != "02:00:5e:10:00:00" || adapter.GetMtu() != 1500 ||
+				!adapter.GetUp() || len(adapter.GetAddresses()) != 2 {
+				t.Fatalf("unexpected network interface asset: %+v", asset)
+			}
+		}
 	}
-	targetKinds := map[string]string{"hosts_service": "service", "has_installed_package": "installed_package"}
+	targetKinds := map[string]string{
+		"hosts_service":         "service",
+		"has_installed_package": "installed_package",
+		"has_network_interface": "network_interface",
+	}
 	for _, edge := range initialGraph.Relationships {
 		if edge.Source != assetIDs["host"] || edge.Target != assetIDs[targetKinds[edge.Kind]] {
 			t.Fatalf("unexpected typed relationship: %+v", edge)
@@ -168,14 +186,14 @@ func testInventoryRoundTrip(t *testing.T, env *TestEnvironment, client, otherCli
 	}
 
 	report.Hardware.CpuCount = 8
-	firstServices, firstPackages := report.ServiceInventory, report.PackageInventory
+	firstServices, firstPackages, firstNetwork := report.ServiceInventory, report.PackageInventory, report.NetworkInventory
 	report.ServiceInventory, report.PackageInventory, report.NetworkInventory = nil, nil, nil
 	report.CollectedAt = timestamppb.New(observedAt.Add(time.Second))
 	if _, err := client.ReportInventory(ownerCtx, report); err != nil {
 		t.Fatal(err)
 	}
 	partialGraph := readGraph(viewer, http.StatusOK)
-	if len(partialGraph.Assets) != 3 || len(partialGraph.Relationships) != 2 {
+	if len(partialGraph.Assets) != 4 || len(partialGraph.Relationships) != 3 {
 		t.Fatalf("partial snapshot retired known assets: %+v", partialGraph)
 	}
 	for _, asset := range partialGraph.Assets {
@@ -211,18 +229,30 @@ func testInventoryRoundTrip(t *testing.T, env *TestEnvironment, client, otherCli
 	if len(emptyGraph.Assets) != 1 || emptyGraph.Assets[0].ID != assetIDs["host"] || len(emptyGraph.Relationships) != 0 {
 		t.Fatalf("empty snapshot did not retire previous assets and hide their relationships: %+v", emptyGraph)
 	}
-	report.ServiceInventory, report.PackageInventory = firstServices, firstPackages
+	report.ServiceInventory, report.PackageInventory, report.NetworkInventory = firstServices, firstPackages, firstNetwork
+	report.NetworkInventory.Interfaces[0].Mtu = 9000
+	report.NetworkInventory.Interfaces[0].Addresses = []string{"198.51.100.10/24"}
 	report.CollectedAt = timestamppb.New(observedAt.Add(3 * time.Second))
 	if _, err := client.ReportInventory(ownerCtx, report); err != nil {
 		t.Fatal(err)
 	}
 	restoredGraph := readGraph(viewer, http.StatusOK)
-	if len(restoredGraph.Assets) != 3 || len(restoredGraph.Relationships) != 2 {
+	if len(restoredGraph.Assets) != 4 || len(restoredGraph.Relationships) != 3 {
 		t.Fatalf("restored snapshot omitted known assets: %+v", restoredGraph)
 	}
 	for _, asset := range restoredGraph.Assets {
 		if asset.ID != assetIDs[asset.Kind] {
 			t.Fatalf("restored asset received a different ID: %+v", asset)
+		}
+		if asset.Kind == "network_interface" {
+			var adapter pb.LocalNetworkInterface
+			if err := protojson.Unmarshal(asset.Attributes, &adapter); err != nil {
+				t.Fatal(err)
+			}
+			if !asset.ObservedAt.Equal(report.CollectedAt.AsTime()) || adapter.GetMtu() != 9000 ||
+				len(adapter.GetAddresses()) != 1 || adapter.GetAddresses()[0] != "198.51.100.10/24" {
+				t.Fatalf("reappearing interface did not refresh its observation: %+v", asset)
+			}
 		}
 	}
 	if _, err := env.DB.Pool.Exec(ownerCtx, "UPDATE agents SET organization_id = $1 WHERE id = $2", otherOrg, id); err != nil {
