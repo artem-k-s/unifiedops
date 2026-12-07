@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 	"strings"
 )
@@ -46,6 +47,19 @@ func discoverPackages(ctx context.Context) ([]Package, error) {
 			return nil, err
 		}
 		packages = append(packages, installed...)
+	}
+	apk, err := os.Open("/lib/apk/db/installed")
+	switch {
+	case err == nil:
+		defer apk.Close()
+		foundManager = true
+		installed, err := parseAPK(apk)
+		if err != nil {
+			return nil, err
+		}
+		packages = append(packages, installed...)
+	case !errors.Is(err, os.ErrNotExist):
+		return nil, fmt.Errorf("open apk package database: %w", err)
 	}
 	if !foundManager {
 		return nil, errors.New("no supported package manager found")
