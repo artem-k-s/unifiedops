@@ -27,9 +27,12 @@ func TestLoginLimitAndRequestSize(t *testing.T) {
 			t.Fatalf("login attempt %d returned %d", i+1, response.Code)
 		}
 	}
-	response := send("/api/v1/auth/login", "", "[2001:db8::1]:5678")
+	response := send("/login", "", "[2001:db8::1]:5678")
 	if response.Code != http.StatusTooManyRequests || response.Header().Get("Retry-After") == "" {
-		t.Fatalf("expected shared limit and Retry-After, got %d", response.Code)
+		t.Fatalf("expected the same IP to share a limit across ports and receive Retry-After, got %d", response.Code)
+	}
+	if response := send("/api/v1/auth/login", "", "[2001:db8::1]:5678"); response.Code != http.StatusGone {
+		t.Fatalf("retired login route returned %d", response.Code)
 	}
 	response = send("/login", "username="+strings.Repeat("x", 16<<10), "192.0.2.1:1234")
 	if response.Code != http.StatusRequestEntityTooLarge {
