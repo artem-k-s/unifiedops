@@ -22,11 +22,15 @@ type Finding struct {
 	Ecosystem        string `json:"ecosystem,omitempty"`
 }
 
-type TrivyImageScan struct {
+type ImageIdentity struct {
 	ImageID         string
 	ManifestDigests []string
-	ScannedAt       *time.Time
-	Findings        []Finding
+}
+
+type TrivyImageScan struct {
+	ImageIdentity
+	ScannedAt *time.Time
+	Findings  []Finding
 }
 
 type trivyReport struct {
@@ -54,40 +58,22 @@ type trivyReport struct {
 // ReadTrivyImageScan keeps only package vulnerability data and immutable image identities.
 func ReadTrivyImageScan(reader io.Reader) (TrivyImageScan, error) {
 	var report trivyReport
-	decoder := json.NewDecoder(reader)
-	if err := decoder.Decode(&report); err != nil {
+	if err := decodeReport(reader, &report); err != nil {
 		return TrivyImageScan{}, err
-	}
-	var extra json.RawMessage
-	if err := decoder.Decode(&extra); !errors.Is(err, io.EOF) {
-		if err != nil {
-			return TrivyImageScan{}, err
-		}
-		return TrivyImageScan{}, errors.New("expected a single Trivy report")
 	}
 	if report.SchemaVersion != 2 || report.ArtifactType != "container_image" {
 		return TrivyImageScan{}, errors.New("expected a Trivy v2 container image report")
 	}
 
+	references := append(report.Metadata.RepoDigests, report.ArtifactName)
+	references = slices.DeleteFunc(references, func(ref string) bool { return !strings.Contains(ref, "@") })
+	identity, err := trivyImageIdentity(report.Metadata.ImageID, references)
+	if err != nil {
+		return TrivyImageScan{}, err
+	}
 	scan := TrivyImageScan{
-		ImageID: report.Metadata.ImageID, ScannedAt: report.CreatedAt,
-		Findings: make([]Finding, 0), ManifestDigests: make([]string, 0),
-	}
-	if scan.ImageID != "" && !isSHA256Digest(scan.ImageID) {
-		return TrivyImageScan{}, errors.New("invalid image configuration digest")
-	}
-	for _, ref := range append(report.Metadata.RepoDigests, report.ArtifactName) {
-		if _, digest, found := strings.Cut(ref, "@"); found && isSHA256Digest(digest) {
-			scan.ManifestDigests = append(scan.ManifestDigests, digest)
-		}
-	}
-	slices.Sort(scan.ManifestDigests)
-	scan.ManifestDigests = slices.Compact(scan.ManifestDigests)
-	if scan.ImageID == "" && len(scan.ManifestDigests) == 0 {
-		return TrivyImageScan{}, errors.New("report does not identify an immutable image")
-	}
-	if scan.ScannedAt != nil && scan.ScannedAt.IsZero() {
-		scan.ScannedAt = nil
+		ImageIdentity: identity, ScannedAt: optionalReportTime(report.CreatedAt),
+		Findings: make([]Finding, 0),
 	}
 
 	seen := make(map[Finding]struct{})
@@ -116,6 +102,50 @@ func ReadTrivyImageScan(reader io.Reader) (TrivyImageScan, error) {
 		return TrivyImageScan{}, errors.New("report does not contain package scan results")
 	}
 	return scan, nil
+}
+
+func decodeReport(reader io.Reader, report any) error {
+	decoder := json.NewDecoder(reader)
+	if err := decoder.Decode(report); err != nil {
+		return err
+	}
+	var extra json.RawMessage
+	if err := decoder.Decode(&extra); !errors.Is(err, io.EOF) {
+		if err != nil {
+			return err
+		}
+		return errors.New("expected a single JSON report")
+	}
+	return nil
+}
+
+func trivyImageIdentity(imageID string, references []string) (ImageIdentity, error) {
+	identity := ImageIdentity{ImageID: imageID, ManifestDigests: make([]string, 0)}
+	if imageID != "" && !isSHA256Digest(imageID) {
+		return ImageIdentity{}, errors.New("invalid image configuration digest")
+	}
+	for _, ref := range references {
+		digest := ref
+		if _, value, found := strings.Cut(ref, "@"); found {
+			digest = value
+		}
+		if isSHA256Digest(digest) {
+			identity.ManifestDigests = append(identity.ManifestDigests, digest)
+		}
+	}
+	slices.Sort(identity.ManifestDigests)
+	identity.ManifestDigests = slices.Compact(identity.ManifestDigests)
+	if imageID == "" && len(identity.ManifestDigests) == 0 {
+		return ImageIdentity{}, errors.New("report does not identify an immutable image")
+	}
+	return identity, nil
+}
+
+func optionalReportTime(value *time.Time) *time.Time {
+	if value == nil || value.IsZero() {
+		return nil
+	}
+	return value
 }
 
 func isSHA256Digest(value string) bool {

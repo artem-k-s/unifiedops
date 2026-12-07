@@ -14,6 +14,7 @@ type AssetDetail struct {
 	Attributes               json.RawMessage     `json:"attributes"`
 	LatestSnapshotAt         time.Time           `json:"latest_snapshot_at"`
 	ObservedInLatestSnapshot bool                `json:"observed_in_latest_snapshot"`
+	HasTrivySBOM             bool                `json:"has_trivy_sbom"`
 	HasTrivyReport           bool                `json:"has_trivy_report"`
 	Relationships            []AssetRelationship `json:"relationships"`
 	RelationshipTotal        int64               `json:"relationship_total"`
@@ -58,6 +59,7 @@ func (db *Database) GetAssetDetail(ctx context.Context, id, tenantID string, vie
 		SELECT id, name, kind, provider, agent_id, hostname, organization_id, organization_name, observed_at, received_at,
 		       external_id, attributes, latest_snapshot_at, observed_at = latest_snapshot_at,
 		       EXISTS (SELECT 1 FROM trivy_image_scans s WHERE s.asset_id = selected.id),
+		       EXISTS (SELECT 1 FROM trivy_image_sboms s WHERE s.asset_id = selected.id),
 		       COALESCE((SELECT jsonb_agg(to_jsonb(p) ORDER BY kind, direction, peer_name, peer_id) FROM page p), '[]'),
 		       (SELECT count(*) FROM related)
 		FROM selected
@@ -67,7 +69,7 @@ func (db *Database) GetAssetDetail(ctx context.Context, id, tenantID string, vie
 		&asset.ID, &asset.Name, &asset.Kind, &asset.Provider, &asset.AgentID, &asset.AgentHostname,
 		&asset.OrganizationID, &asset.OrganizationName, &asset.ObservedAt, &asset.ReceivedAt,
 		&asset.ExternalID, &asset.Attributes, &asset.LatestSnapshotAt, &asset.ObservedInLatestSnapshot,
-		&asset.HasTrivyReport, &asset.Relationships, &asset.RelationshipTotal,
+		&asset.HasTrivyReport, &asset.HasTrivySBOM, &asset.Relationships, &asset.RelationshipTotal,
 	)
 	return asset, err
 }
