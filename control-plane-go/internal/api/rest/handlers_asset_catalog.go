@@ -10,7 +10,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/ai-devops/control-plane/internal/auth"
 	"github.com/ai-devops/control-plane/internal/database"
@@ -154,7 +153,7 @@ func parseAssetCatalogFilter(query url.Values) (database.AssetCatalogFilter, err
 	}) {
 		return filter, errors.New("Unknown asset kind")
 	}
-	if utf8.RuneCountInString(filter.Search) > 200 || !utf8.ValidString(filter.Search) || strings.ContainsRune(filter.Search, 0) {
+	if !validInventorySearch(filter.Search) {
 		return filter, errors.New("Invalid asset search")
 	}
 	if raw := query.Get("organization_id"); raw != "" {

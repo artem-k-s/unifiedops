@@ -3,7 +3,6 @@ package rest
 import (
 	"errors"
 	"log"
-	"math"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -37,8 +36,8 @@ func (api *API) webAssetDetail(w http.ResponseWriter, r *http.Request) {
 	if asset.RelationshipPage > 1 {
 		previous = assetRelationshipURL(asset.ID, asset.RelationshipPage-1)
 	}
-	if asset.RelationshipPage <= math.MaxInt64/database.AssetRelationshipPageSize &&
-		asset.RelationshipPage*database.AssetRelationshipPageSize < asset.RelationshipTotal {
+	if len(asset.Relationships) != 0 &&
+		(asset.RelationshipPage-1)*database.AssetRelationshipPageSize+int64(len(asset.Relationships)) < asset.RelationshipTotal {
 		next = assetRelationshipURL(asset.ID, asset.RelationshipPage+1)
 	}
 	type relationship struct {
@@ -63,13 +62,10 @@ func (api *API) readAssetDetail(w http.ResponseWriter, r *http.Request) (databas
 		respondError(w, http.StatusNotFound, "Asset not found")
 		return database.AssetDetail{}, false
 	}
-	page := int64(1)
-	if raw := r.URL.Query().Get("related_page"); raw != "" {
-		page, err = strconv.ParseInt(raw, 10, 64)
-		if err != nil || page < 1 || (page-1) > math.MaxInt64/database.AssetRelationshipPageSize {
-			respondError(w, http.StatusBadRequest, "Invalid relationship page")
-			return database.AssetDetail{}, false
-		}
+	page, err := parseInventoryPage(r.URL.Query().Get("related_page"), database.AssetRelationshipPageSize)
+	if err != nil {
+		respondError(w, http.StatusBadRequest, "Invalid relationship page")
+		return database.AssetDetail{}, false
 	}
 
 	user := auth.GetUserFromContext(r.Context())
