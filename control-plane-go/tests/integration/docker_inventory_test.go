@@ -98,6 +98,9 @@ func testDockerInventoryRoundTrip(t *testing.T, env *TestEnvironment, client pb.
 	t.Run("Trivy import", func(t *testing.T) {
 		testTrivyImport(t, env, id, tenant, org, ids["docker_image"], imageID, manifestDigest)
 	})
+	t.Run("Trivy SBOM", func(t *testing.T) {
+		testTrivySBOM(t, env, id, tenant, org, ids["docker_image"], imageID, manifestDigest)
+	})
 	report.CollectedAt = timestamppb.New(observed.Add(time.Second))
 	report.DockerInventory = nil
 	report.Hardware = &pb.Hardware{CpuCount: 2}
@@ -117,4 +120,7 @@ func testDockerInventoryRoundTrip(t *testing.T, env *TestEnvironment, client pb.
 	if len(empty.Assets) != 2 || len(empty.Relationships) != 1 || empty.Relationships[0].Target != ids["docker_engine"] {
 		t.Fatalf("empty Docker collections did not retire workloads and images: %+v", empty)
 	}
+	retiredSBOM := env.MakeAuthenticatedRequest(t, http.MethodGet, "/api/v1/agents/"+id+"/assets/"+ids["docker_image"]+"/sbom/trivy", viewer)
+	defer retiredSBOM.Body.Close()
+	AssertHTTPStatus(t, retiredSBOM, http.StatusNotFound)
 }

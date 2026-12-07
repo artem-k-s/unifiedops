@@ -20,6 +20,9 @@ func testTrivyImport(t *testing.T, env *TestEnvironment, agentID, tenant, org, a
 	viewer := env.CreateTestUser(t, tenant, "scan-viewer", "scan-viewer@example.test", "viewer")
 	env.AddUserToOrganization(t, viewer.ID, org, "org_viewer")
 	env.LoginUser(t, viewer)
+	readOnlyOperator := env.CreateTestUser(t, tenant, "scan-read-only-operator", "scan-read-only@example.test", "operator")
+	env.AddUserToOrganization(t, readOnlyOperator.ID, org, "org_viewer")
+	env.LoginUser(t, readOnlyOperator)
 	outsider := env.CreateTestUser(t, tenant, "scan-outsider", "scan-outsider@example.test", "operator")
 	env.LoginUser(t, outsider)
 
@@ -88,6 +91,7 @@ func testTrivyImport(t *testing.T, env *TestEnvironment, agentID, tenant, org, a
 	}
 	request(viewer, http.MethodGet, nil, http.StatusNotFound)
 	request(viewer, http.MethodPut, report, http.StatusForbidden)
+	request(readOnlyOperator, http.MethodPut, report, http.StatusNotFound)
 	request(outsider, http.MethodPut, report, http.StatusNotFound)
 	request(operator, http.MethodPut, report, http.StatusUnprocessableEntity)
 	report["Metadata"] = map[string]string{"ImageID": imageID}

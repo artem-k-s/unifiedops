@@ -48,7 +48,7 @@ curl http://localhost:8444/health
 ```bash
 (
   set -e
-  for migration in go-deployment/configs/migrations/0{13,14,15,16,17,18,19,20}_*.sql; do
+  for migration in go-deployment/configs/migrations/0{13,14,15,16,17,18,19,20,21}_*.sql; do
     printf 'Applying %s\n' "$migration"
     docker compose -f go-deployment/docker-compose.yml exec -T postgres \
       psql -X -v ON_ERROR_STOP=1 -U aidevops -d aidevops -f - < "$migration"
@@ -185,6 +185,10 @@ docker compose -f go-deployment/docker-compose.yml exec -T postgres \
 ## Добавление VMware в граф
 
 Примените миграцию `020` после `019` перед подключением VMware-шлюза. Control Plane и агент используют расширенный контракт снимка. Новая база получает схему VMware автоматически. [Миграция 020](configs/migrations/020_vmware_asset_graph.sql) · [Настройка VMware](../docs/agent/configuration.md#vmware-vcenter-inventory)
+
+## Хранение состава Docker-образов
+
+Примените миграцию `021` после `020` перед обновлением Control Plane. Она добавляет таблицу нормализованных SBOM. [Импорт CycloneDX](../docs/security/trivy-image-import.md#состав-образа-в-cyclonedx)
 
 ## Backing up PostgreSQL
 

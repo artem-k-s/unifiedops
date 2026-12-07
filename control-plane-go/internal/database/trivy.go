@@ -27,15 +27,14 @@ const scopedDockerImageQuery = `
 	WHERE a.id = $4 AND a.provider = 'docker' AND a.kind = 'docker_image' AND a.retired_at IS NULL
 `
 
-func (db *Database) SaveTrivyScan(ctx context.Context, agentID, assetID string, actor *User,
-	viewerID *string, scan security.TrivyImageScan) (TrivyScanRecord, error) {
-	findings, err := json.Marshal(scan.Findings)
-	if err != nil {
-		return TrivyScanRecord{}, err
-	}
-	query := `
+const verifiedTrivyTarget = `
 		WITH scoped AS (` + scopedAgentInventoryQuery + `), target AS (
-			` + scopedDockerImageQuery + ` FOR SHARE OF a
+			` + scopedDockerImageQuery + ` AND ($3::uuid IS NULL OR EXISTS (
+				SELECT 1 FROM user_organizations uo
+				WHERE uo.organization_id = a.organization_id AND uo.user_id = $3
+				  AND uo.status = 'active' AND uo.role IN ('org_admin', 'org_user')
+			))
+			FOR SHARE OF a
 		), verified AS (
 			SELECT t.id, t.agent_id, t.tenant_id,
 				CASE WHEN $5 <> '' THEN
@@ -48,7 +47,17 @@ func (db *Database) SaveTrivyScan(ctx context.Context, agentID, assetID string, 
 					ORDER BY 1 LIMIT 1
 				) END AS image_digest
 			FROM target t
-		), saved AS (
+		)
+	`
+
+func (db *Database) SaveTrivyScan(ctx context.Context, agentID, assetID string, actor *User,
+	viewerID *string, scan security.TrivyImageScan) (TrivyScanRecord, error) {
+	findings, err := json.Marshal(scan.Findings)
+	if err != nil {
+		return TrivyScanRecord{}, err
+	}
+	query := verifiedTrivyTarget + `
+		, saved AS (
 			INSERT INTO trivy_image_scans (asset_id, image_digest, scanned_at, imported_by, findings)
 			SELECT id, image_digest, $7, $8, $9 FROM verified WHERE image_digest IS NOT NULL
 			ON CONFLICT (asset_id) DO UPDATE SET
