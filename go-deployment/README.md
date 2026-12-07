@@ -48,7 +48,7 @@ curl http://localhost:8444/health
 ```bash
 (
   set -e
-  for migration in go-deployment/configs/migrations/0{13,14,15,16,17,18,19,20,21,22,23}_*.sql; do
+  for migration in go-deployment/configs/migrations/0{13,14,15,16,17,18,19,20,21,22,23,24}_*.sql; do
     printf 'Applying %s\n' "$migration"
     docker compose -f go-deployment/docker-compose.yml exec -T postgres \
       psql -X -v ON_ERROR_STOP=1 -U aidevops -d aidevops -f - < "$migration"
@@ -197,6 +197,10 @@ docker compose -f go-deployment/docker-compose.yml exec -T postgres \
 ## Временные исключения Trivy
 
 Примените миграцию `023` после `022`, чтобы включить историю исключений и их статусы в сводке Trivy. [Руководство](../docs/security/trivy-image-import.md#временные-исключения-для-находок)
+
+## Отчёты Trivy для хостов
+
+Миграция `024` после `023` добавляет хранение отчётов Trivy rootfs для хоста. Примените её перед обновлением Control Plane. [Импорт отчёта хоста](../docs/security/trivy-host-import.md)
 
 ## Backing up PostgreSQL
 

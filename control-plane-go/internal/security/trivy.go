@@ -41,18 +41,29 @@ type trivyReport struct {
 	Metadata      struct {
 		ImageID     string
 		RepoDigests []string
+		OS          struct{ Family, Name string }
 	}
-	Results []struct {
-		Class           string
-		Type            string
-		Vulnerabilities []struct {
-			VulnerabilityID  string
-			PkgName          string
-			InstalledVersion string
-			FixedVersion     string
-			Severity         string
-		}
+	Results []trivyResult
+}
+
+type trivyResult struct {
+	Class, Type     string
+	Packages        []trivyOSPackage
+	Vulnerabilities []struct {
+		VulnerabilityID  string
+		PkgName          string
+		InstalledVersion string
+		FixedVersion     string
+		Severity         string
 	}
+}
+
+type trivyOSPackage struct {
+	Name    string
+	Version string
+	Release string
+	Epoch   int
+	Arch    string
 }
 
 // ReadTrivyImageScan keeps only package vulnerability data and immutable image identities.
@@ -71,21 +82,25 @@ func ReadTrivyImageScan(reader io.Reader) (TrivyImageScan, error) {
 	if err != nil {
 		return TrivyImageScan{}, err
 	}
-	scan := TrivyImageScan{
-		ImageIdentity: identity, ScannedAt: optionalReportTime(report.CreatedAt),
-		Findings: make([]Finding, 0),
+	findings, err := normalizeTrivyPackageFindings(report.Results)
+	if err != nil {
+		return TrivyImageScan{}, err
 	}
+	return TrivyImageScan{ImageIdentity: identity, ScannedAt: optionalReportTime(report.CreatedAt), Findings: findings}, nil
+}
 
+func normalizeTrivyPackageFindings(results []trivyResult) ([]Finding, error) {
+	findings := make([]Finding, 0)
 	seen := make(map[Finding]struct{})
 	hasPackageResults := false
-	for _, result := range report.Results {
+	for _, result := range results {
 		if result.Class != "os-pkgs" && result.Class != "lang-pkgs" {
 			continue
 		}
 		hasPackageResults = true
 		for _, vuln := range result.Vulnerabilities {
 			if vuln.VulnerabilityID == "" || vuln.PkgName == "" || vuln.InstalledVersion == "" {
-				return TrivyImageScan{}, errors.New("report contains an incomplete package finding")
+				return nil, errors.New("report contains an incomplete package finding")
 			}
 			finding := Finding{
 				VulnerabilityID: vuln.VulnerabilityID, Package: vuln.PkgName,
@@ -94,14 +109,14 @@ func ReadTrivyImageScan(reader io.Reader) (TrivyImageScan, error) {
 			}
 			if _, duplicate := seen[finding]; !duplicate {
 				seen[finding] = struct{}{}
-				scan.Findings = append(scan.Findings, finding)
+				findings = append(findings, finding)
 			}
 		}
 	}
 	if !hasPackageResults {
-		return TrivyImageScan{}, errors.New("report does not contain package scan results")
+		return nil, errors.New("report does not contain package scan results")
 	}
-	return scan, nil
+	return findings, nil
 }
 
 func decodeReport(reader io.Reader, report any) error {

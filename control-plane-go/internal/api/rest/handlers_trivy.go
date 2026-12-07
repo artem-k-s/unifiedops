@@ -12,7 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-func imageScanIDs(r *http.Request) (agent, asset string, ok bool) {
+func agentAssetIDs(r *http.Request) (agent, asset string, ok bool) {
 	agentID, agentErr := uuid.Parse(chi.URLParam(r, "id"))
 	assetID, assetErr := uuid.Parse(chi.URLParam(r, "assetId"))
 	if agentErr != nil || assetErr != nil {
@@ -22,7 +22,7 @@ func imageScanIDs(r *http.Request) (agent, asset string, ok bool) {
 }
 
 func (api *API) importTrivyScan(w http.ResponseWriter, r *http.Request) {
-	agentID, assetID, ok := imageScanIDs(r)
+	agentID, assetID, ok := agentAssetIDs(r)
 	if !ok {
 		respondError(w, http.StatusNotFound, "Image asset not found")
 		return
@@ -53,7 +53,7 @@ func (api *API) importTrivyScan(w http.ResponseWriter, r *http.Request) {
 }
 
 func (api *API) getTrivyScan(w http.ResponseWriter, r *http.Request) {
-	agentID, assetID, ok := imageScanIDs(r)
+	agentID, assetID, ok := agentAssetIDs(r)
 	if !ok {
 		respondError(w, http.StatusNotFound, "Image scan not found")
 		return
