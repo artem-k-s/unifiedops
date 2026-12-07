@@ -48,7 +48,7 @@ curl http://localhost:8444/health
 ```bash
 (
   set -e
-  for migration in go-deployment/configs/migrations/0{13,14,15,16,17,18}_*.sql; do
+  for migration in go-deployment/configs/migrations/0{13,14,15,16,17,18,19}_*.sql; do
     printf 'Applying %s\n' "$migration"
     docker compose -f go-deployment/docker-compose.yml exec -T postgres \
       psql -X -v ON_ERROR_STOP=1 -U aidevops -d aidevops -f - < "$migration"
@@ -177,6 +177,10 @@ docker compose -f go-deployment/docker-compose.yml exec -T postgres \
 ```
 
 [Модель активов](../docs/database/schema.md#inventory_assets-и-inventory_relationships)
+
+## Индекс каталога активов
+
+Примените миграцию `019` после `018`, чтобы PostgreSQL могла использовать индекс для просмотра активных активов по времени наблюдения. При большой таблице создавайте индекс в окно обслуживания. Схема новых баз содержит индекс изначально. [Миграция 019](configs/migrations/019_asset_catalog_index.sql)
 
 ## Backing up PostgreSQL
 

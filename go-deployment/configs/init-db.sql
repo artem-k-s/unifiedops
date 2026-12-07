@@ -146,6 +146,9 @@ CREATE TABLE IF NOT EXISTS inventory_relationships (
         REFERENCES inventory_assets(id, agent_id, tenant_id, organization_id) ON DELETE CASCADE
 );
 
+CREATE INDEX IF NOT EXISTS idx_inventory_assets_active_catalog
+    ON inventory_assets(tenant_id, observed_at DESC, id DESC) WHERE retired_at IS NULL;
+
 CREATE INDEX IF NOT EXISTS idx_inventory_relationships_scope
     ON inventory_relationships(agent_id, tenant_id, organization_id);
 CREATE INDEX IF NOT EXISTS idx_inventory_relationships_target

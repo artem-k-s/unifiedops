@@ -1,0 +1,73 @@
+{{define "content"}}
+<form method="get" action="/assets" class="row align-items-end g-2 mb-4">
+    {{if .AgentID}}<input type="hidden" name="agent_id" value="{{.AgentID}}">{{end}}
+    <div class="col-12 col-lg">
+        <label class="form-label" for="asset-search">Asset name or hostname</label>
+        <input class="form-control" type="search" id="asset-search" name="q" value="{{.Query}}" maxlength="200">
+    </div>
+    <div class="col-12 col-lg">
+        <label class="form-label" for="asset-organization">Organization</label>
+        <select class="form-select" id="asset-organization" name="organization_id">
+            <option value="">All accessible organizations</option>
+            {{range .Organizations}}
+            <option value="{{.ID}}"{{if eq $.OrganizationID .ID}} selected{{end}}>{{.Name}}</option>
+            {{end}}
+        </select>
+    </div>
+    <div class="col-12 col-lg">
+        <label class="form-label" for="asset-kind">Asset type</label>
+        <select class="form-select" id="asset-kind" name="kind">
+            <option value="">All types</option>
+            {{range .Kinds}}
+            <option value="{{.Value}}"{{if eq $.Kind .Value}} selected{{end}}>{{.Label}}</option>
+            {{end}}
+        </select>
+    </div>
+    <div class="col-auto">
+        <button type="submit" class="btn btn-primary">Apply</button>
+        <a href="/assets" class="btn btn-outline-secondary">Clear</a>
+    </div>
+</form>
+
+{{if .AgentID}}
+<p><a href="/agents/{{.AgentID}}/inventory">Back to Agent Inventory</a></p>
+{{end}}
+
+<section class="stat-card" aria-label="Asset results">
+    {{if .Assets}}
+    <div class="overflow-auto">
+        <table class="table table-sm table-hover align-middle mb-0">
+            <thead>
+                <tr>
+                    <th scope="col">Name</th>
+                    <th scope="col">Type</th>
+                    <th scope="col">Organization</th>
+                    <th scope="col">Agent</th>
+                    <th scope="col">Observed (UTC)</th>
+                </tr>
+            </thead>
+            <tbody>
+                {{range .Assets}}
+                <tr>
+                    <th scope="row" class="text-break">{{.Name}}</th>
+                    <td>{{or (index $.KindLabels .Kind) .Kind}}</td>
+                    <td class="text-break">{{.OrganizationName}}</td>
+                    <td class="text-break"><a href="/agents/{{.AgentID}}/inventory">{{.AgentHostname}}</a></td>
+                    <td><time datetime="{{.ObservedAt.UTC.Format "2006-01-02T15:04:05Z"}}">{{.ObservedAt.UTC.Format "2006-01-02 15:04"}}</time></td>
+                </tr>
+                {{end}}
+            </tbody>
+        </table>
+    </div>
+    {{else}}
+    <p class="mb-0 text-muted">No assets match these filters.</p>
+    {{end}}
+</section>
+
+{{if or .FirstURL .NextURL}}
+<nav aria-label="Asset pages" class="d-flex gap-2">
+    {{if .FirstURL}}<a href="{{.FirstURL}}" class="btn btn-outline-secondary">First page</a>{{end}}
+    {{if .NextURL}}<a href="{{.NextURL}}" class="btn btn-outline-primary" rel="next">Next page</a>{{end}}
+</nav>
+{{end}}
+{{end}}
