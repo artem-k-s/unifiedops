@@ -76,6 +76,9 @@ func (api *API) webAssetCatalog(w http.ResponseWriter, r *http.Request) {
 	if filter.Search != "" {
 		links.Set("q", filter.Search)
 	}
+	if filter.Observation != "" {
+		links.Set("observation", filter.Observation)
+	}
 	if filter.Limit != defaultAssetPageSize {
 		links.Set("limit", strconv.Itoa(filter.Limit))
 	}
@@ -94,7 +97,7 @@ func (api *API) webAssetCatalog(w http.ResponseWriter, r *http.Request) {
 	api.renderTemplate(w, "assets", map[string]any{
 		"Title": "Assets", "PageTitle": "Assets", "Active": "assets", "User": user,
 		"Organizations": organizations, "OrganizationID": organizationID, "AgentID": agentID,
-		"Kinds": assetKinds, "KindLabels": kindLabels, "Kind": filter.Kind, "Query": filter.Search,
+		"Kinds": assetKinds, "KindLabels": kindLabels, "Kind": filter.Kind, "Query": filter.Search, "Observation": filter.Observation,
 		"Assets": page.Assets, "FirstURL": firstURL, "NextURL": nextURL,
 	})
 }
@@ -148,7 +151,8 @@ func (api *API) readAssetCatalog(w http.ResponseWriter, r *http.Request) (databa
 
 func parseAssetCatalogFilter(query url.Values) (database.AssetCatalogFilter, error) {
 	filter := database.AssetCatalogFilter{
-		Kind: query.Get("kind"), Search: strings.TrimSpace(query.Get("q")), Limit: defaultAssetPageSize,
+		Kind: query.Get("kind"), Search: strings.TrimSpace(query.Get("q")),
+		Observation: query.Get("observation"), Limit: defaultAssetPageSize,
 	}
 	if filter.Kind != "" && !slices.ContainsFunc(assetKinds, func(kind assetKind) bool {
 		return kind.Value == filter.Kind
@@ -157,6 +161,9 @@ func parseAssetCatalogFilter(query url.Values) (database.AssetCatalogFilter, err
 	}
 	if !validInventorySearch(filter.Search) {
 		return filter, errors.New("Invalid asset search")
+	}
+	if filter.Observation != "" && filter.Observation != "latest" && filter.Observation != "earlier" {
+		return filter, errors.New("Unknown asset observation")
 	}
 	if raw := query.Get("organization_id"); raw != "" {
 		id, err := uuid.Parse(raw)

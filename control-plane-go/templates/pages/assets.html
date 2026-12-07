@@ -23,6 +23,14 @@
             {{end}}
         </select>
     </div>
+    <div class="col-12 col-lg">
+        <label class="form-label" for="asset-observation">Observation</label>
+        <select class="form-select" id="asset-observation" name="observation">
+            <option value="">All observations</option>
+            <option value="latest"{{if eq .Observation "latest"}} selected{{end}}>Latest agent snapshot</option>
+            <option value="earlier"{{if eq .Observation "earlier"}} selected{{end}}>Earlier snapshot</option>
+        </select>
+    </div>
     <div class="col-auto">
         <button type="submit" class="btn btn-primary">Apply</button>
         <a href="/assets" class="btn btn-outline-secondary">Clear</a>
@@ -53,7 +61,10 @@
                     <td>{{or (index $.KindLabels .Kind) .Kind}}</td>
                     <td class="text-break">{{.OrganizationName}}</td>
                     <td class="text-break"><a href="/agents/{{.AgentID}}/inventory">{{.AgentHostname}}</a></td>
-                    <td><time datetime="{{.ObservedAt.UTC.Format "2006-01-02T15:04:05Z"}}">{{.ObservedAt.UTC.Format "2006-01-02 15:04"}}</time></td>
+                    <td>
+                        <time datetime="{{.ObservedAt.UTC.Format "2006-01-02T15:04:05Z"}}">{{.ObservedAt.UTC.Format "2006-01-02 15:04"}}</time>
+                        {{if not .ObservedInLatestSnapshot}}<small class="d-block text-muted">Earlier snapshot</small>{{end}}
+                    </td>
                 </tr>
                 {{end}}
             </tbody>
