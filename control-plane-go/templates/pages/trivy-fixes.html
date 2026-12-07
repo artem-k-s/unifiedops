@@ -1,0 +1,73 @@
+{{define "content"}}
+<p><a href="/security/images" class="btn btn-outline-secondary">Back to Image Security</a></p>
+
+<form method="get" action="/security/fixes" class="row align-items-end g-2 mb-4">
+    <div class="col-12 col-lg">
+        <label class="form-label" for="fix-query">Package or asset name</label>
+        <input id="fix-query" class="form-control" type="search" name="q" value="{{.Query}}" maxlength="200">
+    </div>
+    <div class="col-12 col-lg">
+        <label class="form-label" for="fix-organization">Organization</label>
+        <select id="fix-organization" class="form-select" name="organization_id">
+            <option value="">All accessible organizations</option>
+            {{range .Organizations}}
+            <option value="{{.ID}}"{{if eq $.OrganizationID .ID}} selected{{end}}>{{.Name}}</option>
+            {{end}}
+        </select>
+    </div>
+    <div class="col-12 col-lg">
+        <label class="form-label" for="fix-kind">Asset type</label>
+        <select id="fix-kind" class="form-select" name="kind">
+            <option value="">All types</option>
+            <option value="docker_image"{{if eq .Kind "docker_image"}} selected{{end}}>Docker image</option>
+            <option value="host"{{if eq .Kind "host"}} selected{{end}}>Host</option>
+        </select>
+    </div>
+    <div class="col-auto"><button type="submit" class="btn btn-primary">Apply</button></div>
+</form>
+
+<section class="stat-card" aria-labelledby="trivy-fix-list">
+    <h2 id="trivy-fix-list" class="h5">Package fixes <span class="text-muted">({{.Page.Total}})</span></h2>
+    {{if .Page.Candidates}}
+    <div class="overflow-auto">
+        <table class="table table-sm table-hover align-middle mb-0">
+            <thead>
+                <tr>
+                    <th scope="col">Package</th>
+                    <th scope="col">Installed</th>
+                    <th scope="col">Fix reported by Trivy</th>
+                    <th scope="col">Highest severity</th>
+                    <th scope="col">Findings</th>
+                    <th scope="col">Asset</th>
+                    <th scope="col">Organization</th>
+                </tr>
+            </thead>
+            <tbody>
+            {{range .Page.Candidates}}
+                <tr>
+                    <th scope="row" class="text-break">{{.Package}}{{if .Ecosystem}}<small class="d-block text-muted">{{.Ecosystem}}</small>{{end}}</th>
+                    <td class="text-break">{{.InstalledVersion}}</td>
+                    <td class="text-break">{{.FixedVersion}}</td>
+                    <td>{{.HighestSeverity}}</td>
+                    <td>{{.FindingCount}}</td>
+                    <td class="text-break">
+                        <a href="/assets/{{.AssetID}}/{{if eq .AssetKind "host"}}host-findings{{else}}findings{{end}}">{{.AssetName}}</a>
+                    </td>
+                    <td class="text-break">{{.OrganizationName}}</td>
+                </tr>
+            {{end}}
+            </tbody>
+        </table>
+    </div>
+    {{else}}
+    <p class="mb-0 text-muted">No reported fixes match these filters.</p>
+    {{end}}
+</section>
+
+{{if or .PreviousURL .NextURL}}
+<nav aria-label="Package fix pages" class="d-flex gap-2">
+    {{if .PreviousURL}}<a href="{{.PreviousURL}}" class="btn btn-outline-secondary" rel="prev">Previous page</a>{{end}}
+    {{if .NextURL}}<a href="{{.NextURL}}" class="btn btn-outline-primary" rel="next">Next page</a>{{end}}
+</nav>
+{{end}}
+{{end}}

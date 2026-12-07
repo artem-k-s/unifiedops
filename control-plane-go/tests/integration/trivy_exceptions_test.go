@@ -66,6 +66,19 @@ func testTrivyExceptions(t *testing.T, env *TestEnvironment, tenant, org, assetI
 		return summary
 	}
 
+	readImageFixes := func() database.TrivyFixPage {
+		t.Helper()
+		response := env.MakeAuthenticatedRequest(t, http.MethodGet,
+			"/api/v1/security/trivy/fixes?kind=docker_image&organization_id="+org, reader)
+		defer response.Body.Close()
+		AssertHTTPStatus(t, response, http.StatusOK)
+		var fixes database.TrivyFixPage
+		if err := json.NewDecoder(response.Body).Decode(&fixes); err != nil {
+			t.Fatal(err)
+		}
+		return fixes
+	}
+
 	type requestResult struct {
 		status int
 		data   []byte
@@ -122,6 +135,12 @@ func testTrivyExceptions(t *testing.T, env *TestEnvironment, tenant, org, assetI
 		t.Fatalf("unexpected finding lookup: %+v", first)
 	}
 	key := first.Findings[0].FindingID
+	before := readImageFixes()
+	if before.Total != 2 || len(before.Candidates) != 2 || before.Candidates[0].AssetID != assetID ||
+		before.Candidates[0].HighestSeverity != "CRITICAL" || before.Candidates[0].Package != "test-b" ||
+		before.Candidates[0].FindingCount != 1 || before.Candidates[0].FixedVersion != "2" {
+		t.Fatalf("unexpected image fix order: %+v", before)
+	}
 	expires := time.Now().UTC().Truncate(time.Microsecond).Add(time.Hour)
 	payload := requestBody(key, "Awaiting a maintenance window", expires)
 	require(send(operator, http.MethodPost, "", payload), http.StatusForbidden)
@@ -157,6 +176,10 @@ func testTrivyExceptions(t *testing.T, env *TestEnvironment, tenant, org, assetI
 	if summary.ExceptedFindings != 1 || summary.Severity.Critical != 2 || len(summary.Findings) != 3 ||
 		summary.Findings[2].ExceptionID == nil || *summary.Findings[2].ExceptionID != saved.ID {
 		t.Fatalf("accepted finding did not retain severity or move behind open findings: %+v", summary)
+	}
+	during := readImageFixes()
+	if during.Total != 1 || len(during.Candidates) != 1 || during.Candidates[0].Package != "test" {
+		t.Fatalf("active exception still contributed a package fix: %+v", during)
 	}
 	excepted := readFindings(reader, "?state=excepted", http.StatusOK)
 	if excepted.Filtered != 1 || len(excepted.Findings) != 1 || excepted.Findings[0].FindingID != key {
@@ -204,6 +227,9 @@ func testTrivyExceptions(t *testing.T, env *TestEnvironment, tenant, org, assetI
 	}
 	if observed := readSummary(); observed.ExceptedFindings != 0 {
 		t.Fatalf("revoked exception remained effective: %+v", observed)
+	}
+	if after := readImageFixes(); after.Total != 2 {
+		t.Fatalf("revoked exception still excluded a package fix: %+v", after)
 	}
 	var decisions int
 	err := env.DB.Pool.QueryRow(t.Context(), `

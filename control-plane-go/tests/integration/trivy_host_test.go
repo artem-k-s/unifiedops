@@ -62,7 +62,7 @@ func TestTrivyHostReportBindsTheExactCurrentPackageSet(t *testing.T) {
 			{"Name":"base-host","Version":"4","Arch":"all"},
 			{"Name":"libhost","Version":"1.0","Epoch":2,"Release":"1","Arch":"amd64"}
 		],"Vulnerabilities":[
-			{"VulnerabilityID":"CVE-ROOTFS-FIXTURE","PkgName":"libhost","InstalledVersion":"2:1.0-1","Severity":"HIGH"}
+			{"VulnerabilityID":"CVE-ROOTFS-FIXTURE","PkgName":"libhost","InstalledVersion":"2:1.0-1","FixedVersion":"2:1.0-2","Severity":"HIGH"}
 		]}]
 	}`
 	path := "/api/v1/agents/" + agent + "/assets/" + host + "/scans/trivy/rootfs"
@@ -95,6 +95,23 @@ func TestTrivyHostReportBindsTheExactCurrentPackageSet(t *testing.T) {
 		return page
 	}
 
+	readFixes := func(user *TestUser, query string, status int) database.TrivyFixPage {
+		t.Helper()
+		response := env.MakeAuthenticatedRequest(t, http.MethodGet, "/api/v1/security/trivy/fixes"+query, user)
+		defer response.Body.Close()
+		AssertHTTPStatus(t, response, status)
+		var fixes database.TrivyFixPage
+		if status == http.StatusOK {
+			if err := json.NewDecoder(response.Body).Decode(&fixes); err != nil {
+				t.Fatal(err)
+			}
+			if fixes.Candidates == nil {
+				t.Fatal("expected an array for fix candidates")
+			}
+		}
+		return fixes
+	}
+
 	request(reader, http.MethodGet, "", "", http.StatusNotFound)
 	request(reader, http.MethodPut, "", report, http.StatusForbidden)
 	request(readOnly, http.MethodPut, "", report, http.StatusNotFound)
@@ -117,6 +134,17 @@ func TestTrivyHostReportBindsTheExactCurrentPackageSet(t *testing.T) {
 		t.Fatalf("unexpected continuation: %+v", page)
 	}
 
+	fixes := readFixes(reader, "?kind=host&q=LIBHOST", http.StatusOK)
+	if fixes.Total != 1 || len(fixes.Candidates) != 1 || fixes.Candidates[0].FixedVersion != "2:1.0-2" ||
+		fixes.Candidates[0].AssetID != host || fixes.Candidates[0].FindingCount != 1 {
+		t.Fatalf("unexpected current host fix: %+v", fixes)
+	}
+	readFixes(foreign, "?organization_id="+organization, http.StatusNotFound)
+	readFixes(reader, "?kind=service", http.StatusBadRequest)
+	if outside := readFixes(foreign, "", http.StatusOK); outside.Total != 0 {
+		t.Fatalf("foreign tenant saw host fixes: %+v", outside)
+	}
+
 	store(observed.Add(time.Minute), `{"hardware":{"cpu_count":3}}`)
 	request(operator, http.MethodPut, "", report, http.StatusUnprocessableEntity)
 	if page := read(""); page.CurrentInventory || page.FindingCount != 1 {
@@ -129,6 +157,9 @@ func TestTrivyHostReportBindsTheExactCurrentPackageSet(t *testing.T) {
 	store(observed.Add(3*time.Minute), strings.Replace(packages, "2:1.0-1", "2:1.0-2", 1))
 	if page := read(""); page.CurrentInventory || page.FindingCount != 1 {
 		t.Fatalf("changed packages should mark a historical report: %+v", page)
+	}
+	if stale := readFixes(reader, "?kind=host", http.StatusOK); stale.Total != 0 {
+		t.Fatalf("historical host report supplied a fix candidate: %+v", stale)
 	}
 	var audited int
 	err := env.DB.Pool.QueryRow(ctx, "SELECT count(*) FROM audit_log WHERE action = 'import_trivy_host' AND resource_id = $1", host).Scan(&audited)
