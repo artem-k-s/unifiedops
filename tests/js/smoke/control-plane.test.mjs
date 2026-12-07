@@ -58,6 +58,6 @@ test('POST /api/v1/auth/login reports retirement without issuing credentials', a
   assert.equal(response.headers.get('cache-control'), 'no-store');
   assert.equal(response.headers.has('set-cookie'), false);
   const payload = await response.json();
-  assert.equal(payload.error, 'Sign in through POST /login');
+  assert.equal(payload.error.message, 'Sign in through POST /login');
   assert.ok(!Object.hasOwn(payload, 'access_token'));
 });
