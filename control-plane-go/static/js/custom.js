@@ -1,1 +1,1 @@
-// AI-DevOps Control Plane - Custom Scripts
+// UnifiedOps Control Plane - Custom Scripts

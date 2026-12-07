@@ -1,19 +1,16 @@
 [Unit]
-Description=AI-DevOps Infrastructure Agent
+Description=UnifiedOps Infrastructure Agent
 After=network-online.target
 Wants=network-online.target
+StartLimitIntervalSec=0
 
 [Service]
 Type=simple
-User=root
 WorkingDirectory=/opt/infra-agent
-ExecStart=/opt/infra-agent/infra-agent-linux --grpc YOUR_CONTROL_PLANE_IP:9444 --otlp YOUR_CONTROL_PLANE_IP:4317
-Restart=always
-RestartSec=10
-StandardOutput=journal
-StandardError=journal
-
-# Security hardening
+EnvironmentFile=/etc/unifiedops-agent/agent.env
+ExecStart=/opt/infra-agent/infra-agent-linux -grpc ${CONTROL_PLANE_GRPC} -enable-otel=false -enable-mtls -ca /etc/unifiedops-agent/ca.pem -cert /etc/unifiedops-agent/client.pem -key /etc/unifiedops-agent/client-key.pem
+Restart=on-failure
+RestartSec=10s
 NoNewPrivileges=true
 PrivateTmp=true
 

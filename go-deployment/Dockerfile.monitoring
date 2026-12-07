@@ -1,0 +1,9 @@
+FROM prom/prometheus:v3.5.0 AS prometheus
+COPY --chmod=0644 configs/prometheus.yml /etc/prometheus/prometheus.yml
+
+FROM otel/opentelemetry-collector-contrib:0.128.0 AS otel-collector
+COPY --chmod=0644 configs/otel-collector-config.yml /etc/otel-collector-config.yml
+
+FROM grafana/grafana:12.0.2 AS grafana
+COPY --chmod=0644 grafana-provisioning/datasources/datasources.yml /etc/grafana/provisioning/datasources/datasources.yml
+COPY --chmod=0644 grafana-provisioning/dashboards/dashboards.yml /etc/grafana/provisioning/dashboards/dashboards.yml

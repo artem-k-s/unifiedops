@@ -1,51 +1,5 @@
-# AI-DevOps Control Plane (Go)
+# UnifiedOps Control Plane
 
-## Build
+Порядок установки, включая PostgreSQL, сертификаты и начального администратора, описан в [быстром старте](../QUICKSTART.md). [Руководство по развёртыванию](../go-deployment/README.md) включает порядок обновления схемы и отдельное подключение мониторинга.
 
-```bash
-# Download dependencies
-go mod download
-
-# Build
-go build -o bin/control-plane ./cmd/server
-
-# Run
-./bin/control-plane
-```
-
-## Development
-
-```bash
-# Run with hot reload
-go run ./cmd/server
-```
-
-## Environment Variables
-
-```bash
-DATABASE_URL=postgresql://aidevops:pass@localhost:5432/aidevops
-REDIS_URL=redis://:pass@localhost:6379/0
-HTTP_PORT=8443
-GRPC_PORT=9443
-JWT_SECRET=your-secret-key
-```
-
-## Docker
-
-```bash
-docker build -t ai-devops/control-plane:latest .
-docker run -p 8443:8443 -p 9443:9443 ai-devops/control-plane:latest
-```
-
-## Status
-
-🚧 **Work in Progress**
-
-- [x] Project structure
-- [x] Database connection
-- [x] REST API skeleton
-- [x] gRPC server skeleton
-- [ ] JWT authentication
-- [ ] Certificate signing
-- [ ] Agent management
-- [ ] Job management
+Для разработки используйте Go 1.26 или новее. Из корня репозитория выполните `make build`; для проверок используйте [план тестирования](../docs/development/TEST_PLAN.md). [REST API](../docs/api/control-plane-rest-api.md)

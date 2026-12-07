@@ -1,23 +1,28 @@
 .PHONY: help test test-short test-unit test-integration test-tls test-all test-coverage test-db-up test-db-down test-db-status gen-test-certs
 
-TEST_DB_URL = $${TEST_DATABASE_URL:-postgresql://aidevops:$$(docker compose -f go-deployment/docker-compose.yml exec -T postgres-test printenv POSTGRES_PASSWORD)@localhost:5434/aidevops_test}
+COMPOSE = docker compose -f go-deployment/docker-compose.yml
+RUN_DB_TEST = if [ -z "$$TEST_DATABASE_URL" ]; then \
+  PGPASSWORD=$$($(COMPOSE) exec -T postgres-test printenv POSTGRES_PASSWORD) || exit 1; \
+  address=$$($(COMPOSE) port postgres-test 5432) || exit 1; \
+  export PGPASSWORD TEST_DATABASE_URL="postgresql://aidevops@$$address/aidevops_test?sslmode=disable"; \
+fi; go -C control-plane-go test
 
 help: ## Show this help message
-	@echo "AI-DevOps Platform - Makefile Commands"
+	@echo "UnifiedOps - Makefile Commands"
 	@echo ""
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-20s\033[0m %s\n", $$1, $$2}'
 
 # Test Database Management
 test-db-up: ## Start test database (PostgreSQL on port 5434)
-	cd go-deployment && docker compose --profile test up -d --wait postgres-test
-	@echo "✅ Test database ready on localhost:5434"
+	$(COMPOSE) --profile test up -d --build --wait postgres-test
+	$(COMPOSE) port postgres-test 5432
 
 test-db-down: ## Stop test database
-	cd go-deployment && docker-compose --profile test down postgres-test
+	$(COMPOSE) --profile test stop postgres-test
 	@echo "✅ Test database stopped"
 
 test-db-status: ## Check test database status
-	cd go-deployment && docker-compose --profile test ps postgres-test
+	$(COMPOSE) --profile test ps postgres-test
 
 # Certificate Generation
 gen-test-certs: ## Generate test certificates for TLS/mTLS tests
@@ -40,7 +45,7 @@ test-unit: gen-test-certs ## Run unit tests (no database)
 
 test-integration: gen-test-certs test-db-up ## Run integration tests (requires test database)
 	@echo "🧪 Running integration tests..."
-	@TEST_DATABASE_URL="$(TEST_DB_URL)" go -C control-plane-go test -v ./tests/integration/...
+	@$(RUN_DB_TEST) -v ./tests/integration/...
 	@echo "✅ Integration tests passed"
 
 test-tls: gen-test-certs ## Run TLS/mTLS specific tests
@@ -51,13 +56,13 @@ test-tls: gen-test-certs ## Run TLS/mTLS specific tests
 
 test-all: gen-test-certs test-db-up ## Run all tests (unit + integration)
 	@echo "🧪 Running all tests..."
-	@TEST_DATABASE_URL="$(TEST_DB_URL)" go -C control-plane-go test -p 1 -v ./...
+	@$(RUN_DB_TEST) -p 1 -v ./...
 	go -C infra-agent-go test -v ./...
 	@echo "✅ All tests passed"
 
 test-coverage: gen-test-certs test-db-up ## Run tests with coverage report
 	@echo "📊 Running tests with coverage..."
-	@TEST_DATABASE_URL="$(TEST_DB_URL)" go -C control-plane-go test -p 1 -coverprofile=../coverage.txt -covermode=atomic ./internal/... ./tests/integration/...
+	@$(RUN_DB_TEST) -p 1 -coverprofile=../coverage.txt -covermode=atomic ./internal/... ./tests/integration/...
 	go tool cover -html=coverage.txt -o coverage.html
 	@echo "✅ Coverage report generated: coverage.html"
 
@@ -69,21 +74,19 @@ build: ## Build control-plane and agent binaries
 	@echo "✅ Binaries built in bin/"
 
 # Docker
-docker-up: ## Start all services (production)
-	cd go-deployment && docker-compose up -d
+docker-up: ## Build and start PostgreSQL and Control Plane
+	$(COMPOSE) up -d --build --wait
 	@echo "✅ Services started"
 
 docker-down: ## Stop all services
-	cd go-deployment && docker-compose down
+	$(COMPOSE) down
 	@echo "✅ Services stopped"
 
 docker-logs: ## Show logs from all services
-	cd go-deployment && docker-compose logs -f
+	$(COMPOSE) logs -f
 
 docker-rebuild: ## Rebuild and restart control-plane
-	cd go-deployment && docker-compose stop control-plane
-	cd go-deployment && docker-compose build --no-cache control-plane
-	cd go-deployment && docker-compose up -d control-plane
+	$(COMPOSE) up -d --build --wait control-plane
 	@echo "✅ Control plane rebuilt and restarted"
 
 # Cleanup

@@ -1,6 +1,6 @@
 # Build Linux agent binary
 
-Write-Host "🔨 Building AI-DevOps Agent for Linux..." -ForegroundColor Green
+Write-Host "🔨 Building UnifiedOps Agent for Linux..." -ForegroundColor Green
 
 $env:GOOS = "linux"
 $env:GOARCH = "amd64"

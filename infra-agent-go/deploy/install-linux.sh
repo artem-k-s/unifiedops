@@ -1,97 +1,59 @@
-#!/bin/bash
-# Installation script for AI-DevOps Agent on Linux
+#!/usr/bin/env bash
+set -euo pipefail
 
-set -e
-
-INSTALL_DIR="/opt/infra-agent"
-BINARY_NAME="infra-agent-linux"
-SERVICE_NAME="infra-agent"
-
-# Colors
-GREEN='\033[0;32m'
-YELLOW='\033[1;33m'
-RED='\033[0;31m'
-NC='\033[0m' # No Color
-
-echo -e "${GREEN}🚀 Installing AI-DevOps Infrastructure Agent${NC}"
-
-# Check if running as root
-if [ "$EUID" -ne 0 ]; then 
-    echo -e "${RED}❌ Please run as root (sudo)${NC}"
+if [[ $# != 5 ]]; then
+    echo "Usage: sudo bash $0 BINARY HOST:PORT CA_CERT CLIENT_CERT CLIENT_KEY" >&2
+    exit 2
+fi
+if (( EUID != 0 )); then
+    echo 'Run the UnifiedOps agent installer as root.' >&2
     exit 1
 fi
 
-# Create installation directory
-echo -e "${YELLOW}📁 Creating installation directory...${NC}"
-mkdir -p $INSTALL_DIR
-
-# Copy binary
-if [ ! -f "$BINARY_NAME" ]; then
-    echo -e "${RED}❌ Binary not found: $BINARY_NAME${NC}"
-    echo "Please run this script from the directory containing the binary"
+binary=$1
+endpoint=$2
+ca=$3
+certificate=$4
+private_key=$5
+unit_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/systemd" && pwd)
+endpoint_pattern='^([a-zA-Z0-9._-]+|\[[0-9a-fA-F:]+\]):([0-9]{1,5})$'
+if ! [[ "$endpoint" =~ $endpoint_pattern ]] || (( 10#${BASH_REMATCH[2]} < 1 || 10#${BASH_REMATCH[2]} > 65535 )); then
+    echo 'Use HOST:PORT, or [IPv6]:PORT, for the Control Plane gRPC endpoint.' >&2
+    exit 2
+fi
+for file in "$binary" "$ca" "$certificate" "$private_key"; do
+    [[ -s "$file" ]] || { printf 'Missing or empty file: %s\n' "$file" >&2; exit 1; }
+done
+command -v systemctl >/dev/null
+command -v openssl >/dev/null
+openssl verify -purpose sslclient -CAfile "$ca" "$certificate"
+cert_public_key=$(openssl x509 -in "$certificate" -pubkey -noout)
+private_public_key=$(openssl pkey -in "$private_key" -passin pass: -pubout)
+if [[ "$cert_public_key" != "$private_public_key" ]]; then
+    echo 'Client certificate and private key do not match.' >&2
     exit 1
 fi
+read -rs -p 'Organization API key: ' api_key
+printf '\n'
+if ! [[ "$api_key" =~ ^[[:alnum:]_-]+={0,2}$ ]]; then
+    echo 'Enter an organization API key issued by UnifiedOps.' >&2
+    exit 2
+fi
 
-echo -e "${YELLOW}📦 Installing binary...${NC}"
-cp $BINARY_NAME $INSTALL_DIR/
-chmod +x $INSTALL_DIR/$BINARY_NAME
-
-# Install systemd service
-echo -e "${YELLOW}⚙️  Installing systemd service...${NC}"
-
-# Prompt for Control Plane IP
-read -p "Enter Control Plane IP address [localhost]: " CONTROL_PLANE_IP
-CONTROL_PLANE_IP=${CONTROL_PLANE_IP:-localhost}
-
-# Create service file
-cat > /etc/systemd/system/$SERVICE_NAME.service <<EOF
-[Unit]
-Description=AI-DevOps Infrastructure Agent
-After=network-online.target
-Wants=network-online.target
-
-[Service]
-Type=simple
-User=root
-WorkingDirectory=$INSTALL_DIR
-ExecStart=$INSTALL_DIR/$BINARY_NAME --grpc $CONTROL_PLANE_IP:9444 --otlp $CONTROL_PLANE_IP:4317
-Restart=always
-RestartSec=10
-StandardOutput=journal
-StandardError=journal
-
-# Security hardening
-NoNewPrivileges=true
-PrivateTmp=true
-
-[Install]
-WantedBy=multi-user.target
-EOF
-
-# Reload systemd
-echo -e "${YELLOW}🔄 Reloading systemd...${NC}"
+install -d -m 0755 /opt/infra-agent
+install -d -m 0700 /etc/unifiedops-agent
+install -m 0755 "$binary" /opt/infra-agent/infra-agent-linux
+install -m 0644 "$ca" /etc/unifiedops-agent/ca.pem
+install -m 0644 "$certificate" /etc/unifiedops-agent/client.pem
+install -m 0600 "$private_key" /etc/unifiedops-agent/client-key.pem
+umask 077
+env_file=$(mktemp /etc/unifiedops-agent/.agent.env.XXXXXX)
+trap 'rm -f -- "$env_file"' EXIT
+printf 'AGENT_API_KEY=%s\nCONTROL_PLANE_GRPC=%s\n' "$api_key" "$endpoint" > "$env_file"
+mv -f -- "$env_file" /etc/unifiedops-agent/agent.env
+unset api_key
+install -m 0644 "$unit_dir/infra-agent.service" /etc/systemd/system/infra-agent.service
 systemctl daemon-reload
-
-# Enable service
-echo -e "${YELLOW}✅ Enabling service...${NC}"
-systemctl enable $SERVICE_NAME
-
-# Start service
-echo -e "${YELLOW}▶️  Starting service...${NC}"
-systemctl start $SERVICE_NAME
-
-# Show status
-echo ""
-echo -e "${GREEN}✅ Installation complete!${NC}"
-echo ""
-echo -e "${YELLOW}📊 Service status:${NC}"
-systemctl status $SERVICE_NAME --no-pager
-
-echo ""
-echo -e "${YELLOW}📋 Useful commands:${NC}"
-echo "  View logs:        sudo journalctl -u $SERVICE_NAME -f"
-echo "  Stop service:     sudo systemctl stop $SERVICE_NAME"
-echo "  Start service:    sudo systemctl start $SERVICE_NAME"
-echo "  Restart service:  sudo systemctl restart $SERVICE_NAME"
-echo "  Service status:   sudo systemctl status $SERVICE_NAME"
-echo "  Disable service:  sudo systemctl disable $SERVICE_NAME"
+systemctl enable infra-agent.service
+systemctl restart infra-agent.service
+systemctl status --no-pager infra-agent.service

@@ -1,0 +1,87 @@
+x-monitoring-no-proxy: &monitoring-no-proxy "localhost,127.0.0.1,::1,postgres,control-plane,otel-collector,jaeger,prometheus,grafana,loki"
+
+services:
+  control-plane:
+    environment:
+      ENABLE_OTEL: "true"
+      OTLP_ENDPOINT: otel-collector:4317
+      NO_PROXY: *monitoring-no-proxy
+      no_proxy: *monitoring-no-proxy
+
+  # Prometheus
+  prometheus:
+    build:
+      context: .
+      dockerfile: Dockerfile.monitoring
+      target: prometheus
+    volumes:
+      - prometheus_data_go:/prometheus
+    ports:
+      - "127.0.0.1:9091:9090"
+    networks:
+      - aidevops-go
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+
+  # Grafana
+  grafana:
+    build:
+      context: .
+      dockerfile: Dockerfile.monitoring
+      target: grafana
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: "${UNIFIEDOPS_GRAFANA_PASSWORD:?Set UNIFIEDOPS_GRAFANA_PASSWORD}"
+      NO_PROXY: *monitoring-no-proxy
+      no_proxy: *monitoring-no-proxy
+    volumes:
+      - grafana_data_go:/var/lib/grafana
+    ports:
+      - "127.0.0.1:3001:3000"
+    depends_on:
+      - prometheus
+    networks:
+      - aidevops-go
+
+  # Loki для логов
+  loki:
+    image: grafana/loki:3.5.1
+    ports:
+      - "127.0.0.1:3100:3100"
+    command: -config.file=/etc/loki/local-config.yaml
+    networks:
+      - aidevops-go
+
+  # OpenTelemetry Collector
+  otel-collector:
+    build:
+      context: .
+      dockerfile: Dockerfile.monitoring
+      target: otel-collector
+    command: ["--config=/etc/otel-collector-config.yml"]
+    environment:
+      NO_PROXY: *monitoring-no-proxy
+      no_proxy: *monitoring-no-proxy
+    ports:
+      - "127.0.0.1:4317:4317"   # OTLP gRPC
+      - "127.0.0.1:4318:4318"   # OTLP HTTP
+    depends_on:
+      - jaeger
+      - prometheus
+    networks:
+      - aidevops-go
+
+  # Jaeger для traces
+  jaeger:
+    image: jaegertracing/all-in-one:1.72.0
+    environment:
+      - COLLECTOR_OTLP_ENABLED=true
+    ports:
+      - "127.0.0.1:16686:16686"  # Jaeger UI
+      - "127.0.0.1:14268:14268"  # Jaeger collector HTTP
+    networks:
+      - aidevops-go
+
+volumes:
+  prometheus_data_go:
+  grafana_data_go:

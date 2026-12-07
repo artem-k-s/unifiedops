@@ -7,9 +7,10 @@
 - [ ] Rotate/revoke real credentials and certificates if applicable.
 - [ ] Add archive allowlist; exclude `.env`, private keys, binaries, local DB data and `.git` unless explicitly requested.
 - [ ] Confirm `.gitignore` and secret scanning.
-- [x] Require PostgreSQL and Grafana passwords in the [Compose environment](../go-deployment/README.md#1-build-and-start).
+- [x] Require a PostgreSQL password in the base stack and a separate Grafana password in the [optional monitoring stack](../go-deployment/README.md#1-build-and-start).
 - [ ] Pin infrastructure image versions/digests and restrict published ports.
-- [ ] Review Portainer/Docker socket exposure.
+- [x] Remove Portainer and its Docker socket mount from the deployment templates.
+- [ ] Review existing deployments for previously installed Portainer instances.
 
 ## Sprint 0B — Close remote execution blockers
 - [x] Disable legacy arbitrary shell execution in the agent and retire the legacy REST write routes.
@@ -50,7 +51,8 @@
 - [x] Exercise catalog and Trivy reads on a [synthetic fleet of 1000 agents](development/FLEET_PERFORMANCE.md).
 - [ ] Verify VMware and SNMPv3 settings against customer equipment.
 - [ ] Add infrastructure-as-code report support.
-- [ ] Review the release in a deployment environment and apply the database upgrade.
+- [x] Verify a fresh Compose deployment, first sign-in, agent inventory, optional monitoring and database restore.
+- [ ] Review the release in the target deployment environment and apply the database upgrade.
 
 ## Exit gate
 Automated remediation and AI-triggered operations depend on a verified typed operations model and completion of the agent identity checks.

@@ -22,7 +22,7 @@ import (
 )
 
 func main() {
-	log.Println("🚀 AI-DevOps Infra Agent (Go) starting...")
+	log.Println("🚀 UnifiedOps Infra Agent (Go) starting...")
 
 	// Parse flags
 	configPath := flag.String("config", "configs/agent.yaml", "Path to config file")
@@ -73,7 +73,7 @@ func main() {
 	telemetryConfig := &telemetry.TelemetryConfig{
 		Enabled:        *enableOtel,
 		OTLPEndpoint:   *otlpEndpoint,
-		ServiceName:    "ai-devops-agent",
+		ServiceName:    "unifiedops-agent",
 		ServiceVersion: "1.0.0-go",
 		Hostname:       hostname,
 	}
@@ -161,7 +161,6 @@ func main() {
 
 	if regResp.Status == "pending" {
 		log.Println("⏳ Waiting for approval in Web UI...")
-		log.Println("   Open: http://localhost:8443")
 	}
 
 	inventoryCtx, stopInventory := context.WithCancel(context.Background())

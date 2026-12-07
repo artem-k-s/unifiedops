@@ -4,6 +4,12 @@
 
 Рабочие коммиты инвентаризации отправляются в `codex/unifiedops-agent-inventory` на GitHub. Для каждого завершённого блока разработки обновляем документацию и Memory Bank в том же локальном коммите. [Правила разработки](../.clinerules)
 
+**Чистое развёртывание UnifiedOps, 2026-12-07**
+
+- Базовый Compose запускает PostgreSQL и Control Plane по HTTPS и mTLS. Мониторинг подключается отдельным файлом. Служебные порты по умолчанию слушают loopback. Набор совместимых имён БД и метрик сохранён. [Развёртывание](../go-deployment/README.md)
+- OpenSSL выпускает PKI с SAN и отдельными клиентскими сертификатами. Контейнер Control Plane монтирует только три файла, нужные для HTTPS и mTLS. [TLS](../TLS_SETUP.md)
+- Проверен путь от свежей БД до входа администратора, ключа организации и первого снимка одобренного агента. [Быстрый старт](../QUICKSTART.md)
+
 **Повторная проверка запуска и восстановления, 2026-12-07**
 
 - Тест регистрации агента получил минуту на весь сценарий с под-тестами инвентаризации, чтобы покрыть запуск с `-race`. Образ Control Plane собран с сертификатом облачной среды, переданным через BuildKit secret на этапе сборки. На одноразовой PostgreSQL проверены `/health` и форма входа по HTTPS. [План тестирования](../docs/development/TEST_PLAN.md#полный-go-прогон-с-postgresql)
@@ -70,7 +76,7 @@
 
 **Защита Control Plane, 2026-12-05**
 
-- Compose требует пароли PostgreSQL и Grafana из окружения. Control Plane читает пароль PostgreSQL через `PGPASSWORD`, а URL содержит адрес базы. [Настройка Compose](../go-deployment/README.md#1-build-and-start)
+- На этом срезе исходный Compose требовал пароли PostgreSQL и Grafana из окружения. Control Plane читает пароль PostgreSQL через `PGPASSWORD`, а URL содержит адрес базы. [Настройка Compose](../go-deployment/README.md#1-build-and-start)
 
 - Production требует TLS и mTLS. Добавлены точный список CORS, Secure-cookie по HTTPS, защита браузерных запросов от CSRF и ограничение входа. Выход использует `POST /logout`. [Настройки Control Plane](../docs/security/PRODUCTION-SECURITY.md#настройки-control-plane)
 - API-ключи организаций хранятся в виде SHA-256. Списки и отзыв ограничены tenant, а секрет возвращается при выпуске. [Обновление БД](../go-deployment/README.md#upgrading-agent-api-key-storage)

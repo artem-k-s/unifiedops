@@ -12,6 +12,23 @@ Save the API key when creating it. Control Plane stores its SHA-256 digest and l
 
 Renewing a certificate with the same key pair preserves the association. An agent using a new key pair enrolls as a new pending record. When upgrading an existing deployment, apply migration `011` before restarting Control Plane and deploy the updated agent. Existing rows and audit history are preserved. Agents without a binding enroll as new pending records and require approval. [Database upgrade](../../go-deployment/README.md#upgrading-agent-enrollment)
 
+## Установка через systemd
+
+Соберите бинарник под архитектуру целевой Linux-машины. Передайте на сервер агента бинарник, каталог `infra-agent-go/deploy`, публичный CA и клиентскую пару этой машины. Выполните на целевой машине:
+
+```bash
+sudo bash infra-agent-go/deploy/install-linux.sh ./infra-agent-linux \
+  unifiedops.example.internal:9444 ./ca.pem ./client.pem ./client-key.pem
+```
+
+Скрипт проверит клиентский сертификат и приватный ключ, запросит ключ организации без вывода на экран и сохранит его в защищённом `/etc/unifiedops-agent/agent.env`. Служба использует mTLS. После первого запуска одобрите агента в **Agents** и дождитесь планового снимка, либо выполните `sudo systemctl restart infra-agent` для немедленной отправки. Логи доступны через `sudo journalctl -u infra-agent -n 100 --no-pager`.
+
+Пример сборки для Linux amd64 на компьютере с Go 1.26+:
+
+```bash
+GOOS=linux GOARCH=amd64 go -C infra-agent-go build -o ../bin/infra-agent-linux ./cmd/agent
+```
+
 ## Host inventory
 
 After gRPC registration, the agent reports its operating system, logical CPU count, and total memory immediately and then every five minutes. It uses the same organization API key and verified mTLS connection as heartbeat. Keep the system clock synchronized. Control Plane rejects reports dated more than five minutes ahead of its clock. [Inventory API](../api/control-plane-rest-api.md#get-agentsidinventory)

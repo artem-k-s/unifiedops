@@ -278,7 +278,7 @@ func (api *API) indexPage(w http.ResponseWriter, r *http.Request) {
 	html := `<!DOCTYPE html>
 <html>
 <head>
-    <title>AI-DevOps Control Plane</title>
+    <title>UnifiedOps Control Plane</title>
     <style>
         body { font-family: Arial; margin: 50px; background: #f5f5f5; }
         .container { max-width: 800px; margin: 0 auto; background: white; padding: 30px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
@@ -291,7 +291,7 @@ func (api *API) indexPage(w http.ResponseWriter, r *http.Request) {
 </head>
 <body>
     <div class="container">
-        <h1>🚀 AI-DevOps Control Plane (Go)</h1>
+        <h1>🚀 UnifiedOps Control Plane (Go)</h1>
         <p class="status">✅ Status: Running</p>
         <div class="links">
             <h3>Available Endpoints:</h3>

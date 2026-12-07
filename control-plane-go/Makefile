@@ -67,7 +67,7 @@ clean:
 
 docker:
 	@echo "🐳 Building Docker image..."
-	docker build -t ai-devops/control-plane:latest .
+	docker build -t unifiedops/control-plane:local .
 
 deps:
 	@echo "📦 Downloading dependencies..."
