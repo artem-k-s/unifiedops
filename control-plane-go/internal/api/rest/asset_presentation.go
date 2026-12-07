@@ -45,6 +45,13 @@ var assetPropertySpecs = map[string][]assetPropertySpec{
 		{"Managed object ID", "id"}, {"Power state", "power_state"}, {"Host object ID", "host_id"},
 		{"vCPUs", "cpu_count"}, {"Memory (MiB)", "memory_mib"},
 	},
+	"snmp_device": {
+		{"Engine ID", "engine_id"}, {"Description", "description"}, {"System object ID", "system_oid"},
+	},
+	"snmp_interface": {
+		{"Interface index", "index"}, {"Description", "description"}, {"Interface type (IANA)", "type"}, {"MTU", "mtu"},
+		{"Hardware address", "hardware_address"}, {"Administrative status", "admin_status"}, {"Operational status", "oper_status"},
+	},
 }
 
 var assetHostHardware = []assetPropertySpec{
@@ -131,6 +138,8 @@ var relationshipLabels = map[string][2]string{
 	"manages_vmware_host":    {"Manages ESXi host", "Managed by"},
 	"manages_vmware_vm":      {"Manages virtual machine", "Managed by"},
 	"hosts_vmware_vm":        {"Runs virtual machine", "Runs on"},
+	"observes_snmp_device":   {"Observes SNMP device", "Observed by gateway"},
+	"has_snmp_interface":     {"Has SNMP interface", "Interface of"},
 }
 
 func relationshipLabel(edge database.AssetRelationship) string {

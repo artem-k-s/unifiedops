@@ -37,6 +37,7 @@ UnifiedOps состоит из Go Control Plane с REST, gRPC и серверн�
 | Веб-инвентарь агента | Ссылка из карточки, интерфейсы из реального снимка, состояния без отчёта, отказ для чужой организации. | Node HTTP и HTTPS smoke |
 | Docker-инвентарь | GET по локальному сокету, хост, контейнер, образ, digest и связи. Проверяется сохранение последнего наблюдения и выбытие после пустого сбора. | Go unit и integration |
 | VMware | Симулятор vCenter по TLS, отказ при недоверенном CA и ошибочном пароле, mTLS-доставка, привязка ВМ к ESXi и перенос с сохранением UUID, неполное наблюдение, выбытие, повтор миграции и изоляция организации. | Go + govmomi simulator + PostgreSQL smoke |
+| SNMPv3 | Проверка одного заданного адреса, authPriv, совпадение счётчика с IF-MIB, отказ при неполном сборе, связь устройства и портов, UUID после переименования, выбытие, повтор миграции и изоляция. | Go + PySNMP fixture + PostgreSQL smoke |
 
 Для авторизованного сценария отправляйте поля `username` и `password` как форму на `POST /login` и используйте выданную сервером cookie-сессию. JSON-маршрут `POST /api/v1/auth/login` пока возвращает заглушку, поэтому полноценный вход проверяется через веб-форму. [Роутер](../../control-plane-go/internal/api/rest/rest.go) · [Обработчик веб-входа](../../control-plane-go/internal/api/rest/handlers_web.go) · [Middleware сессии](../../control-plane-go/internal/auth/middleware.go)
 

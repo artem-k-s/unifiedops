@@ -41,6 +41,21 @@ The endpoint activates VMware collection. Restart the agent after changing the e
 
 Each successful read replaces observations for the gateway's VMware source. A connection, login or collection failure leaves the last observations in the graph with their previous timestamps. The snapshot page shows vCenter version and object counts when the current snapshot includes them. Inventory supports vCenter with at most 4,096 observed hosts and virtual machines and a 1 MiB serialized VMware section. The collector was verified with the govmomi vCenter simulator. [Asset graph and access](../api/control-plane-rest-api.md#get-agentsidassets) · [Migration 020](../../go-deployment/configs/migrations/020_vmware_asset_graph.sql)
 
+## SNMPv3 device inventory
+
+An enrolled agent can collect one explicitly configured SNMP device for its organization. Set up a read-only SNMPv3 user with authentication and privacy (`authPriv`), HMAC-SHA-256 and AES-128. Grant it read access to `sysName`, `sysDescr`, `sysObjectID`, `ifNumber`, `ifIndex` and the interface attributes in IF-MIB. The user must be able to read the full interface index table for the device. `ifName` is optional when `ifDescr` is present.
+
+| Environment variable | Value |
+| --- | --- |
+| `UNIFIEDOPS_SNMP_TARGET` | One hostname or IP address. UDP port 161 is the default. Use `hostname:port` or `[IPv6]:port` for another port. |
+| `UNIFIEDOPS_SNMP_USERNAME` | The read-only SNMPv3 username. |
+| `UNIFIEDOPS_SNMP_AUTH_PASSWORD_FILE` | Local regular file with the authentication password. |
+| `UNIFIEDOPS_SNMP_PRIV_PASSWORD_FILE` | Local regular file with the privacy password. |
+
+Use passwords of at least eight bytes and restrict both files to the agent service account. Restart the gateway after changing its target, username or file paths. Passwords are read each cycle and stay on the gateway. The collector reads system identification and the interface list, including names, type, MTU, hardware address, and administrative and operational status where available.
+
+An unavailable device, a rejected password, or a difference between the reported interface count and the readable table preserves previous observations. A complete report with zero interfaces retires previous interface assets. The configured collection budget is 12 seconds per attempt, with limits of 4,096 interfaces and 1 MiB for the serialized section. [Asset model](../api/control-plane-rest-api.md#get-agentsidassets) · [Migration 022](../../go-deployment/configs/migrations/022_snmp_asset_graph.sql)
+
 ## Configuration File
 
 Location: `/etc/infra-agent/agent.yaml`

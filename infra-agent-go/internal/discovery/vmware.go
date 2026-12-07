@@ -7,7 +7,6 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"os"
 	"strings"
 	"time"
 
@@ -22,7 +21,6 @@ import (
 
 const maxVMwareResponseBytes = 16 << 20
 const maxVMwareObjects = 4096
-const maxVMwarePasswordBytes = 16 << 10
 
 type VMwareCollector struct {
 	endpoint     *url.URL
@@ -78,7 +76,7 @@ func NewVMwareCollector(endpoint, username, passwordFile, caFile string) (*VMwar
 
 func (collector *VMwareCollector) Discover(ctx context.Context) (VMwareSnapshot, error) {
 	var snapshot VMwareSnapshot
-	password, err := readVMwarePassword(collector.passwordFile)
+	password, err := readProviderPassword(collector.passwordFile)
 	if err != nil {
 		return snapshot, err
 	}
@@ -169,27 +167,6 @@ func (collector *VMwareCollector) Discover(ctx context.Context) (VMwareSnapshot,
 		snapshot.VMs = append(snapshot.VMs, item)
 	}
 	return snapshot, nil
-}
-
-func readVMwarePassword(path string) (string, error) {
-	info, err := os.Stat(path)
-	if err != nil || !info.Mode().IsRegular() {
-		return "", errors.New("vCenter password file must be a readable regular file")
-	}
-	file, err := os.Open(path)
-	if err != nil {
-		return "", errors.New("cannot read the vCenter password file")
-	}
-	defer file.Close()
-	value, err := io.ReadAll(io.LimitReader(file, maxVMwarePasswordBytes+1))
-	if err != nil || len(value) > maxVMwarePasswordBytes {
-		return "", errors.New("cannot read the vCenter password file")
-	}
-	password := strings.TrimSuffix(strings.TrimSuffix(string(value), "\n"), "\r")
-	if password == "" {
-		return "", errors.New("vCenter password file is empty")
-	}
-	return password, nil
 }
 
 func closeVMwareView(ctx context.Context, inventory *view.ContainerView) {

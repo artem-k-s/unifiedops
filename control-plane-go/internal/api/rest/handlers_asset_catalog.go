@@ -32,6 +32,8 @@ var assetKinds = []assetKind{
 	{"vmware_vcenter", "vCenter"},
 	{"vmware_host", "ESXi host"},
 	{"vmware_vm", "VMware virtual machine"},
+	{"snmp_device", "SNMP device"},
+	{"snmp_interface", "SNMP interface"},
 }
 
 type assetCatalogPage struct {
