@@ -1,6 +1,7 @@
 {{define "content"}}
 <div class="d-flex flex-wrap gap-2 mb-4">
     <a href="/assets/{{.Page.AssetID}}" class="btn btn-outline-secondary">Back to Host</a>
+    <a href="/security/fixes?kind=host" class="btn btn-outline-primary">View Reported Fixes</a>
     <a href="/api/v1/agents/{{.Page.AgentID}}/assets/{{.Page.AssetID}}/scans/trivy/rootfs" class="btn btn-outline-primary">View Trivy JSON</a>
 </div>
 
