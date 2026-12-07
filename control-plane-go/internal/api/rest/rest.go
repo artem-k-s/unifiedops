@@ -72,6 +72,7 @@ func (api *API) RegisterRoutes(r chi.Router) {
 
 		r.Get("/", api.webDashboard)
 		r.Get("/agents", api.webAgents)
+		r.Get("/assets", api.webAssetCatalog)
 		r.Get("/security/images", api.webImageSecurity)
 		r.With(api.requireAgentRead).Get("/agents/{id}", api.webAgentDetail)
 		r.With(api.requireAgentRead).Get("/agents/{id}/inventory", api.webAgentInventory)
@@ -156,6 +157,7 @@ func (api *API) RegisterRoutes(r chi.Router) {
 
 			// Agents (all authenticated users can view)
 			r.Get("/agents", api.listAgents)
+			r.Get("/assets", api.listAssets)
 			r.With(api.requireAgentRead).Get("/agents/{id}", api.getAgent)
 
 			// Users (all authenticated users can view)

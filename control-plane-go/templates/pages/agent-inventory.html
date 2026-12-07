@@ -1,7 +1,10 @@
 {{define "content"}}
 <div class="d-flex flex-wrap gap-2 mb-4">
     <a href="/agents/{{.AgentID}}" class="btn btn-outline-secondary">Back to Agent</a>
-    {{if .Report}}<a href="/api/v1/agents/{{.AgentID}}/inventory" class="btn btn-outline-primary">View JSON</a>{{end}}
+    {{if .Report}}
+    <a href="/assets?agent_id={{.AgentID}}" class="btn btn-outline-primary">View Assets</a>
+    <a href="/api/v1/agents/{{.AgentID}}/inventory" class="btn btn-outline-primary">View JSON</a>
+    {{end}}
 </div>
 
 {{if .Report}}
