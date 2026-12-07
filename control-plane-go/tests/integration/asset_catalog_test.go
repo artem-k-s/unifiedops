@@ -92,7 +92,7 @@ func TestAssetCatalogScopeAndPagination(t *testing.T) {
 	read(&TestUser{}, "", http.StatusSeeOther)
 	for _, query := range []string{
 		"?limit=0", "?limit=101", "?kind=unrecognized", "?cursor=abc", "?organization_id=bad",
-		"?agent_id=bad", "?q=%00", "?q=" + strings.Repeat("x", 201),
+		"?agent_id=bad", "?observation=unknown", "?q=%00", "?q=" + strings.Repeat("x", 201),
 	} {
 		read(viewer, query, http.StatusBadRequest)
 	}
@@ -135,5 +135,20 @@ func TestAssetCatalogScopeAndPagination(t *testing.T) {
 	slices.Sort(names)
 	if !slices.Equal(names, []string{"WAN0", "pci_%1"}) {
 		t.Fatalf("unexpected page contents: %v", names)
+	}
+
+	if _, err := env.DB.Pool.Exec(ctx, `
+		UPDATE agent_inventory SET report = '{"hardware":{"cpu_count":4}}',
+			collected_at = $2, received_at = $2 WHERE agent_id = $1
+	`, eastAgent, observed.Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	earlier := read(viewer, "?observation=earlier", http.StatusOK)
+	if len(earlier.Assets) != 2 || earlier.Assets[0].ObservedInLatestSnapshot || earlier.Assets[1].ObservedInLatestSnapshot {
+		t.Fatalf("unexpected earlier observations: %+v", earlier)
+	}
+	latest := read(viewer, "?observation=latest", http.StatusOK)
+	if len(latest.Assets) != 1 || latest.Assets[0].Kind != "host" || !latest.Assets[0].ObservedInLatestSnapshot {
+		t.Fatalf("unexpected latest observations: %+v", latest)
 	}
 }

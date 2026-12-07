@@ -10,17 +10,16 @@ const AssetRelationshipPageSize = 50
 
 type AssetDetail struct {
 	AssetCatalogItem
-	ExternalID               json.RawMessage     `json:"external_id"`
-	Attributes               json.RawMessage     `json:"attributes"`
-	LatestSnapshotAt         time.Time           `json:"latest_snapshot_at"`
-	ObservedInLatestSnapshot bool                `json:"observed_in_latest_snapshot"`
-	HasTrivySBOM             bool                `json:"has_trivy_sbom"`
-	HasTrivyReport           bool                `json:"has_trivy_report"`
-	HasTrivyHostReport       bool                `json:"has_trivy_host_report"`
-	Relationships            []AssetRelationship `json:"relationships"`
-	RelationshipTotal        int64               `json:"relationship_total"`
-	RelationshipPage         int64               `json:"relationship_page"`
-	RelationshipPageSize     int                 `json:"relationship_page_size"`
+	ExternalID           json.RawMessage     `json:"external_id"`
+	Attributes           json.RawMessage     `json:"attributes"`
+	LatestSnapshotAt     time.Time           `json:"latest_snapshot_at"`
+	HasTrivySBOM         bool                `json:"has_trivy_sbom"`
+	HasTrivyReport       bool                `json:"has_trivy_report"`
+	HasTrivyHostReport   bool                `json:"has_trivy_host_report"`
+	Relationships        []AssetRelationship `json:"relationships"`
+	RelationshipTotal    int64               `json:"relationship_total"`
+	RelationshipPage     int64               `json:"relationship_page"`
+	RelationshipPageSize int                 `json:"relationship_page_size"`
 }
 
 type AssetRelationship struct {
