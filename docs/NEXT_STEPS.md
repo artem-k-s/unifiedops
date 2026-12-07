@@ -11,34 +11,43 @@
 
 ## Sprint 0B — Close remote execution blockers
 - [ ] Disable legacy arbitrary shell execution or put it behind a temporary explicit kill switch.
-- [ ] Remove default `AGENT_API_KEY` fallback.
+- [x] Remove the default `AGENT_API_KEY` fallback and use organization-issued keys.
 - [ ] Replace command strings with typed action contracts.
 - [ ] Add policy, target scope, TTL, idempotency, approval and audit.
 - [ ] Add negative security tests.
 
 ## Sprint 0C — Secure agent identity
 - [ ] Define enrollment token lifecycle.
-- [ ] Bind certificate/public key to agent ID + tenant + organization.
+- [x] Bind the agent public key to the agent ID, tenant and organization.
 - [ ] Add gRPC authentication/authorization interceptors.
 - [ ] Verify certificate revocation/rotation.
-- [ ] Prevent hostname-only identity matching.
-- [ ] Verify tenant/org isolation for register, heartbeat and inventory.
+- [x] Match enrollment by certificate identity and organization.
+- [x] Verify tenant and organization isolation for registration, heartbeat and inventory.
 
 ## Sprint 0D — Application security
-- [ ] TLS required in production profile.
-- [ ] Secure session cookie and CSRF protection.
-- [ ] Explicit CORS origins.
+- [x] Require TLS and agent mTLS in the production profile.
+- [x] Protect sessions with Secure cookies over HTTPS and enforce same-origin writes.
+- [x] Configure an explicit CORS origin list.
 - [ ] API rate limits and request size limits.
 - [ ] Audit privileged actions.
 - [ ] Test routes for auth and tenant/org scope.
 
 ## Sprint 0E — Build reproducibility
 - [ ] Set up Go 1.26+ in dev/CI.
-- [ ] Run `go test ./...` in both modules.
-- [ ] Run `go vet ./...`.
+- [x] Run both Go test suites with isolated PostgreSQL and HTTPS HTTP tests.
+- [x] Run `go vet ./...` for both modules.
 - [ ] Add linting and dependency/image scanning.
-- [ ] Document local setup, test DB, migrations and backup/restore.
+- [x] Document [local setup](../QUICKSTART.md), [testing](development/TEST_PLAN.md), migrations and [backup/restore](database/backup-restore.md).
 - [x] Use `psql` for [deployment SQL migrations](../go-deployment/README.md#схема-postgresql-и-порядок-обновления).
+
+## Inventory and Trivy
+
+- [x] Asset catalog, observation freshness, Docker, local interfaces, VMware and SNMPv3 inventory.
+- [x] Trivy Docker image reports, CycloneDX SBOM, verified OS package findings, reported fixes and temporary image finding exceptions.
+- [x] Exercise catalog and Trivy reads on a [synthetic fleet of 1000 agents](development/FLEET_PERFORMANCE.md).
+- [ ] Verify VMware and SNMPv3 settings against customer equipment.
+- [ ] Add infrastructure-as-code report support.
+- [ ] Review the release in a deployment environment and apply the database upgrade.
 
 ## Exit gate
 Do not add automated remediation or AI-triggered operations until command execution and agent identity blockers are closed.

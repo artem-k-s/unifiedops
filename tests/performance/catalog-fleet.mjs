@@ -80,6 +80,13 @@ await measure('Tenant Trivy summary', '/api/v1/security/trivy/summary', admin, s
   assert.equal(summary.priority_findings.length, 50);
 });
 
+await measure('Reported image fixes', '/api/v1/security/trivy/fixes?kind=docker_image&q=fleet-package-001', admin, page => {
+  assert.equal(page.total, 300);
+  assert.equal(page.candidates.length, 25);
+  assert.ok(page.candidates.every(candidate => candidate.highest_severity === 'CRITICAL' &&
+    candidate.finding_count >= 39 && candidate.fixed_version === '2.4-2'));
+});
+
 const denied = await request('/api/v1/assets/' + host.id, { headers: { cookie: viewer } });
 assert.equal(denied.status, 404);
 await denied.body?.cancel();
