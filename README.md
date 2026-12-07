@@ -40,18 +40,14 @@ UnifiedOps — платформа для управления on-premise инф�
 ### 1. Клонировать и настроить
 
 ```bash
-git clone https://github.com/yourusername/unifiedops.git
+git clone https://github.com/artem-k-s/unifiedops.git
 cd unifiedops
-cp .env.example .env
-# Отредактируйте .env своими значениями
 ```
 
 ### 2. Генерация TLS сертификатов
 
 ```bash
-cd pki
-./generate-certs.sh  # Linux/macOS
-# или .\generate-certs.ps1 на Windows
+bash pki/generate-certs.sh
 ```
 
 ### 3. Запуск Control Plane
@@ -59,13 +55,14 @@ cd pki
 Задайте пароли PostgreSQL и Grafana в окружении Docker Compose. [Переменные и обновление существующей установки](go-deployment/README.md#1-build-and-start)
 
 ```bash
-cd go-deployment
-docker-compose up -d
+docker compose -f go-deployment/docker-compose.yml up -d --build
 ```
 
 Перед первым входом создайте администратора командой `bootstrap-admin`. Затем откройте `https://localhost:8444` с доверенным сертификатом CA стенда. [Первичная настройка администратора](go-deployment/README.md#creating-the-first-administrator)
 
 ### 4. Запуск Agent (опционально)
+
+Выпустите ключ организации в настройках Control Plane. Для каждого агента используйте свой клиентский сертификат. [Настройка агента](docs/agent/configuration.md#grpc-registration-and-heartbeat)
 
 ```bash
 cd infra-agent-go
@@ -74,7 +71,7 @@ export ENABLE_MTLS="true"
 export CERT_FILE="../pki/clients/agent.pem"
 export KEY_FILE="../pki/clients/agent-key.pem"
 export CA_FILE="../pki/ca/ca.pem"
-go run cmd/agent/main.go
+go run ./cmd/agent -grpc localhost:9444 -otlp localhost:4317
 ```
 
 Подробнее: [Agent Testing Guide](docs/AGENT_TESTING_GUIDE.md)

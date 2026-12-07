@@ -2,13 +2,13 @@
 
 ## Базовая информация
 
-**Base URL**: `https://control-plane.example.com:8443/api/v1`
+**Base URL**: `https://control-plane.example.com:8444/api/v1`
 
-**Authentication**: Bearer token (JWT)
+**Authentication**: cookie веб-сессии `session_token`
 
 **Content-Type**: `application/json`
 
-**Versioning**: URL path (`/api/v1`, `/api/v2`)
+**Versioning**: текущий префикс `/api/v1`
 
 ---
 
@@ -20,46 +20,9 @@
 
 Администратор выпускает ключ через `POST /api/v1/api-keys`. Передайте `name`, `organization_id` своего tenant и при необходимости `description` и `expires_at` в RFC 3339. Значение `key` доступно в ответе создания. `GET /api/v1/api-keys` возвращает метаданные своего tenant, а `DELETE /api/v1/api-keys/:id` отзывает ключ этого tenant.
 
-### POST /auth/login
+### POST /api/v1/auth/login
 
-Аутентификация пользователя.
-
-**Request**:
-```json
-{
-  "username": "admin",
-  "password": "secure-password"
-}
-```
-
-**Response** (200 OK):
-```json
-{
-  "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
-  "refresh_token": "refresh-token-here",
-  "expires_in": 86400,
-  "token_type": "Bearer"
-}
-```
-
-### POST /auth/refresh
-
-Обновление access token.
-
-**Request**:
-```json
-{
-  "refresh_token": "refresh-token-here"
-}
-```
-
-**Response** (200 OK):
-```json
-{
-  "access_token": "new-access-token",
-  "expires_in": 86400
-}
-```
+Устаревший JSON-маршрут возвращает `410 Gone`. Вход с веб-сессией использует форму `POST /login` на том же origin.
 
 ---
 

@@ -44,7 +44,7 @@ UnifiedOps состоит из Go Control Plane с REST, gRPC и серверн�
 | VMware | Симулятор vCenter по TLS, отказ при недоверенном CA и ошибочном пароле, mTLS-доставка, привязка ВМ к ESXi и перенос с сохранением UUID, неполное наблюдение, выбытие, повтор миграции и изоляция организации. | Go + govmomi simulator + PostgreSQL smoke |
 | SNMPv3 | Проверка одного заданного адреса, authPriv, совпадение счётчика с IF-MIB, отказ при неполном сборе, связь устройства и портов, UUID после переименования, выбытие, повтор миграции и изоляция. | Go + PySNMP fixture + PostgreSQL smoke |
 
-Для авторизованного сценария отправляйте поля `username` и `password` как форму на `POST /login` и используйте выданную сервером cookie-сессию. JSON-маршрут `POST /api/v1/auth/login` пока возвращает заглушку, поэтому полноценный вход проверяется через веб-форму. [Роутер](../../control-plane-go/internal/api/rest/rest.go) · [Обработчик веб-входа](../../control-plane-go/internal/api/rest/handlers_web.go) · [Middleware сессии](../../control-plane-go/internal/auth/middleware.go)
+Для авторизованного сценария отправляйте поля `username` и `password` как форму на `POST /login` и используйте выданную сервером cookie-сессию. Устаревший JSON-маршрут `POST /api/v1/auth/login` возвращает `410 Gone`. [Роутер](../../control-plane-go/internal/api/rest/rest.go) · [Обработчик веб-входа](../../control-plane-go/internal/api/rest/handlers_web.go) · [Middleware сессии](../../control-plane-go/internal/auth/middleware.go)
 
 `/health` проверяет доступность HTTP-сервера. Для проверки доступа к БД используйте сценарий с запросом данных. Получение HTML в Node.js проверяет рендеринг шаблона на сервере. Работу Alpine.js, DOM и навигации проверяйте в браузере.
 
