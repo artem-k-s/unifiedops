@@ -30,6 +30,10 @@
         <dd class="col-sm-9">{{if .Report.PackageInventory}}{{.PackageCount}}{{else}}Unavailable in this snapshot{{end}}</dd>
         <dt class="col-sm-3">Docker</dt>
         <dd class="col-sm-9">{{with .Report.DockerInventory}}{{with .Engine}}{{if .Version}}{{.Version}} · {{end}}{{end}}{{$.ContainerCount}} containers, {{$.ImageCount}} images{{else}}Unavailable in this snapshot{{end}}</dd>
+        {{with .Report.VmwareInventory}}
+        <dt class="col-sm-3">VMware vCenter</dt>
+        <dd class="col-sm-9">{{.Name}}{{if .Version}} {{.Version}}{{end}} · {{$.VMwareHostCount}} ESXi hosts, {{$.VMwareVMCount}} virtual machines</dd>
+        {{end}}
     </dl>
 </section>
 <section class="stat-card" aria-labelledby="inventory-interfaces">

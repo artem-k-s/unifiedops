@@ -397,6 +397,7 @@ type InventoryReport struct {
 	PackageInventory *PackageInventory `protobuf:"bytes,9,opt,name=package_inventory,json=packageInventory,proto3" json:"package_inventory,omitempty"`
 	DockerInventory  *DockerInventory  `protobuf:"bytes,10,opt,name=docker_inventory,json=dockerInventory,proto3" json:"docker_inventory,omitempty"`
 	NetworkInventory *NetworkInventory `protobuf:"bytes,11,opt,name=network_inventory,json=networkInventory,proto3" json:"network_inventory,omitempty"`
+	VmwareInventory  *VMwareInventory  `protobuf:"bytes,12,opt,name=vmware_inventory,json=vmwareInventory,proto3" json:"vmware_inventory,omitempty"`
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
 }
@@ -483,6 +484,13 @@ func (x *InventoryReport) GetDockerInventory() *DockerInventory {
 func (x *InventoryReport) GetNetworkInventory() *NetworkInventory {
 	if x != nil {
 		return x.NetworkInventory
+	}
+	return nil
+}
+
+func (x *InventoryReport) GetVmwareInventory() *VMwareInventory {
+	if x != nil {
+		return x.VmwareInventory
 	}
 	return nil
 }
@@ -1307,6 +1315,259 @@ func (x *LocalNetworkInterface) GetAddresses() []string {
 	return nil
 }
 
+// A complete read of the objects visible through one configured vCenter.
+type VMwareInventory struct {
+	state           protoimpl.MessageState  `protogen:"open.v1"`
+	InstanceId      string                  `protobuf:"bytes,1,opt,name=instance_id,json=instanceId,proto3" json:"instance_id,omitempty"`
+	Name            string                  `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	Version         string                  `protobuf:"bytes,3,opt,name=version,proto3" json:"version,omitempty"`
+	Build           string                  `protobuf:"bytes,4,opt,name=build,proto3" json:"build,omitempty"`
+	Hosts           []*VMwareHost           `protobuf:"bytes,5,rep,name=hosts,proto3" json:"hosts,omitempty"`
+	VirtualMachines []*VMwareVirtualMachine `protobuf:"bytes,6,rep,name=virtual_machines,json=virtualMachines,proto3" json:"virtual_machines,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *VMwareInventory) Reset() {
+	*x = VMwareInventory{}
+	mi := &file_api_proto_agent_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *VMwareInventory) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*VMwareInventory) ProtoMessage() {}
+
+func (x *VMwareInventory) ProtoReflect() protoreflect.Message {
+	mi := &file_api_proto_agent_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use VMwareInventory.ProtoReflect.Descriptor instead.
+func (*VMwareInventory) Descriptor() ([]byte, []int) {
+	return file_api_proto_agent_proto_rawDescGZIP(), []int{19}
+}
+
+func (x *VMwareInventory) GetInstanceId() string {
+	if x != nil {
+		return x.InstanceId
+	}
+	return ""
+}
+
+func (x *VMwareInventory) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *VMwareInventory) GetVersion() string {
+	if x != nil {
+		return x.Version
+	}
+	return ""
+}
+
+func (x *VMwareInventory) GetBuild() string {
+	if x != nil {
+		return x.Build
+	}
+	return ""
+}
+
+func (x *VMwareInventory) GetHosts() []*VMwareHost {
+	if x != nil {
+		return x.Hosts
+	}
+	return nil
+}
+
+func (x *VMwareInventory) GetVirtualMachines() []*VMwareVirtualMachine {
+	if x != nil {
+		return x.VirtualMachines
+	}
+	return nil
+}
+
+type VMwareHost struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	Id              string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Name            string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	ConnectionState string                 `protobuf:"bytes,3,opt,name=connection_state,json=connectionState,proto3" json:"connection_state,omitempty"`
+	Version         string                 `protobuf:"bytes,4,opt,name=version,proto3" json:"version,omitempty"`
+	CpuThreads      int32                  `protobuf:"varint,5,opt,name=cpu_threads,json=cpuThreads,proto3" json:"cpu_threads,omitempty"`
+	MemoryBytes     int64                  `protobuf:"varint,6,opt,name=memory_bytes,json=memoryBytes,proto3" json:"memory_bytes,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *VMwareHost) Reset() {
+	*x = VMwareHost{}
+	mi := &file_api_proto_agent_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *VMwareHost) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*VMwareHost) ProtoMessage() {}
+
+func (x *VMwareHost) ProtoReflect() protoreflect.Message {
+	mi := &file_api_proto_agent_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use VMwareHost.ProtoReflect.Descriptor instead.
+func (*VMwareHost) Descriptor() ([]byte, []int) {
+	return file_api_proto_agent_proto_rawDescGZIP(), []int{20}
+}
+
+func (x *VMwareHost) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *VMwareHost) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *VMwareHost) GetConnectionState() string {
+	if x != nil {
+		return x.ConnectionState
+	}
+	return ""
+}
+
+func (x *VMwareHost) GetVersion() string {
+	if x != nil {
+		return x.Version
+	}
+	return ""
+}
+
+func (x *VMwareHost) GetCpuThreads() int32 {
+	if x != nil {
+		return x.CpuThreads
+	}
+	return 0
+}
+
+func (x *VMwareHost) GetMemoryBytes() int64 {
+	if x != nil {
+		return x.MemoryBytes
+	}
+	return 0
+}
+
+type VMwareVirtualMachine struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	PowerState    string                 `protobuf:"bytes,3,opt,name=power_state,json=powerState,proto3" json:"power_state,omitempty"`
+	HostId        string                 `protobuf:"bytes,4,opt,name=host_id,json=hostId,proto3" json:"host_id,omitempty"`
+	CpuCount      int32                  `protobuf:"varint,5,opt,name=cpu_count,json=cpuCount,proto3" json:"cpu_count,omitempty"`
+	MemoryMib     int32                  `protobuf:"varint,6,opt,name=memory_mib,json=memoryMib,proto3" json:"memory_mib,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *VMwareVirtualMachine) Reset() {
+	*x = VMwareVirtualMachine{}
+	mi := &file_api_proto_agent_proto_msgTypes[21]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *VMwareVirtualMachine) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*VMwareVirtualMachine) ProtoMessage() {}
+
+func (x *VMwareVirtualMachine) ProtoReflect() protoreflect.Message {
+	mi := &file_api_proto_agent_proto_msgTypes[21]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use VMwareVirtualMachine.ProtoReflect.Descriptor instead.
+func (*VMwareVirtualMachine) Descriptor() ([]byte, []int) {
+	return file_api_proto_agent_proto_rawDescGZIP(), []int{21}
+}
+
+func (x *VMwareVirtualMachine) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *VMwareVirtualMachine) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *VMwareVirtualMachine) GetPowerState() string {
+	if x != nil {
+		return x.PowerState
+	}
+	return ""
+}
+
+func (x *VMwareVirtualMachine) GetHostId() string {
+	if x != nil {
+		return x.HostId
+	}
+	return ""
+}
+
+func (x *VMwareVirtualMachine) GetCpuCount() int32 {
+	if x != nil {
+		return x.CpuCount
+	}
+	return 0
+}
+
+func (x *VMwareVirtualMachine) GetMemoryMib() int32 {
+	if x != nil {
+		return x.MemoryMib
+	}
+	return 0
+}
+
 var File_api_proto_agent_proto protoreflect.FileDescriptor
 
 const file_api_proto_agent_proto_rawDesc = "" +
@@ -1348,7 +1609,7 @@ const file_api_proto_agent_proto_rawDesc = "" +
 	"\x06status\x18\x01 \x01(\tR\x06status\x12;\n" +
 	"\vserver_time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"serverTime\x12'\n" +
-	"\x0fnew_certificate\x18\x03 \x01(\tR\x0enewCertificate\"\x82\x04\n" +
+	"\x0fnew_certificate\x18\x03 \x01(\tR\x0enewCertificate\"\xc8\x04\n" +
 	"\x0fInventoryReport\x12\x19\n" +
 	"\bagent_id\x18\x01 \x01(\tR\aagentId\x12=\n" +
 	"\fcollected_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\vcollectedAt\x12.\n" +
@@ -1358,7 +1619,8 @@ const file_api_proto_agent_proto_rawDesc = "" +
 	"\x11package_inventory\x18\t \x01(\v2\x1a.agent.v1.PackageInventoryR\x10packageInventory\x12D\n" +
 	"\x10docker_inventory\x18\n" +
 	" \x01(\v2\x19.agent.v1.DockerInventoryR\x0fdockerInventory\x12G\n" +
-	"\x11network_inventory\x18\v \x01(\v2\x1a.agent.v1.NetworkInventoryR\x10networkInventory\"\xa1\x01\n" +
+	"\x11network_inventory\x18\v \x01(\v2\x1a.agent.v1.NetworkInventoryR\x10networkInventory\x12D\n" +
+	"\x10vmware_inventory\x18\f \x01(\v2\x19.agent.v1.VMwareInventoryR\x0fvmwareInventory\"\xa1\x01\n" +
 	"\bHardware\x12\"\n" +
 	"\fmanufacturer\x18\x01 \x01(\tR\fmanufacturer\x12\x14\n" +
 	"\x05model\x18\x02 \x01(\tR\x05model\x12\x1b\n" +
@@ -1421,7 +1683,33 @@ const file_api_proto_agent_proto_rawDesc = "" +
 	"\x10hardware_address\x18\x02 \x01(\tR\x0fhardwareAddress\x12\x10\n" +
 	"\x03mtu\x18\x03 \x01(\x05R\x03mtu\x12\x0e\n" +
 	"\x02up\x18\x04 \x01(\bR\x02up\x12\x1c\n" +
-	"\taddresses\x18\x05 \x03(\tR\taddresses2\xe2\x01\n" +
+	"\taddresses\x18\x05 \x03(\tR\taddresses\"\xed\x01\n" +
+	"\x0fVMwareInventory\x12\x1f\n" +
+	"\vinstance_id\x18\x01 \x01(\tR\n" +
+	"instanceId\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12\x18\n" +
+	"\aversion\x18\x03 \x01(\tR\aversion\x12\x14\n" +
+	"\x05build\x18\x04 \x01(\tR\x05build\x12*\n" +
+	"\x05hosts\x18\x05 \x03(\v2\x14.agent.v1.VMwareHostR\x05hosts\x12I\n" +
+	"\x10virtual_machines\x18\x06 \x03(\v2\x1e.agent.v1.VMwareVirtualMachineR\x0fvirtualMachines\"\xb9\x01\n" +
+	"\n" +
+	"VMwareHost\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12)\n" +
+	"\x10connection_state\x18\x03 \x01(\tR\x0fconnectionState\x12\x18\n" +
+	"\aversion\x18\x04 \x01(\tR\aversion\x12\x1f\n" +
+	"\vcpu_threads\x18\x05 \x01(\x05R\n" +
+	"cpuThreads\x12!\n" +
+	"\fmemory_bytes\x18\x06 \x01(\x03R\vmemoryBytes\"\xb0\x01\n" +
+	"\x14VMwareVirtualMachine\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1f\n" +
+	"\vpower_state\x18\x03 \x01(\tR\n" +
+	"powerState\x12\x17\n" +
+	"\ahost_id\x18\x04 \x01(\tR\x06hostId\x12\x1b\n" +
+	"\tcpu_count\x18\x05 \x01(\x05R\bcpuCount\x12\x1d\n" +
+	"\n" +
+	"memory_mib\x18\x06 \x01(\x05R\tmemoryMib2\xe2\x01\n" +
 	"\fAgentService\x12A\n" +
 	"\bRegister\x12\x19.agent.v1.RegisterRequest\x1a\x1a.agent.v1.RegisterResponse\x12D\n" +
 	"\tHeartbeat\x12\x1a.agent.v1.HeartbeatRequest\x1a\x1b.agent.v1.HeartbeatResponse\x12I\n" +
@@ -1439,7 +1727,7 @@ func file_api_proto_agent_proto_rawDescGZIP() []byte {
 	return file_api_proto_agent_proto_rawDescData
 }
 
-var file_api_proto_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 21)
+var file_api_proto_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 24)
 var file_api_proto_agent_proto_goTypes = []any{
 	(*RegisterRequest)(nil),       // 0: agent.v1.RegisterRequest
 	(*RegisterResponse)(nil),      // 1: agent.v1.RegisterResponse
@@ -1460,40 +1748,46 @@ var file_api_proto_agent_proto_goTypes = []any{
 	(*DockerImage)(nil),           // 16: agent.v1.DockerImage
 	(*NetworkInventory)(nil),      // 17: agent.v1.NetworkInventory
 	(*LocalNetworkInterface)(nil), // 18: agent.v1.LocalNetworkInterface
-	nil,                           // 19: agent.v1.RegisterRequest.MetadataEntry
-	nil,                           // 20: agent.v1.HeartbeatRequest.MetricsEntry
-	(*timestamppb.Timestamp)(nil), // 21: google.protobuf.Timestamp
+	(*VMwareInventory)(nil),       // 19: agent.v1.VMwareInventory
+	(*VMwareHost)(nil),            // 20: agent.v1.VMwareHost
+	(*VMwareVirtualMachine)(nil),  // 21: agent.v1.VMwareVirtualMachine
+	nil,                           // 22: agent.v1.RegisterRequest.MetadataEntry
+	nil,                           // 23: agent.v1.HeartbeatRequest.MetricsEntry
+	(*timestamppb.Timestamp)(nil), // 24: google.protobuf.Timestamp
 }
 var file_api_proto_agent_proto_depIdxs = []int32{
-	19, // 0: agent.v1.RegisterRequest.metadata:type_name -> agent.v1.RegisterRequest.MetadataEntry
+	22, // 0: agent.v1.RegisterRequest.metadata:type_name -> agent.v1.RegisterRequest.MetadataEntry
 	2,  // 1: agent.v1.RegisterResponse.server_config:type_name -> agent.v1.ServerConfig
-	21, // 2: agent.v1.HeartbeatRequest.timestamp:type_name -> google.protobuf.Timestamp
-	20, // 3: agent.v1.HeartbeatRequest.metrics:type_name -> agent.v1.HeartbeatRequest.MetricsEntry
-	21, // 4: agent.v1.HeartbeatResponse.server_time:type_name -> google.protobuf.Timestamp
-	21, // 5: agent.v1.InventoryReport.collected_at:type_name -> google.protobuf.Timestamp
+	24, // 2: agent.v1.HeartbeatRequest.timestamp:type_name -> google.protobuf.Timestamp
+	23, // 3: agent.v1.HeartbeatRequest.metrics:type_name -> agent.v1.HeartbeatRequest.MetricsEntry
+	24, // 4: agent.v1.HeartbeatResponse.server_time:type_name -> google.protobuf.Timestamp
+	24, // 5: agent.v1.InventoryReport.collected_at:type_name -> google.protobuf.Timestamp
 	6,  // 6: agent.v1.InventoryReport.hardware:type_name -> agent.v1.Hardware
 	7,  // 7: agent.v1.InventoryReport.operating_system:type_name -> agent.v1.OperatingSystem
 	9,  // 8: agent.v1.InventoryReport.service_inventory:type_name -> agent.v1.ServiceInventory
 	11, // 9: agent.v1.InventoryReport.package_inventory:type_name -> agent.v1.PackageInventory
 	13, // 10: agent.v1.InventoryReport.docker_inventory:type_name -> agent.v1.DockerInventory
 	17, // 11: agent.v1.InventoryReport.network_inventory:type_name -> agent.v1.NetworkInventory
-	10, // 12: agent.v1.ServiceInventory.services:type_name -> agent.v1.DiscoveredService
-	12, // 13: agent.v1.PackageInventory.packages:type_name -> agent.v1.InstalledPackage
-	14, // 14: agent.v1.DockerInventory.engine:type_name -> agent.v1.DockerEngine
-	15, // 15: agent.v1.DockerInventory.containers:type_name -> agent.v1.DockerContainer
-	16, // 16: agent.v1.DockerInventory.images:type_name -> agent.v1.DockerImage
-	18, // 17: agent.v1.NetworkInventory.interfaces:type_name -> agent.v1.LocalNetworkInterface
-	0,  // 18: agent.v1.AgentService.Register:input_type -> agent.v1.RegisterRequest
-	3,  // 19: agent.v1.AgentService.Heartbeat:input_type -> agent.v1.HeartbeatRequest
-	5,  // 20: agent.v1.AgentService.ReportInventory:input_type -> agent.v1.InventoryReport
-	1,  // 21: agent.v1.AgentService.Register:output_type -> agent.v1.RegisterResponse
-	4,  // 22: agent.v1.AgentService.Heartbeat:output_type -> agent.v1.HeartbeatResponse
-	8,  // 23: agent.v1.AgentService.ReportInventory:output_type -> agent.v1.InventoryResponse
-	21, // [21:24] is the sub-list for method output_type
-	18, // [18:21] is the sub-list for method input_type
-	18, // [18:18] is the sub-list for extension type_name
-	18, // [18:18] is the sub-list for extension extendee
-	0,  // [0:18] is the sub-list for field type_name
+	19, // 12: agent.v1.InventoryReport.vmware_inventory:type_name -> agent.v1.VMwareInventory
+	10, // 13: agent.v1.ServiceInventory.services:type_name -> agent.v1.DiscoveredService
+	12, // 14: agent.v1.PackageInventory.packages:type_name -> agent.v1.InstalledPackage
+	14, // 15: agent.v1.DockerInventory.engine:type_name -> agent.v1.DockerEngine
+	15, // 16: agent.v1.DockerInventory.containers:type_name -> agent.v1.DockerContainer
+	16, // 17: agent.v1.DockerInventory.images:type_name -> agent.v1.DockerImage
+	18, // 18: agent.v1.NetworkInventory.interfaces:type_name -> agent.v1.LocalNetworkInterface
+	20, // 19: agent.v1.VMwareInventory.hosts:type_name -> agent.v1.VMwareHost
+	21, // 20: agent.v1.VMwareInventory.virtual_machines:type_name -> agent.v1.VMwareVirtualMachine
+	0,  // 21: agent.v1.AgentService.Register:input_type -> agent.v1.RegisterRequest
+	3,  // 22: agent.v1.AgentService.Heartbeat:input_type -> agent.v1.HeartbeatRequest
+	5,  // 23: agent.v1.AgentService.ReportInventory:input_type -> agent.v1.InventoryReport
+	1,  // 24: agent.v1.AgentService.Register:output_type -> agent.v1.RegisterResponse
+	4,  // 25: agent.v1.AgentService.Heartbeat:output_type -> agent.v1.HeartbeatResponse
+	8,  // 26: agent.v1.AgentService.ReportInventory:output_type -> agent.v1.InventoryResponse
+	24, // [24:27] is the sub-list for method output_type
+	21, // [21:24] is the sub-list for method input_type
+	21, // [21:21] is the sub-list for extension type_name
+	21, // [21:21] is the sub-list for extension extendee
+	0,  // [0:21] is the sub-list for field type_name
 }
 
 func init() { file_api_proto_agent_proto_init() }
@@ -1507,7 +1801,7 @@ func file_api_proto_agent_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_api_proto_agent_proto_rawDesc), len(file_api_proto_agent_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   21,
+			NumMessages:   24,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

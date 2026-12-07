@@ -30,6 +30,9 @@ var assetKinds = []assetKind{
 	{"docker_engine", "Docker engine"},
 	{"docker_container", "Docker container"},
 	{"docker_image", "Docker image"},
+	{"vmware_vcenter", "vCenter"},
+	{"vmware_host", "ESXi host"},
+	{"vmware_vm", "VMware virtual machine"},
 }
 
 type assetCatalogPage struct {

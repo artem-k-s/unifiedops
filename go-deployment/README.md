@@ -43,12 +43,12 @@ curl http://localhost:8444/health
 
 Для новой базы Docker Compose загружает [актуальную схему](configs/init-db.sql). Для существующей базы применяйте через `psql` нужные SQL-файлы из [каталога миграций](configs/migrations) по возрастанию номера. Исторический скрипт `control-plane-go/migrations/007_add_is_primary_to_user_organizations.sql` сохранён для справки. Поле `is_primary` на поддерживаемом пути добавляет миграция `009`.
 
-Если база уже поддерживает снимки агента (миграция `012`), следующий блок обновляет граф активов, хранение ключей, отчёты Trivy и начальную учётную запись, затем добавляет локальные интерфейсы в граф. Сделайте [резервную копию](../docs/database/backup-restore.md), остановите Control Plane и выполните из корня репозитория в Bash.
+Если база уже поддерживает снимки агента (миграция `012`), следующий блок обновляет граф активов, хранение ключей, отчёты Trivy и начальную учётную запись, затем добавляет в граф локальные интерфейсы и VMware. Сделайте [резервную копию](../docs/database/backup-restore.md), остановите Control Plane и выполните из корня репозитория в Bash.
 
 ```bash
 (
   set -e
-  for migration in go-deployment/configs/migrations/0{13,14,15,16,17,18,19}_*.sql; do
+  for migration in go-deployment/configs/migrations/0{13,14,15,16,17,18,19,20}_*.sql; do
     printf 'Applying %s\n' "$migration"
     docker compose -f go-deployment/docker-compose.yml exec -T postgres \
       psql -X -v ON_ERROR_STOP=1 -U aidevops -d aidevops -f - < "$migration"
@@ -181,6 +181,10 @@ docker compose -f go-deployment/docker-compose.yml exec -T postgres \
 ## Индекс каталога активов
 
 Примените миграцию `019` после `018`, чтобы PostgreSQL могла использовать индекс для просмотра активных активов по времени наблюдения. При большой таблице создавайте индекс в окно обслуживания. Схема новых баз содержит индекс изначально. [Миграция 019](configs/migrations/019_asset_catalog_index.sql)
+
+## Добавление VMware в граф
+
+Примените миграцию `020` после `019` перед подключением VMware-шлюза. Control Plane и агент используют расширенный контракт снимка. Новая база получает схему VMware автоматически. [Миграция 020](configs/migrations/020_vmware_asset_graph.sql) · [Настройка VMware](../docs/agent/configuration.md#vmware-vcenter-inventory)
 
 ## Backing up PostgreSQL
 

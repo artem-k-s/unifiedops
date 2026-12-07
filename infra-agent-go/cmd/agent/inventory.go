@@ -16,7 +16,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
-func inventorySnapshot(ctx context.Context, agentID, dockerSocket string) (*agentv1.InventoryReport, error) {
+func inventorySnapshot(ctx context.Context, agentID, dockerSocket string, vmware *discovery.VMwareCollector) (*agentv1.InventoryReport, error) {
 	system, err := host.InfoWithContext(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("read operating system: %w", err)
@@ -44,6 +44,9 @@ func inventorySnapshot(ctx context.Context, agentID, dockerSocket string) (*agen
 	collectors.Go(func() { report.NetworkInventory = collectNetworkInventory(ctx) })
 	if dockerSocket != "" {
 		collectors.Go(func() { report.DockerInventory = collectDockerInventory(ctx, dockerSocket) })
+	}
+	if vmware != nil {
+		collectors.Go(func() { report.VmwareInventory = collectVMwareInventory(ctx, vmware) })
 	}
 	collectors.Wait()
 	return report, nil
@@ -102,12 +105,12 @@ func collectNetworkInventory(ctx context.Context) *agentv1.NetworkInventory {
 	return inventory
 }
 
-func runInventory(ctx context.Context, conn *client.GRPCClient, agentID string, interval time.Duration, dockerSocket string) {
+func runInventory(ctx context.Context, conn *client.GRPCClient, agentID string, interval time.Duration, dockerSocket string, vmware *discovery.VMwareCollector) {
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	for {
 		collectionCtx, cancelCollection := context.WithTimeout(ctx, 15*time.Second)
-		report, err := inventorySnapshot(collectionCtx, agentID, dockerSocket)
+		report, err := inventorySnapshot(collectionCtx, agentID, dockerSocket, vmware)
 		cancelCollection()
 		if err == nil {
 			reportCtx, cancel := context.WithTimeout(ctx, 10*time.Second)

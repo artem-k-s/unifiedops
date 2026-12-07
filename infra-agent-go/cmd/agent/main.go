@@ -166,7 +166,7 @@ func main() {
 
 	inventoryCtx, stopInventory := context.WithCancel(context.Background())
 	defer stopInventory()
-	go runInventory(inventoryCtx, grpcClient, regResp.GetAgentId(), 5*time.Minute, *dockerInventorySocket)
+	go runInventory(inventoryCtx, grpcClient, regResp.GetAgentId(), 5*time.Minute, *dockerInventorySocket, configuredVMwareCollector())
 
 	// Start heartbeat loop with telemetry
 	log.Println("💓 Starting heartbeat loop...")
