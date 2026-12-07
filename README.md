@@ -81,6 +81,7 @@ go run ./cmd/agent -grpc localhost:9444 -otlp localhost:4317
 ## 📚 Документация
 
 ### Общая
+- [Текущий этап и карта возможностей](docs/FEATURES.md) — статус каждой функции и номера для выбора приоритетов
 - [Project Brief](memory-bank/projectbrief.md) — видение проекта
 - [Product Context](memory-bank/productContext.md) — целевая аудитория
 - [Tech Context](memory-bank/techContext.md) — технический стек

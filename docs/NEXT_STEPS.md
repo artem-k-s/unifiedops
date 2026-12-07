@@ -1,5 +1,7 @@
 # Next Steps — First Engineering Sprint
 
+[Текущий этап и карта возможностей](FEATURES.md) — состояние продукта на 7 декабря 2026 года.
+
 ## Sprint 0A — Secure repository and archive
 - [ ] Determine whether archived `.env` and PEM keys were test-only or used.
 - [ ] Rotate/revoke real credentials and certificates if applicable.
@@ -10,11 +12,12 @@
 - [ ] Review Portainer/Docker socket exposure.
 
 ## Sprint 0B — Close remote execution blockers
-- [ ] Disable legacy arbitrary shell execution or put it behind a temporary explicit kill switch.
+- [x] Disable legacy arbitrary shell execution in the agent and retire the legacy REST write routes.
 - [x] Remove the default `AGENT_API_KEY` fallback and use organization-issued keys.
 - [ ] Replace command strings with typed action contracts.
 - [ ] Add policy, target scope, TTL, idempotency, approval and audit.
-- [ ] Add negative security tests.
+- [x] Verify that the agent rejects arbitrary shell execution and the legacy REST write routes return `410 Gone`.
+- [ ] Cover the future typed operations with negative policy and authorization tests.
 
 ## Sprint 0C — Secure agent identity
 - [ ] Define enrollment token lifecycle.
@@ -50,4 +53,4 @@
 - [ ] Review the release in a deployment environment and apply the database upgrade.
 
 ## Exit gate
-Do not add automated remediation or AI-triggered operations until command execution and agent identity blockers are closed.
+Automated remediation and AI-triggered operations depend on a verified typed operations model and completion of the agent identity checks.

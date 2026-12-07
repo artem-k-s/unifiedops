@@ -1,5 +1,7 @@
 # 🎯 AI-DevOps Platform: Complete Roadmap
 
+> Историческая дорожная карта от 11 декабря 2024 года. Актуальный этап и статусы функций опубликованы в [карте возможностей](FEATURES.md). План UnifiedOps ведётся в [Memory Bank](../memory-bank/ROADMAP.md).
+
 ## 📊 Project Overview
 
 **Type:** SaaS (MSP-focused) + Self-hosted option
