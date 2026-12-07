@@ -1,0 +1,92 @@
+{{define "content"}}
+<div class="d-flex flex-wrap gap-2 mb-4">
+    <a href="/assets/{{.Page.AssetID}}" class="btn btn-outline-secondary">Back to Image</a>
+    <a href="/assets/{{.Page.AssetID}}/finding-exceptions" class="btn btn-outline-primary">Exception History</a>
+    <a href="/api/v1/agents/{{.Page.AgentID}}/assets/{{.Page.AssetID}}/scans/trivy" class="btn btn-outline-primary">View Trivy JSON</a>
+</div>
+
+{{if .Notice}}<div class="alert alert-info" role="status">{{.Notice}}</div>{{end}}
+
+<section class="stat-card" aria-labelledby="trivy-scan-image">
+    <h2 id="trivy-scan-image" class="h4 text-break">{{.Page.ImageName}}</h2>
+    <p class="mb-0">Report imported <time datetime="{{.Page.ImportedAt.UTC.Format "2006-01-02T15:04:05Z"}}">{{.Page.ImportedAt.UTC.Format "2006-01-02 15:04:05"}} UTC</time></p>
+</section>
+<form method="get" action="/assets/{{.Page.AssetID}}/findings" class="row align-items-end g-2 mb-4">
+    <div class="col-12 col-md-5">
+        <label class="form-label" for="finding-search">Vulnerability ID or package</label>
+        <input class="form-control" type="search" id="finding-search" name="q" value="{{.Query}}" maxlength="200">
+    </div>
+    <div class="col-12 col-md-3">
+        <label class="form-label" for="finding-state">Status</label>
+        <select class="form-select" id="finding-state" name="state">
+            <option value="">All findings</option>
+            <option value="open"{{if eq .State "open"}} selected{{end}}>Open</option>
+            <option value="excepted"{{if eq .State "excepted"}} selected{{end}}>With exception</option>
+        </select>
+    </div>
+    <div class="col-auto"><button type="submit" class="btn btn-primary">Apply</button></div>
+</form>
+
+<section class="stat-card" aria-labelledby="trivy-finding-list">
+    <h3 id="trivy-finding-list" class="h5">Findings <span class="text-muted">({{.Page.Filtered}} of {{.Page.Total}})</span></h3>
+    {{if .Page.Findings}}
+    <div class="overflow-auto">
+        <table class="table table-sm table-hover align-middle mb-0">
+            <thead>
+                <tr>
+                    <th scope="col">Finding</th>
+                    <th scope="col">Severity</th>
+                    <th scope="col">Package</th>
+                    <th scope="col">Installed</th>
+                    <th scope="col">Fixed</th>
+                    <th scope="col">Status</th>
+                    {{if .CanManage}}<th scope="col">Actions</th>{{end}}
+                </tr>
+            </thead>
+            <tbody>
+            {{range $index, $finding := .Page.Findings}}
+                <tr>
+                    <th scope="row" class="text-break"><code>{{$finding.VulnerabilityID}}</code></th>
+                    <td>{{$finding.Severity}}</td>
+                    <td class="text-break">{{$finding.Package}}</td>
+                    <td class="text-break">{{$finding.InstalledVersion}}</td>
+                    <td class="text-break">{{if $finding.FixedVersion}}{{$finding.FixedVersion}}{{else}}—{{end}}</td>
+                    <td>{{with $finding.ExceptionExpires}}<span class="badge text-bg-warning">Exception</span><br><small>Until {{.UTC.Format "2006-01-02 15:04"}} UTC</small>{{else}}Open{{end}}</td>
+                    {{if $.CanManage}}
+                    <td>
+                    {{if not $finding.ExceptionID}}
+                        <details>
+                            <summary class="text-primary">Create exception</summary>
+                            <form method="post" action="/assets/{{$finding.AssetID}}/finding-exceptions" class="mt-2">
+                                <input name="finding_id" type="hidden" value="{{$finding.FindingID}}">
+                                <label for="reason-{{$index}}" class="form-label">Reason</label>
+                                <textarea id="reason-{{$index}}" class="form-control form-control-sm mb-2" name="reason" maxlength="1000" required></textarea>
+                                <label for="expiry-{{$index}}" class="form-label">Expires (UTC)</label>
+                                <input id="expiry-{{$index}}" class="form-control form-control-sm mb-2" name="expires_at" type="datetime-local" required>
+                                <button type="submit" class="btn btn-sm btn-primary">Save exception</button>
+                            </form>
+                        </details>
+                    {{else}}
+                        <a href="/assets/{{$finding.AssetID}}/finding-exceptions">View exception</a>
+                    {{end}}
+                    </td>
+                    {{end}}
+                </tr>
+            {{end}}
+            </tbody>
+        </table>
+    </div>
+    {{else if eq .Page.Total 0}}
+    <p class="mb-0 text-muted">The imported report contains no package findings.</p>
+    {{else}}
+    <p class="mb-0 text-muted">No findings on this page match the filters.</p>
+    {{end}}
+</section>
+
+{{if or .PreviousURL .NextURL}}
+<nav aria-label="Finding pages" class="d-flex gap-2">
+    {{if .PreviousURL}}<a href="{{.PreviousURL}}" class="btn btn-outline-secondary" rel="prev">Previous page</a>{{end}}
+    {{if .NextURL}}<a href="{{.NextURL}}" class="btn btn-outline-primary" rel="next">Next page</a>{{end}}
+</nav>
+{{end}}
+{{end}}

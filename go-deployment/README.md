@@ -48,7 +48,7 @@ curl http://localhost:8444/health
 ```bash
 (
   set -e
-  for migration in go-deployment/configs/migrations/0{13,14,15,16,17,18,19,20,21,22}_*.sql; do
+  for migration in go-deployment/configs/migrations/0{13,14,15,16,17,18,19,20,21,22,23}_*.sql; do
     printf 'Applying %s\n' "$migration"
     docker compose -f go-deployment/docker-compose.yml exec -T postgres \
       psql -X -v ON_ERROR_STOP=1 -U aidevops -d aidevops -f - < "$migration"
@@ -193,6 +193,10 @@ docker compose -f go-deployment/docker-compose.yml exec -T postgres \
 ## Добавление SNMPv3 в граф
 
 Примените миграцию `022` после `021` перед подключением SNMPv3-шлюза. В новой базе схема уже содержит типы SNMP-устройств, интерфейсов и связей. [Миграция 022](configs/migrations/022_snmp_asset_graph.sql) · [Настройка SNMPv3](../docs/agent/configuration.md#snmpv3-device-inventory)
+
+## Временные исключения Trivy
+
+Примените миграцию `023` после `022`, чтобы включить историю исключений и их статусы в сводке Trivy. [Руководство](../docs/security/trivy-image-import.md#временные-исключения-для-находок)
 
 ## Backing up PostgreSQL
 

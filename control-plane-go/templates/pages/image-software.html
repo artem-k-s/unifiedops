@@ -3,7 +3,7 @@
     <a href="/assets/{{.Page.AssetID}}" class="btn btn-outline-secondary">Back to Image</a>
     <a href="/api/v1/agents/{{.Page.AgentID}}/assets/{{.Page.AssetID}}/sbom/trivy" class="btn btn-outline-primary">View SBOM JSON</a>
     {{if .Page.ScanImported}}
-    <a href="/api/v1/agents/{{.Page.AgentID}}/assets/{{.Page.AssetID}}/scans/trivy" class="btn btn-outline-primary">View Trivy Report</a>
+    <a href="/assets/{{.Page.AssetID}}/findings" class="btn btn-outline-primary">View Findings</a>
     {{end}}
 </div>
 
