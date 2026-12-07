@@ -157,6 +157,9 @@ func TestAgentEnrollmentScope(t *testing.T) {
 	t.Run("VMware inventory", func(t *testing.T) {
 		testVMwareInventoryRoundTrip(t, env, client, withKey(key), first.GetAgentId(), tenant, org, otherOrg)
 	})
+	t.Run("SNMP inventory", func(t *testing.T) {
+		testSNMPInventoryRoundTrip(t, env, client, withKey(key), first.GetAgentId(), tenant, org, otherOrg)
+	})
 	if _, err := env.DB.Pool.Exec(ctx, "UPDATE api_keys SET status = 'revoked' WHERE key_hash = sha256(convert_to($1, 'UTF8'))", key); err != nil {
 		t.Fatal("could not revoke fixture API key")
 	}

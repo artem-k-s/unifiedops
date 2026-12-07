@@ -64,6 +64,7 @@ func (api *API) webAgentInventory(w http.ResponseWriter, r *http.Request) {
 		data["ImageCount"] = len(report.GetDockerInventory().GetImages())
 		data["VMwareHostCount"] = len(report.GetVmwareInventory().GetHosts())
 		data["VMwareVMCount"] = len(report.GetVmwareInventory().GetVirtualMachines())
+		data["SNMPInterfaceCount"] = len(report.GetSnmpInventory().GetInterfaces())
 	}
 	api.renderTemplate(w, "agent-inventory", data)
 }

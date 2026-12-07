@@ -43,12 +43,12 @@ curl http://localhost:8444/health
 
 Для новой базы Docker Compose загружает [актуальную схему](configs/init-db.sql). Для существующей базы применяйте через `psql` нужные SQL-файлы из [каталога миграций](configs/migrations) по возрастанию номера. Исторический скрипт `control-plane-go/migrations/007_add_is_primary_to_user_organizations.sql` сохранён для справки. Поле `is_primary` на поддерживаемом пути добавляет миграция `009`.
 
-Если база уже поддерживает снимки агента (миграция `012`), следующий блок обновляет граф активов, хранение ключей, отчёты Trivy и начальную учётную запись, затем добавляет в граф локальные интерфейсы и VMware. Сделайте [резервную копию](../docs/database/backup-restore.md), остановите Control Plane и выполните из корня репозитория в Bash.
+Если база уже поддерживает снимки агента (миграция `012`), следующий блок обновляет граф активов, хранение ключей, отчёты Trivy и начальную учётную запись, затем добавляет в граф локальные интерфейсы, VMware и SNMP. Сделайте [резервную копию](../docs/database/backup-restore.md), остановите Control Plane и выполните из корня репозитория в Bash.
 
 ```bash
 (
   set -e
-  for migration in go-deployment/configs/migrations/0{13,14,15,16,17,18,19,20,21}_*.sql; do
+  for migration in go-deployment/configs/migrations/0{13,14,15,16,17,18,19,20,21,22}_*.sql; do
     printf 'Applying %s\n' "$migration"
     docker compose -f go-deployment/docker-compose.yml exec -T postgres \
       psql -X -v ON_ERROR_STOP=1 -U aidevops -d aidevops -f - < "$migration"
@@ -189,6 +189,10 @@ docker compose -f go-deployment/docker-compose.yml exec -T postgres \
 ## Хранение состава Docker-образов
 
 Примените миграцию `021` после `020` перед обновлением Control Plane. Она добавляет таблицу нормализованных SBOM. [Импорт CycloneDX](../docs/security/trivy-image-import.md#состав-образа-в-cyclonedx)
+
+## Добавление SNMPv3 в граф
+
+Примените миграцию `022` после `021` перед подключением SNMPv3-шлюза. В новой базе схема уже содержит типы SNMP-устройств, интерфейсов и связей. [Миграция 022](configs/migrations/022_snmp_asset_graph.sql) · [Настройка SNMPv3](../docs/agent/configuration.md#snmpv3-device-inventory)
 
 ## Backing up PostgreSQL
 

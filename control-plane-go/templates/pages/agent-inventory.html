@@ -34,6 +34,10 @@
         <dt class="col-sm-3">VMware vCenter</dt>
         <dd class="col-sm-9">{{.Name}}{{if .Version}} {{.Version}}{{end}} · {{$.VMwareHostCount}} ESXi hosts, {{$.VMwareVMCount}} virtual machines</dd>
         {{end}}
+        {{with .Report.SnmpInventory}}
+        <dt class="col-sm-3">SNMP device</dt>
+        <dd class="col-sm-9">{{.Name}} · {{$.SNMPInterfaceCount}} interfaces</dd>
+        {{end}}
     </dl>
 </section>
 <section class="stat-card" aria-labelledby="inventory-interfaces">
