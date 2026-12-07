@@ -4,6 +4,8 @@
 
 **Состав Docker-образов, 2026-12-07**
 
+- В карточке образа доступна страница **View Software**. Она ищет компоненты, показывает лицензии и число совпадающих находок Trivy. [REST API](../docs/api/control-plane-rest-api.md#get-assetsassetidsoftware)
+
 - Control Plane сверяет digest образа и сохраняет нормализованный состав из CycloneDX. Реальный документ Trivy 0.64.1 дал 50 компонентов в каталоге образа. [Импорт CycloneDX](../docs/security/trivy-image-import.md#состав-образа-в-cyclonedx)
 
 **Карточка актива, 2026-12-07**

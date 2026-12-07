@@ -4,7 +4,7 @@
     <a href="/agents/{{.Asset.AgentID}}/inventory" class="btn btn-outline-primary">View Agent Inventory</a>
     <a href="/api/v1/assets/{{.Asset.ID}}" class="btn btn-outline-primary">View JSON</a>
     {{if .Asset.HasTrivySBOM}}
-    <a href="/api/v1/agents/{{.Asset.AgentID}}/assets/{{.Asset.ID}}/sbom/trivy" class="btn btn-outline-primary">View SBOM JSON</a>
+    <a href="/assets/{{.Asset.ID}}/software" class="btn btn-outline-primary">View Software</a>
     {{end}}
     {{if .Asset.HasTrivyReport}}
     <a href="/api/v1/agents/{{.Asset.AgentID}}/assets/{{.Asset.ID}}/scans/trivy" class="btn btn-outline-primary">View Trivy Report</a>

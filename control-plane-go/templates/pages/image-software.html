@@ -1,0 +1,77 @@
+{{define "content"}}
+<div class="d-flex flex-wrap gap-2 mb-4">
+    <a href="/assets/{{.Page.AssetID}}" class="btn btn-outline-secondary">Back to Image</a>
+    <a href="/api/v1/agents/{{.Page.AgentID}}/assets/{{.Page.AssetID}}/sbom/trivy" class="btn btn-outline-primary">View SBOM JSON</a>
+    {{if .Page.ScanImported}}
+    <a href="/api/v1/agents/{{.Page.AgentID}}/assets/{{.Page.AssetID}}/scans/trivy" class="btn btn-outline-primary">View Trivy Report</a>
+    {{end}}
+</div>
+
+<section class="stat-card" aria-labelledby="software-image">
+    <h2 id="software-image" class="h4 text-break">{{.Page.Name}}</h2>
+    <dl class="row mb-0">
+        <dt class="col-sm-4">Image digest</dt>
+        <dd class="col-sm-8 text-break"><code>{{.Page.ImageDigest}}</code></dd>
+        {{with .Page.GeneratedAt}}
+        <dt class="col-sm-4">SBOM generated (UTC)</dt>
+        <dd class="col-sm-8"><time datetime="{{.UTC.Format "2006-01-02T15:04:05Z"}}">{{.UTC.Format "2006-01-02 15:04:05"}}</time></dd>
+        {{end}}
+        <dt class="col-sm-4">SBOM imported (UTC)</dt>
+        <dd class="col-sm-8"><time datetime="{{.Page.ImportedAt.UTC.Format "2006-01-02T15:04:05Z"}}">{{.Page.ImportedAt.UTC.Format "2006-01-02 15:04:05"}}</time></dd>
+        <dt class="col-sm-4">Vulnerability report</dt>
+        <dd class="col-sm-8">{{with .Page.ScanImported}}<time datetime="{{.UTC.Format "2006-01-02T15:04:05Z"}}">{{.UTC.Format "2006-01-02 15:04:05"}} UTC</time>{{else}}No report has been imported.{{end}}</dd>
+    </dl>
+</section>
+
+<form method="get" action="/assets/{{.Page.AssetID}}/software" class="row align-items-end g-2 mb-4">
+    <div class="col-12 col-lg-5">
+        <label class="form-label" for="software-search">Package name, version or PURL</label>
+        <input id="software-search" class="form-control" type="search" name="q" value="{{.Query}}" maxlength="200">
+    </div>
+    <div class="col-auto">
+        <button type="submit" class="btn btn-primary">Search</button>
+        {{if .Query}}<a href="/assets/{{.Page.AssetID}}/software" class="btn btn-outline-secondary">Clear</a>{{end}}
+    </div>
+</form>
+
+<section class="stat-card" aria-labelledby="software-components">
+    <h3 id="software-components" class="h5">Components <span class="text-muted">({{.Page.Filtered}} of {{.Page.Total}})</span></h3>
+    {{if .Page.Components}}
+    <div class="overflow-auto">
+        <table class="table table-sm table-hover align-middle mb-0">
+            <thead>
+                <tr>
+                    <th scope="col">Component</th>
+                    <th scope="col">Version</th>
+                    <th scope="col">Ecosystem</th>
+                    <th scope="col">Licenses</th>
+                    {{if .Page.ScanImported}}<th scope="col" title="Matched by package name, installed version and ecosystem">Matching findings</th>{{end}}
+                </tr>
+            </thead>
+            <tbody>
+                {{range .Page.Components}}
+                <tr>
+                    <th scope="row" class="text-break">{{.Name}}{{if .PURL}}<code class="small d-block fw-normal text-break">{{.PURL}}</code>{{end}}</th>
+                    <td class="text-break">{{.Version}}</td>
+                    <td class="text-break">{{if .Ecosystem}}{{.Ecosystem}}{{else}}—{{end}}</td>
+                    <td>{{range .Licenses}}<span class="d-block text-break">{{.}}</span>{{else}}—{{end}}</td>
+                    {{if $.Page.ScanImported}}<td>{{.MatchingFindings}}</td>{{end}}
+                </tr>
+                {{end}}
+            </tbody>
+        </table>
+    </div>
+    {{else if eq .Page.Total 0}}
+    <p class="mb-0 text-muted">This SBOM contains no versioned software components.</p>
+    {{else}}
+    <p class="mb-0 text-muted">No components on this page match the search.</p>
+    {{end}}
+</section>
+
+{{if or .PreviousURL .NextURL}}
+<nav aria-label="Software pages" class="d-flex gap-2">
+    {{if .PreviousURL}}<a href="{{.PreviousURL}}" class="btn btn-outline-secondary" rel="prev">Previous page</a>{{end}}
+    {{if .NextURL}}<a href="{{.NextURL}}" class="btn btn-outline-primary" rel="next">Next page</a>{{end}}
+</nav>
+{{end}}
+{{end}}
