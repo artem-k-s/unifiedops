@@ -1,0 +1,76 @@
+{{define "content"}}
+<div class="d-flex flex-wrap gap-2 mb-4">
+    <a href="/assets/{{.Page.AssetID}}" class="btn btn-outline-secondary">Back to Host</a>
+    <a href="/api/v1/agents/{{.Page.AgentID}}/assets/{{.Page.AssetID}}/scans/trivy/rootfs" class="btn btn-outline-primary">View Trivy JSON</a>
+</div>
+
+<section class="stat-card" aria-labelledby="trivy-host-report">
+    <h2 id="trivy-host-report" class="h4 text-break">{{.Page.Hostname}}</h2>
+    <dl class="row mb-0">
+        <dt class="col-sm-4">Operating system</dt>
+        <dd class="col-sm-8">{{.Page.OSFamily}} {{.Page.OSVersion}}</dd>
+        <dt class="col-sm-4">Verified packages</dt>
+        <dd class="col-sm-8">{{.Page.PackageCount}} ({{.Page.PackageSource}})</dd>
+        <dt class="col-sm-4">Package snapshot (UTC)</dt>
+        <dd class="col-sm-8"><time datetime="{{.Page.InventoryObservedAt.UTC.Format "2006-01-02T15:04:05Z"}}">{{.Page.InventoryObservedAt.UTC.Format "2006-01-02 15:04:05"}}</time></dd>
+        {{with .Page.ScannedAt}}
+        <dt class="col-sm-4">Scanned (UTC)</dt>
+        <dd class="col-sm-8"><time datetime="{{.UTC.Format "2006-01-02T15:04:05Z"}}">{{.UTC.Format "2006-01-02 15:04:05"}}</time></dd>
+        {{end}}
+        <dt class="col-sm-4">Imported (UTC)</dt>
+        <dd class="col-sm-8"><time datetime="{{.Page.ImportedAt.UTC.Format "2006-01-02T15:04:05Z"}}">{{.Page.ImportedAt.UTC.Format "2006-01-02 15:04:05"}}</time></dd>
+    </dl>
+    {{if not .Page.CurrentInventory}}
+    <p class="alert alert-warning mb-0">These findings are verified against an earlier package snapshot. Check the latest inventory before acting on them.</p>
+    {{end}}
+</section>
+
+<form method="get" action="/assets/{{.Page.AssetID}}/host-findings" class="row align-items-end g-2 mb-4">
+    <div class="col-12 col-md-5">
+        <label class="form-label" for="host-finding-query">Vulnerability ID or package</label>
+        <input class="form-control" type="search" id="host-finding-query" name="q" value="{{.Query}}" maxlength="200">
+    </div>
+    <div class="col-auto"><button type="submit" class="btn btn-primary">Search</button></div>
+</form>
+
+<section class="stat-card" aria-labelledby="trivy-host-list">
+    <h3 id="trivy-host-list" class="h5">Operating system findings <span class="text-muted">({{.Page.Filtered}} of {{.Page.FindingCount}})</span></h3>
+    {{if .Page.Findings}}
+    <div class="overflow-auto">
+        <table class="table table-sm table-hover align-middle mb-0">
+            <thead>
+                <tr>
+                    <th scope="col">Finding</th>
+                    <th scope="col">Severity</th>
+                    <th scope="col">Package</th>
+                    <th scope="col">Installed</th>
+                    <th scope="col">Fixed</th>
+                </tr>
+            </thead>
+            <tbody>
+            {{range .Page.Findings}}
+                <tr>
+                    <th scope="row" class="text-break"><code>{{.VulnerabilityID}}</code></th>
+                    <td>{{.Severity}}</td>
+                    <td class="text-break">{{.Package}}</td>
+                    <td class="text-break">{{.InstalledVersion}}</td>
+                    <td class="text-break">{{if .FixedVersion}}{{.FixedVersion}}{{else}}—{{end}}</td>
+                </tr>
+            {{end}}
+            </tbody>
+        </table>
+    </div>
+    {{else if eq .Page.FindingCount 0}}
+    <p class="mb-0 text-muted">The imported report contains no operating system findings.</p>
+    {{else}}
+    <p class="mb-0 text-muted">No findings on this page match the search.</p>
+    {{end}}
+</section>
+
+{{if or .PreviousURL .NextURL}}
+<nav aria-label="Host finding pages" class="d-flex gap-2">
+    {{if .PreviousURL}}<a href="{{.PreviousURL}}" class="btn btn-outline-secondary" rel="prev">Previous page</a>{{end}}
+    {{if .NextURL}}<a href="{{.NextURL}}" class="btn btn-outline-primary" rel="next">Next page</a>{{end}}
+</nav>
+{{end}}
+{{end}}

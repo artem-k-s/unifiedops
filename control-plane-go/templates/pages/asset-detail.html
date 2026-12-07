@@ -6,6 +6,9 @@
     {{if .Asset.HasTrivySBOM}}
     <a href="/assets/{{.Asset.ID}}/software" class="btn btn-outline-primary">View Software</a>
     {{end}}
+    {{if .Asset.HasTrivyHostReport}}
+    <a href="/assets/{{.Asset.ID}}/host-findings" class="btn btn-outline-primary">View Host Findings</a>
+    {{end}}
     {{if .Asset.HasTrivyReport}}
     <a href="/assets/{{.Asset.ID}}/findings" class="btn btn-outline-primary">View Findings</a>
     {{end}}

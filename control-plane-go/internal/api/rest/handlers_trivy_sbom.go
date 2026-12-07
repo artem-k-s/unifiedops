@@ -11,7 +11,7 @@ import (
 )
 
 func (api *API) importTrivySBOM(w http.ResponseWriter, r *http.Request) {
-	agentID, assetID, ok := imageScanIDs(r)
+	agentID, assetID, ok := agentAssetIDs(r)
 	if !ok {
 		respondError(w, http.StatusNotFound, "Image asset not found")
 		return
@@ -42,7 +42,7 @@ func (api *API) importTrivySBOM(w http.ResponseWriter, r *http.Request) {
 }
 
 func (api *API) getTrivySBOM(w http.ResponseWriter, r *http.Request) {
-	agentID, assetID, ok := imageScanIDs(r)
+	agentID, assetID, ok := agentAssetIDs(r)
 	if !ok {
 		respondError(w, http.StatusNotFound, "Image SBOM not found")
 		return
