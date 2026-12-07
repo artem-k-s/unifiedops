@@ -61,6 +61,7 @@ message InventoryReport {
   PackageInventory package_inventory = 9;
   DockerInventory docker_inventory = 10;
   NetworkInventory network_inventory = 11;
+  VMwareInventory vmware_inventory = 12;
 }
 
 message Hardware {
@@ -144,4 +145,32 @@ message LocalNetworkInterface {
   int32 mtu = 3;
   bool up = 4;
   repeated string addresses = 5;
+}
+
+// A complete read of the objects visible through one configured vCenter.
+message VMwareInventory {
+  string instance_id = 1;
+  string name = 2;
+  string version = 3;
+  string build = 4;
+  repeated VMwareHost hosts = 5;
+  repeated VMwareVirtualMachine virtual_machines = 6;
+}
+
+message VMwareHost {
+  string id = 1;
+  string name = 2;
+  string connection_state = 3;
+  string version = 4;
+  int32 cpu_threads = 5;
+  int64 memory_bytes = 6;
+}
+
+message VMwareVirtualMachine {
+  string id = 1;
+  string name = 2;
+  string power_state = 3;
+  string host_id = 4;
+  int32 cpu_count = 5;
+  int32 memory_mib = 6;
 }

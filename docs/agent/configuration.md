@@ -26,6 +26,21 @@ The same snapshot reports local network interfaces other than loopback. It reads
 
 Pass `-docker-inventory-socket /var/run/docker.sock` when starting an agent that already has access to the local Docker API. Use the actual absolute Unix socket path for a rootless engine. The collector issues GET requests for the engine version and lists of containers and images. It reports running and stopped containers, image IDs, repository tags and available repository digests. If the socket is unavailable, the remaining inventory sections still report normally. [Asset graph](../api/control-plane-rest-api.md#get-agentsidassets)
 
+## VMware vCenter inventory
+
+Configure one agent as the inventory gateway for a vCenter and its organization. Use an account with the vSphere **Read-only** role on the inventory scope the organization should see. Apply the role to child objects if the gateway should collect their data. The agent reads vCenter, ESXi hosts, and virtual machines visible to this account.
+
+| Environment variable | Value |
+| --- | --- |
+| `UNIFIEDOPS_VMWARE_ENDPOINT` | HTTPS vCenter address, such as `https://vcenter.example.test`. The optional path is `/sdk`. |
+| `UNIFIEDOPS_VMWARE_USERNAME` | Login for the read-only account. |
+| `UNIFIEDOPS_VMWARE_PASSWORD_FILE` | Local regular file readable by the agent service account. Store the password on one line and restrict permissions. |
+| `UNIFIEDOPS_VMWARE_CA_FILE` | PEM-encoded CA for the vCenter connection when its CA is outside the system trust store. |
+
+The endpoint activates VMware collection. Restart the agent after changing the endpoint, username or file paths. The collector reads the password file each cycle. It uses certificate and hostname verification, opens a temporary SDK view, collects the inventory, and ends its session. The agent sends normalized metadata through its normal mTLS connection. The endpoint and credentials stay on the gateway.
+
+Each successful read replaces observations for the gateway's VMware source. A connection, login or collection failure leaves the last observations in the graph with their previous timestamps. The snapshot page shows vCenter version and object counts when the current snapshot includes them. Inventory supports vCenter with at most 4,096 observed hosts and virtual machines and a 1 MiB serialized VMware section. The collector was verified with the govmomi vCenter simulator. [Asset graph and access](../api/control-plane-rest-api.md#get-agentsidassets) · [Migration 020](../../go-deployment/configs/migrations/020_vmware_asset_graph.sql)
+
 ## Configuration File
 
 Location: `/etc/infra-agent/agent.yaml`
