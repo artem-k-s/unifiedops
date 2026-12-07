@@ -42,10 +42,7 @@ func (db *Database) ListAssetCatalog(ctx context.Context, tenantID string, viewe
 	query := `
 		SELECT v.id, v.name, v.kind, v.provider, a.id, a.hostname, o.id, o.name, v.observed_at, v.received_at
 		FROM inventory_assets v
-		JOIN agents a ON a.id = v.agent_id AND a.tenant_id = v.tenant_id AND a.organization_id = v.organization_id
-		JOIN agent_inventory i ON i.agent_id = v.agent_id
-		  AND i.tenant_id = v.tenant_id AND i.organization_id = v.organization_id
-		JOIN organizations o ON o.id = v.organization_id AND o.tenant_id = v.tenant_id
+		` + activeAssetScopeJoins + `
 		WHERE v.retired_at IS NULL AND v.tenant_id = $2
 		  AND ($1::uuid IS NULL OR v.organization_id = $1)
 		  AND ($4::uuid IS NULL OR v.agent_id = $4)
@@ -74,3 +71,10 @@ func (db *Database) ListAssetCatalog(ctx context.Context, tenantID string, viewe
 	}
 	return assets, rows.Err()
 }
+
+const activeAssetScopeJoins = `
+		JOIN agents a ON a.id = v.agent_id AND a.tenant_id = v.tenant_id AND a.organization_id = v.organization_id
+		JOIN agent_inventory i ON i.agent_id = v.agent_id
+		  AND i.tenant_id = v.tenant_id AND i.organization_id = v.organization_id
+		JOIN organizations o ON o.id = v.organization_id AND o.tenant_id = v.tenant_id
+`

@@ -1,0 +1,77 @@
+{{define "content"}}
+<div class="d-flex flex-wrap gap-2 mb-4">
+    <a href="/assets" class="btn btn-outline-secondary">All Assets</a>
+    <a href="/agents/{{.Asset.AgentID}}/inventory" class="btn btn-outline-primary">View Agent Inventory</a>
+    <a href="/api/v1/assets/{{.Asset.ID}}" class="btn btn-outline-primary">View JSON</a>
+    {{if .Asset.HasTrivyReport}}
+    <a href="/api/v1/agents/{{.Asset.AgentID}}/assets/{{.Asset.ID}}/scans/trivy" class="btn btn-outline-primary">View Trivy Report</a>
+    {{end}}
+</div>
+
+<section class="stat-card" aria-labelledby="asset-name">
+    <h2 id="asset-name" class="h4 text-break">{{.Asset.Name}}</h2>
+    <dl class="row mb-0">
+        <dt class="col-sm-4">Type</dt>
+        <dd class="col-sm-8">{{.AssetType}}</dd>
+        <dt class="col-sm-4">Organization</dt>
+        <dd class="col-sm-8 text-break">{{.Asset.OrganizationName}}</dd>
+        <dt class="col-sm-4">Agent</dt>
+        <dd class="col-sm-8 text-break"><a href="/agents/{{.Asset.AgentID}}/inventory">{{.Asset.AgentHostname}}</a></dd>
+        <dt class="col-sm-4">Source</dt>
+        <dd class="col-sm-8"><code>{{.Asset.Provider}}</code></dd>
+        <dt class="col-sm-4">Observed (UTC)</dt>
+        <dd class="col-sm-8"><time datetime="{{.Asset.ObservedAt.UTC.Format "2006-01-02T15:04:05Z"}}">{{.Asset.ObservedAt.UTC.Format "2006-01-02 15:04:05"}}</time></dd>
+        <dt class="col-sm-4">Received (UTC)</dt>
+        <dd class="col-sm-8"><time datetime="{{.Asset.ReceivedAt.UTC.Format "2006-01-02T15:04:05Z"}}">{{.Asset.ReceivedAt.UTC.Format "2006-01-02 15:04:05"}}</time></dd>
+        {{if not .Asset.ObservedInLatestSnapshot}}
+        <dt class="col-sm-4">Latest agent snapshot (UTC)</dt>
+        <dd class="col-sm-8"><time datetime="{{.Asset.LatestSnapshotAt.UTC.Format "2006-01-02T15:04:05Z"}}">{{.Asset.LatestSnapshotAt.UTC.Format "2006-01-02 15:04:05"}}</time><br><span class="text-muted">This asset was last observed in an earlier snapshot.</span></dd>
+        {{end}}
+    </dl>
+</section>
+
+{{if .Properties}}
+<section class="stat-card" aria-labelledby="asset-properties">
+    <h3 id="asset-properties" class="h5">Properties</h3>
+    <dl class="row mb-0">
+    {{range .Properties}}
+        <dt class="col-sm-4">{{.Label}}</dt>
+        <dd class="col-sm-8 text-break">{{range .Values}}<span class="d-block">{{.}}</span>{{end}}</dd>
+    {{end}}
+    </dl>
+</section>
+{{end}}
+
+<section class="stat-card" aria-labelledby="asset-related">
+    <h3 id="asset-related" class="h5">Related assets <span class="text-muted">({{.Asset.RelationshipTotal}})</span></h3>
+    {{if .Relationships}}
+    <div class="overflow-auto">
+        <table class="table table-sm table-hover align-middle mb-0">
+            <thead>
+                <tr><th scope="col">Relationship</th><th scope="col">Asset</th><th scope="col">Type</th></tr>
+            </thead>
+            <tbody>
+            {{range .Relationships}}
+                <tr>
+                    <td>{{.Label}}</td>
+                    <th scope="row" class="text-break"><a href="/assets/{{.PeerID}}">{{.PeerName}}</a></th>
+                    <td>{{.PeerType}}</td>
+                </tr>
+            {{end}}
+            </tbody>
+        </table>
+    </div>
+    {{else if eq .Asset.RelationshipTotal 0}}
+    <p class="mb-0 text-muted">This asset has no related assets.</p>
+    {{else}}
+    <p class="mb-0 text-muted">There are no related assets on this page.</p>
+    {{end}}
+
+    {{if or .PreviousURL .NextURL}}
+    <nav aria-label="Related asset pages" class="d-flex gap-2 mt-3">
+        {{if .PreviousURL}}<a href="{{.PreviousURL}}" class="btn btn-outline-secondary" rel="prev">Previous page</a>{{end}}
+        {{if .NextURL}}<a href="{{.NextURL}}" class="btn btn-outline-primary" rel="next">Next page</a>{{end}}
+    </nav>
+    {{end}}
+</section>
+{{end}}
