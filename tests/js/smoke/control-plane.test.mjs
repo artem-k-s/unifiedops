@@ -46,3 +46,18 @@ test('POST /login without credentials redirects without issuing a session', asyn
   assert.equal(response.headers.get('location'), '/login?error=missing_credentials');
   assert.equal(response.headers.has('set-cookie'), false);
 });
+
+test('POST /api/v1/auth/login reports retirement without issuing credentials', async () => {
+  const response = await request('/api/v1/auth/login', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ username: 'fixture', password: 'fixture' }),
+  });
+
+  assert.equal(response.status, 410);
+  assert.equal(response.headers.get('cache-control'), 'no-store');
+  assert.equal(response.headers.has('set-cookie'), false);
+  const payload = await response.json();
+  assert.equal(payload.error, 'Sign in through POST /login');
+  assert.ok(!Object.hasOwn(payload, 'access_token'));
+});

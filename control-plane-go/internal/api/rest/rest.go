@@ -141,8 +141,8 @@ func (api *API) RegisterRoutes(r chi.Router) {
 
 	// API v1
 	r.Route("/api/v1", func(r chi.Router) {
-		// Auth endpoint (public)
-		r.With(loginLimit).Post("/auth/login", api.login)
+		// Web sessions use the form endpoint at /login.
+		r.Post("/auth/login", retiredJSONLogin)
 		
 		// Old agents get an explicit retirement response without exposing queues.
 		r.Get("/agents/{id}/commands/pending", legacyAgentOperationGone)
@@ -317,22 +317,9 @@ func (api *API) healthCheck(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func (api *API) login(w http.ResponseWriter, r *http.Request) {
-	var req struct {
-		Username string `json:"username"`
-		Password string `json:"password"`
-	}
-
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		respondError(w, http.StatusBadRequest, "Invalid request body")
-		return
-	}
-
-	// TODO: Implement authentication
-	respondJSON(w, http.StatusOK, map[string]string{
-		"access_token": "todo-implement-jwt",
-		"token_type":   "Bearer",
-	})
+func retiredJSONLogin(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	respondError(w, http.StatusGone, "Sign in through POST /login")
 }
 
 func (api *API) listAgents(w http.ResponseWriter, r *http.Request) {

@@ -15,18 +15,17 @@ export UNIFIEDOPS_DB_PASSWORD UNIFIEDOPS_GRAFANA_PASSWORD
 For an existing PostgreSQL volume, supply the database role's current password. To rotate it, connect to PostgreSQL and use `\password aidevops` during a maintenance window, update the deployment environment, and recreate Control Plane. Grafana uses its environment password when initializing a new data directory. Change the password for an existing Grafana administrator through Grafana.
 
 ```bash
-cd d:/project/ai-devops/go-deployment
-docker-compose up -d --build
+docker compose -f go-deployment/docker-compose.yml up -d --build
 ```
 
 ### 2. Check Status
 ```bash
-docker-compose ps
-docker-compose logs -f control-plane
+docker compose -f go-deployment/docker-compose.yml ps
+docker compose -f go-deployment/docker-compose.yml logs -f control-plane
 ```
 
 ### 3. Access Services
-- **Go Control Plane HTTP**: http://localhost:8444
+- **Go Control Plane HTTPS** → `https://localhost:8444`
 - **Go Control Plane gRPC**: localhost:9444
 - **Prometheus**: http://localhost:9091
 - **Grafana**: http://localhost:3001
@@ -34,7 +33,7 @@ docker-compose logs -f control-plane
 
 ### 4. Test
 ```bash
-curl http://localhost:8444/health
+curl --cacert pki/ca/ca.pem https://localhost:8444/health
 ```
 
 ---
