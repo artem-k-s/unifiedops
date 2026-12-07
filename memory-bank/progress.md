@@ -1,3 +1,7 @@
+## Локальные интерфейсы в графе, 2026-12-07
+
+- **IMPLEMENTED** — интерфейсы с собственным UUID, атрибутами и связью с хостом. Проверены частичный и пустой отчёты, восстановление UUID, смена организации и двукратное применение миграции `018` на прежней схеме. [Схема графа](../docs/database/schema.md#inventory_assets-и-inventory_relationships)
+
 ## Учётные данные Compose, 2026-12-05
 
 - **VERIFIED** — Compose отклоняет запуск без пароля PostgreSQL или Grafana. Подключение Control Plane к PostgreSQL проверено с паролем со специальными символами. [Настройка Compose](../go-deployment/README.md#1-build-and-start)

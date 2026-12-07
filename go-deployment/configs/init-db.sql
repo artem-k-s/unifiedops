@@ -116,7 +116,8 @@ CREATE TABLE IF NOT EXISTS inventory_assets (
     tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
     organization_id UUID NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
     provider TEXT NOT NULL,
-    kind TEXT NOT NULL CHECK (kind IN ('host', 'service', 'installed_package', 'docker_engine', 'docker_container', 'docker_image')),
+    kind TEXT NOT NULL CHECK (kind IN ('host', 'service', 'installed_package', 'docker_engine', 'docker_container',
+                                'docker_image', 'network_interface')),
     identity_hash BYTEA NOT NULL,
     external_id JSONB NOT NULL,
     name TEXT NOT NULL,
@@ -135,7 +136,8 @@ CREATE TABLE IF NOT EXISTS inventory_relationships (
     source_id UUID NOT NULL,
     target_id UUID NOT NULL,
     kind TEXT NOT NULL CHECK (kind IN ('hosts_service', 'has_installed_package', 'has_docker_engine',
-                                'hosts_docker_container', 'has_docker_image', 'uses_docker_image')),
+                                'hosts_docker_container', 'has_docker_image', 'uses_docker_image',
+                                'has_network_interface')),
     PRIMARY KEY (source_id, target_id, kind),
     CHECK (source_id <> target_id),
     FOREIGN KEY (source_id, agent_id, tenant_id, organization_id)
@@ -333,6 +335,71 @@ DROP TRIGGER IF EXISTS reconcile_docker_asset_graph ON agent_inventory;
 CREATE TRIGGER reconcile_docker_asset_graph
 AFTER INSERT OR UPDATE OF tenant_id, organization_id, collected_at, report ON agent_inventory
 FOR EACH ROW EXECUTE FUNCTION reconcile_docker_asset_graph();
+
+CREATE OR REPLACE FUNCTION reconcile_network_asset_graph()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SET search_path = pg_catalog, public
+AS $$
+DECLARE
+    host_id UUID;
+    network_inventory JSONB := NEW.report -> 'network_inventory';
+BEGIN
+    IF jsonb_typeof(network_inventory) IS DISTINCT FROM 'object' THEN
+        RETURN NEW;
+    END IF;
+
+    -- The agent trigger runs first and creates the host in the current scope.
+    SELECT a.id INTO STRICT host_id FROM public.inventory_assets a
+    WHERE a.agent_id = NEW.agent_id AND a.tenant_id = NEW.tenant_id AND a.organization_id = NEW.organization_id
+      AND a.provider = 'agent' AND a.kind = 'host' AND a.retired_at IS NULL;
+
+    WITH observations AS (
+        SELECT item ->> 'name' AS name, item AS attributes
+        FROM jsonb_array_elements(CASE jsonb_typeof(network_inventory -> 'interfaces')
+            WHEN 'array' THEN network_inventory -> 'interfaces' ELSE '[]' END) AS entries(item)
+        WHERE jsonb_typeof(item -> 'name') = 'string' AND btrim(item ->> 'name') <> ''
+    ), distinct_names AS (
+        SELECT DISTINCT ON (name) name, attributes
+        FROM observations
+        ORDER BY name, attributes::text
+    ), keyed AS MATERIALIZED (
+        SELECT name, attributes, jsonb_build_array(name) AS external_id,
+            sha256(convert_to(jsonb_build_array(name)::text, 'UTF8')) AS identity_hash
+        FROM distinct_names
+    ), written AS (
+        INSERT INTO public.inventory_assets (
+            agent_id, tenant_id, organization_id, provider, kind, identity_hash,
+            external_id, name, attributes, observed_at, received_at
+        )
+        SELECT NEW.agent_id, NEW.tenant_id, NEW.organization_id, 'agent', 'network_interface',
+            identity_hash, external_id, name, attributes, NEW.collected_at, NEW.received_at
+        FROM keyed
+        ON CONFLICT (agent_id, tenant_id, organization_id, provider, kind, identity_hash) DO UPDATE SET
+            attributes = EXCLUDED.attributes,
+            observed_at = EXCLUDED.observed_at,
+            received_at = EXCLUDED.received_at,
+            retired_at = NULL
+        RETURNING id
+    ), retired AS (
+        UPDATE public.inventory_assets a SET retired_at = NEW.received_at
+        WHERE a.agent_id = NEW.agent_id AND a.tenant_id = NEW.tenant_id AND a.organization_id = NEW.organization_id
+          AND a.provider = 'agent' AND a.kind = 'network_interface' AND a.retired_at IS NULL
+          AND NOT EXISTS (SELECT 1 FROM keyed k WHERE k.identity_hash = a.identity_hash)
+    )
+    INSERT INTO public.inventory_relationships (agent_id, tenant_id, organization_id, source_id, target_id, kind)
+    SELECT NEW.agent_id, NEW.tenant_id, NEW.organization_id, host_id, id, 'has_network_interface'
+    FROM written
+    ON CONFLICT DO NOTHING;
+
+    RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS reconcile_network_asset_graph ON agent_inventory;
+CREATE TRIGGER reconcile_network_asset_graph
+AFTER INSERT OR UPDATE OF tenant_id, organization_id, collected_at, report ON agent_inventory
+FOR EACH ROW EXECUTE FUNCTION reconcile_network_asset_graph();
 
 CREATE TABLE IF NOT EXISTS trivy_image_scans (
     asset_id UUID PRIMARY KEY REFERENCES inventory_assets(id) ON DELETE CASCADE,

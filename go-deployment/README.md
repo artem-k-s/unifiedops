@@ -43,12 +43,12 @@ curl http://localhost:8444/health
 
 Для новой базы Docker Compose загружает [актуальную схему](configs/init-db.sql). Для существующей базы применяйте через `psql` нужные SQL-файлы из [каталога миграций](configs/migrations) по возрастанию номера. Исторический скрипт `control-plane-go/migrations/007_add_is_primary_to_user_organizations.sql` сохранён для справки. Поле `is_primary` на поддерживаемом пути добавляет миграция `009`.
 
-Если база уже поддерживает снимки агента (миграция `012`), следующий блок обновляет граф активов, хранение ключей, отчёты Trivy и начальную учётную запись. Сделайте [резервную копию](../docs/database/backup-restore.md), остановите Control Plane и выполните из корня репозитория в Bash.
+Если база уже поддерживает снимки агента (миграция `012`), следующий блок обновляет граф активов, хранение ключей, отчёты Trivy и начальную учётную запись, затем добавляет локальные интерфейсы в граф. Сделайте [резервную копию](../docs/database/backup-restore.md), остановите Control Plane и выполните из корня репозитория в Bash.
 
 ```bash
 (
   set -e
-  for migration in go-deployment/configs/migrations/0{13,14,15,16,17}_*.sql; do
+  for migration in go-deployment/configs/migrations/0{13,14,15,16,17,18}_*.sql; do
     printf 'Applying %s\n' "$migration"
     docker compose -f go-deployment/docker-compose.yml exec -T postgres \
       psql -X -v ON_ERROR_STOP=1 -U aidevops -d aidevops -f - < "$migration"
@@ -56,7 +56,7 @@ curl http://localhost:8444/health
 )
 ```
 
-Команда рассчитана на стандартное имя базы `aidevops`. При ошибке остановка происходит на текущем файле. Каждый файл фиксирует изменения своей транзакцией. После диагностики продолжите с файла, который завершился ошибкой. Запустите обновлённый Control Plane после успешного применения всех файлов и проверьте `GET /health` и вход администратора.
+Команда рассчитана на стандартное имя базы `aidevops`. Если уже применены миграции из этого диапазона, начните со следующего номера. При ошибке остановка происходит на текущем файле. Каждый файл фиксирует изменения своей транзакцией. После диагностики продолжите с файла, который завершился ошибкой. Запустите обновлённый Control Plane после успешного применения всех файлов и проверьте `GET /health` и вход администратора.
 
 ## Обновление журнала аудита
 
@@ -165,6 +165,18 @@ docker compose -f go-deployment/docker-compose.yml exec -T postgres \
   psql -X -v ON_ERROR_STOP=1 -U aidevops -d aidevops -f - \
   < go-deployment/configs/migrations/017_retire_seed_admin.sql
 ```
+
+## Добавление локальных интерфейсов в граф
+
+Примените миграцию `018` после `017`. Она строит активы по уже полученным снимкам, которые принадлежат текущим организациям агентов, и сохраняет время исходного наблюдения.
+
+```bash
+docker compose -f go-deployment/docker-compose.yml exec -T postgres \
+  psql -X -v ON_ERROR_STOP=1 -U aidevops -d aidevops -f - \
+  < go-deployment/configs/migrations/018_network_interface_assets.sql
+```
+
+[Модель активов](../docs/database/schema.md#inventory_assets-и-inventory_relationships)
 
 ## Backing up PostgreSQL
 
