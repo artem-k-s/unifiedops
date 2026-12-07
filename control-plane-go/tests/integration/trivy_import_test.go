@@ -122,6 +122,9 @@ func testTrivyImport(t *testing.T, env *TestEnvironment, agentID, tenant, org, a
 		t.Fatal("summary returned another organization's findings")
 	}
 	readSummary(outsider, "?organization_id="+org, http.StatusNotFound)
+	t.Run("finding exceptions", func(t *testing.T) {
+		testTrivyExceptions(t, env, tenant, org, assetID, viewer, operator)
+	})
 
 	delete(report, "Metadata")
 	report["Results"] = []map[string]string{{"Class": "os-pkgs", "Type": "debian"}}

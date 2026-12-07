@@ -7,7 +7,7 @@
     <a href="/assets/{{.Asset.ID}}/software" class="btn btn-outline-primary">View Software</a>
     {{end}}
     {{if .Asset.HasTrivyReport}}
-    <a href="/api/v1/agents/{{.Asset.AgentID}}/assets/{{.Asset.ID}}/scans/trivy" class="btn btn-outline-primary">View Trivy Report</a>
+    <a href="/assets/{{.Asset.ID}}/findings" class="btn btn-outline-primary">View Findings</a>
     {{end}}
 </div>
 

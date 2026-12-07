@@ -23,6 +23,7 @@
         <div><dt>Medium</dt><dd class="mb-0">{{.Summary.Severity.Medium}}</dd></div>
         <div><dt>Low</dt><dd class="mb-0">{{.Summary.Severity.Low}}</dd></div>
         <div><dt>Unknown</dt><dd class="mb-0">{{.Summary.Severity.Unknown}}</dd></div>
+        <div><dt>With exception</dt><dd class="mb-0">{{.Summary.ExceptedFindings}}</dd></div>
     </dl>
 </section>
 
@@ -40,6 +41,7 @@
                     <th scope="col">Fixed</th>
                     <th scope="col">Image</th>
                     <th scope="col">Imported (UTC)</th>
+                    <th scope="col">Status</th>
                 </tr>
             </thead>
             <tbody>
@@ -52,6 +54,7 @@
                     <td class="text-break">{{if .FixedVersion}}{{.FixedVersion}}{{else}}—{{end}}</td>
                     <td class="text-break"><a href="/assets/{{.AssetID}}">{{.ImageName}}</a></td>
                     <td><time datetime="{{.ImportedAt.UTC.Format "2006-01-02T15:04:05Z"}}">{{.ImportedAt.UTC.Format "2006-01-02 15:04"}}</time></td>
+                    <td>{{if .ExceptionID}}<span class="badge text-bg-warning">Exception</span>{{else}}Open{{end}}</td>
                 </tr>
                 {{end}}
             </tbody>
