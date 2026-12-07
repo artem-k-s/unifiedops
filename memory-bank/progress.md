@@ -1,3 +1,7 @@
+# UnifiedOps — журнал реализации
+
+Актуальные статусы функций на 7 декабря 2026 года приведены в [карте возможностей](../docs/FEATURES.md). Ниже — результаты по датам и исходный аудит.
+
 ## Запуск и восстановление, 2026-12-07
 
 - **VERIFIED** — сценарий регистрации, инвентаризации и отзыва ключа прошёл с `-race` после увеличения тайм-аута теста. Собранный образ Control Plane прошёл проверку `/health` и страницы входа по HTTPS с одноразовой PostgreSQL. [План тестирования](../docs/development/TEST_PLAN.md#полный-go-прогон-с-postgresql)
@@ -195,7 +199,7 @@ Phase 1 (domain foundation):
 - Enrollment tokens
 - Policy engine
 
-# Progress — Implementation Status
+## Исторический срез — аудит архива
 
 **Snapshot:** 2026-11-27 archive review. Это инвентаризация кода и документации, не production certification.
 
@@ -226,10 +230,10 @@ Phase 1 (domain foundation):
 | Owner Dashboard | PLANNED | management UX not confirmed |
 | AI Operations | PLANNED | safe tool/policy architecture not confirmed |
 
-## Technical debt
+### Технический долг на дату аудита
 Arbitrary shell execution; default agent key; legacy REST client security; gRPC identity/tenant binding; TLS defaults; cookie flags; wildcard CORS; inline Compose credentials; mutable image tags; migration duplication; incomplete audit/security tests; documentation drift.
 
-## Next milestones
+### Этапы, сформулированные на дату аудита
 0. Security & Repository Baseline.
 1. Domain Foundation.
 2. Inventory & Docker.

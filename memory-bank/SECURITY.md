@@ -2,6 +2,8 @@
 
 **Статус:** BLOCKED for production use until critical findings are addressed and verified.
 
+На 7 декабря 2026 года произвольное исполнение команд в агенте отключено, старые REST-маршруты записи закрыты, ключ по умолчанию удалён. Работает привязка ключа организации и клиентского сертификата к агенту. Для промышленной эксплуатации остаются проверки учётных данных, контура развёртывания, жизненного цикла сертификатов, лимитов API и полноты аудита. [Актуальные задачи](../docs/NEXT_STEPS.md) · [Карта возможностей](../docs/FEATURES.md)
+
 ## Защита Control Plane, 2026-12-05
 
 Реализованы требования TLS и mTLS в production, Secure-cookie по HTTPS, точный список CORS, защита браузерных запросов от CSRF и лимиты входа. Режим разработки сохраняет настраиваемый транспорт. [Настройки Control Plane](../docs/security/PRODUCTION-SECURITY.md#настройки-control-plane)
@@ -32,7 +34,7 @@
 5. Настроить archive allowlist: `.gitignore` не мешает custom ZIP включать ignored files.
 6. Если секреты когда-либо попали в Git history — сначала rotate, затем согласованно чистить историю.
 
-## 3. Блокеры до расширения функциональности
+## 3. Требования из исходного аудита
 - Заменить произвольный shell execution typed allowlisted operations или отключить endpoint.
 - Удалить default agent key fallback.
 - Спроектировать secure enrollment, certificate-to-agent binding, rotation/revocation.

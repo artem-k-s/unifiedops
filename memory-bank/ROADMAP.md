@@ -2,12 +2,14 @@
 
 Roadmap is dependency-driven, not a calendar promise.
 
+**На 7 декабря 2026 года** — пилотная готовность контура инвентаризации и анализа уязвимостей на тестовом стенде. Ядро этапов 1–2 работает, этап 3 частично реализован, проверки этапа 0 для промышленного развёртывания продолжаются. [Карта возможностей и статусы](../docs/FEATURES.md)
+
 ## Phase 0 — Repository & Security Baseline (blocking)
 - Determine whether archived `.env` and PEM keys were used.
 - Rotate/revoke real credentials and certificates if applicable.
 - Exclude local secrets and build artifacts from archives.
 - Remove default agent key fallback.
-- Replace/disable arbitrary shell execution.
+- Keep legacy shell execution disabled. Define typed operations for future remote management.
 - Secure gRPC enrollment and agent identity.
 - Enforce TLS, session, CORS, CSRF and rate-limit policies.
 - Establish audit coverage.
