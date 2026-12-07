@@ -4,79 +4,11 @@
 
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 [![Go](https://img.shields.io/badge/go-1.26%2B-blue.svg)](https://go.dev/)
-[![Phase](https://img.shields.io/badge/phase-0%20complete-green.svg)](docs/PHASE0_COMPLETE.md)
+UnifiedOps — платформа для управления on-premise инфраструктурой малого и среднего бизнеса. В рабочей ветке доступны каталог активов, агентская инвентаризация и импорт отчётов Trivy. [Этап проекта и карта возможностей](docs/FEATURES.md)
 
-UnifiedOps — платформа для управления on-premise инфраструктурой малого и среднего бизнеса с фокусом на безопасность, простоту развёртывания и единый UX.
+## Развёртывание
 
-> ⚠️ **Status:** Active development. Phase 0 (Security Baseline) complete. Not production-ready without additional hardening.
-
----
-
-## 🎯 Возможности
-
-### Реализовано (Phase 0)
-- ✅ Multi-tenant Control Plane (Go REST API + gRPC)
-- ✅ Cross-platform Agent (Windows/Linux with mTLS)
-- ✅ Secure Communication (TLS 1.3 + client certificates)
-- ✅ Asset Discovery (systems and services)
-- ✅ RBAC (role-based access control)
-- ✅ Observability (OpenTelemetry, Prometheus, Grafana, Jaeger)
-- ✅ Security Baseline (command execution blocked, API key required)
-
-### В разработке (Phase 1+)
-- 🔄 Typed operations (безопасная замена arbitrary shell execution)
-- 🔄 Service management
-- 🔄 Интеграция с OpenBao, Trivy, Wazuh
-- 🔄 AI-powered assistance
-
----
-
-## 🚀 Quick Start
-
-### Prerequisites
-- Docker & Docker Compose
-- Go 1.26.0+ по `go.mod` (для Windows проверен Go 1.27)
-
-### 1. Клонировать и настроить
-
-```bash
-git clone https://github.com/artem-k-s/unifiedops.git
-cd unifiedops
-```
-
-### 2. Генерация TLS сертификатов
-
-```bash
-bash pki/generate-certs.sh
-```
-
-### 3. Запуск Control Plane
-
-Задайте пароли PostgreSQL и Grafana в окружении Docker Compose. [Переменные и обновление существующей установки](go-deployment/README.md#1-build-and-start)
-
-```bash
-docker compose -f go-deployment/docker-compose.yml up -d --build
-```
-
-Перед первым входом создайте администратора командой `bootstrap-admin`. Затем откройте `https://localhost:8444` с доверенным сертификатом CA стенда. [Первичная настройка администратора](go-deployment/README.md#creating-the-first-administrator)
-
-### 4. Запуск Agent (опционально)
-
-Выпустите ключ организации в настройках Control Plane. Для каждого агента используйте свой клиентский сертификат. [Настройка агента](docs/agent/configuration.md#grpc-registration-and-heartbeat)
-
-```bash
-cd infra-agent-go
-export AGENT_API_KEY="your-key-from-control-plane"
-export ENABLE_MTLS="true"
-export CERT_FILE="../pki/clients/agent.pem"
-export KEY_FILE="../pki/clients/agent-key.pem"
-export CA_FILE="../pki/ca/ca.pem"
-go run ./cmd/agent -grpc localhost:9444 -otlp localhost:4317
-```
-
-Подробнее: [Agent Testing Guide](docs/AGENT_TESTING_GUIDE.md)
-
----
+[Быстрый старт](QUICKSTART.md) проводит через подготовку сертификатов, запуск PostgreSQL и Control Plane, создание администратора и подключение первого агента. [Руководство по развёртыванию](go-deployment/README.md) описывает диагностику, дополнительный мониторинг и порядок обновления существующей базы.
 
 ## 📚 Документация
 

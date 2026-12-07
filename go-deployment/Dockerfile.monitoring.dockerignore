@@ -1,0 +1,9 @@
+**
+!configs/
+!configs/prometheus.yml
+!configs/otel-collector-config.yml
+!grafana-provisioning/
+!grafana-provisioning/datasources/
+!grafana-provisioning/datasources/datasources.yml
+!grafana-provisioning/dashboards/
+!grafana-provisioning/dashboards/dashboards.yml

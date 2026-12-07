@@ -1,5 +1,5 @@
 {
-  "CN": "AI-DevOps Root CA",
+  "CN": "UnifiedOps Root CA",
   "key": {
     "algo": "rsa",
     "size": 4096
@@ -8,7 +8,7 @@
     {
       "C": "RU",
       "L": "Pen obl",
-      "O": "AI-DevOps",
+      "O": "UnifiedOps",
       "OU": "Security",
       "ST": "Penza"
     }

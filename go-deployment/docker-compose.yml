@@ -1,197 +1,100 @@
-version: '3.8'
+x-postgres-build: &postgres-build
+  context: .
+  dockerfile: Dockerfile.postgres
+
+x-postgres-healthcheck: &postgres-healthcheck
+  test:
+    - CMD-SHELL
+    - PGPASSWORD="$$POSTGRES_PASSWORD" psql -X -h 127.0.0.1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -Atqc "SELECT to_regclass('public.tenants') IS NOT NULL" | grep -qx t
+  interval: 5s
+  timeout: 5s
+  retries: 10
 
 services:
   # PostgreSQL Database (Production)
   postgres:
-    image: postgres:15-alpine
-    container_name: aidevops-postgres-go
+    build: *postgres-build
     environment:
       POSTGRES_DB: aidevops
       POSTGRES_USER: aidevops
       POSTGRES_PASSWORD: "${UNIFIEDOPS_DB_PASSWORD:?Set UNIFIEDOPS_DB_PASSWORD}"
     ports:
-      - "5433:5432"
+      - "127.0.0.1:${UNIFIEDOPS_DB_PORT:-5433}:5432"
     volumes:
       - postgres_data_go:/var/lib/postgresql/data
-      - ./configs/init-db.sql:/docker-entrypoint-initdb.d/init-db.sql
     networks:
       - aidevops-go
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U aidevops"]
-      interval: 5s
-      timeout: 5s
-      retries: 5
+    healthcheck: *postgres-healthcheck
 
   # PostgreSQL Database (Test)
   postgres-test:
-    image: postgres:15-alpine
-    container_name: aidevops-postgres-test
+    build: *postgres-build
     environment:
       POSTGRES_DB: aidevops_test
       POSTGRES_USER: aidevops
       POSTGRES_PASSWORD: "${UNIFIEDOPS_DB_PASSWORD:?Set UNIFIEDOPS_DB_PASSWORD}"
     ports:
-      - "5434:5432"
+      - "127.0.0.1:${UNIFIEDOPS_TEST_DB_PORT:-5434}:5432"
     volumes:
       - postgres_test_data:/var/lib/postgresql/data
-      - ./configs/init-db.sql:/docker-entrypoint-initdb.d/init-db.sql
     networks:
       - aidevops-go
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U aidevops"]
-      interval: 5s
-      timeout: 5s
-      retries: 5
+    healthcheck: *postgres-healthcheck
     profiles:
       - test
-
-  # Redis Cache
-  redis:
-    image: redis:7-alpine
-    container_name: aidevops-redis-go
-    ports:
-      - "6380:6379"
-    networks:
-      - aidevops-go
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 5s
-      timeout: 3s
-      retries: 5
 
   # Go Control Plane
   control-plane:
     build:
       context: ../control-plane-go
       dockerfile: Dockerfile
-    container_name: aidevops-control-plane-go
     environment:
-      DATABASE_URL: postgresql://postgres:5432/aidevops
+      DATABASE_URL: postgresql://postgres:5432/aidevops?sslmode=disable
       PGUSER: aidevops
       PGPASSWORD: "${UNIFIEDOPS_DB_PASSWORD:?Set UNIFIEDOPS_DB_PASSWORD}"
-      REDIS_URL: redis://redis:6379/0
       HTTP_PORT: 8444
       GRPC_PORT: 9444
-      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
-      OTEL_SERVICE_NAME: ai-devops-control-plane
+      ENABLE_OTEL: "false"
       # TLS/mTLS Configuration
-      PRODUCTION: "${PRODUCTION:-false}"
+      PRODUCTION: "${PRODUCTION:-true}"
       CORS_ALLOWED_ORIGINS: "${CORS_ALLOWED_ORIGINS:-}"
-      ENABLE_TLS: "true"    # Set to "true" to enable TLS
-      ENABLE_MTLS: "true"   # Set to "true" to enable mTLS for agents
+      ENABLE_TLS: "true"
+      ENABLE_MTLS: "true"
       TLS_CERT_FILE: /certs/server/server.pem
       TLS_KEY_FILE: /certs/server/server-key.pem
       TLS_CA_FILE: /certs/ca/ca.pem
     ports:
-      - "8444:8444"
-      - "9444:9444"
+      - "${UNIFIEDOPS_BIND_ADDRESS:-127.0.0.1}:${UNIFIEDOPS_HTTP_PORT:-8444}:8444"
+      - "${UNIFIEDOPS_BIND_ADDRESS:-127.0.0.1}:${UNIFIEDOPS_GRPC_PORT:-9444}:9444"
     volumes:
-      # Mount PKI certificates (uncomment when TLS is enabled)
-      - ../pki:/certs:ro
+      - type: bind
+        source: ${UNIFIEDOPS_PKI_DIR:-../pki}/ca/ca.pem
+        target: /certs/ca/ca.pem
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${UNIFIEDOPS_PKI_DIR:-../pki}/server/server.pem
+        target: /certs/server/server.pem
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${UNIFIEDOPS_PKI_DIR:-../pki}/server/server-key.pem
+        target: /certs/server/server-key.pem
+        read_only: true
+        bind:
+          create_host_path: false
     depends_on:
       postgres:
         condition: service_healthy
-      redis:
-        condition: service_healthy
-      otel-collector:
-        condition: service_started
     networks:
       - aidevops-go
     restart: unless-stopped
-
-  # Prometheus
-  prometheus:
-    image: prom/prometheus:latest
-    container_name: aidevops-prometheus-go
-    volumes:
-      - ./configs/prometheus.yml:/etc/prometheus/prometheus.yml
-      - prometheus_data_go:/prometheus
-    ports:
-      - "9091:9090"
-    networks:
-      - aidevops-go
-    command:
-      - '--config.file=/etc/prometheus/prometheus.yml'
-      - '--storage.tsdb.path=/prometheus'
-
-  # Grafana
-  grafana:
-    image: grafana/grafana:latest
-    container_name: aidevops-grafana-go
-    environment:
-      GF_SECURITY_ADMIN_PASSWORD: "${UNIFIEDOPS_GRAFANA_PASSWORD:?Set UNIFIEDOPS_GRAFANA_PASSWORD}"
-    volumes:
-      - grafana_data_go:/var/lib/grafana
-      - ./configs/grafana-datasources.yml:/etc/grafana/provisioning/datasources/datasources.yml
-      - ./grafana-provisioning/datasources:/etc/grafana/provisioning/datasources
-      - ./grafana-provisioning/dashboards:/etc/grafana/provisioning/dashboards
-    ports:
-      - "3001:3000"
-    depends_on:
-      - prometheus
-    networks:
-      - aidevops-go
-
-  # Loki для логов
-  loki:
-    image: grafana/loki:latest
-    container_name: aidevops-loki
-    ports:
-      - "3100:3100"
-    command: -config.file=/etc/loki/local-config.yaml
-    networks:
-      - aidevops-go
-
-  # OpenTelemetry Collector
-  otel-collector:
-    image: otel/opentelemetry-collector-contrib:latest
-    container_name: aidevops-otel-collector
-    command: ["--config=/etc/otel-collector-config.yml"]
-    volumes:
-      - ./configs/otel-collector-config.yml:/etc/otel-collector-config.yml
-    ports:
-      - "4317:4317"   # OTLP gRPC
-      - "4318:4318"   # OTLP HTTP
-      - "8888:8888"   # Prometheus metrics exposed by the collector
-      - "8889:8889"   # Prometheus exporter metrics
-    depends_on:
-      - jaeger
-      - prometheus
-    networks:
-      - aidevops-go
-
-  # Jaeger для traces
-  jaeger:
-    image: jaegertracing/all-in-one:latest
-    container_name: aidevops-jaeger
-    environment:
-      - COLLECTOR_OTLP_ENABLED=true
-    ports:
-      - "16686:16686"  # Jaeger UI
-      - "14268:14268"  # Jaeger collector HTTP
-    networks:
-      - aidevops-go
-
-  # Portainer для Docker management
-  portainer:
-    image: portainer/portainer-ce:latest
-    container_name: aidevops-portainer
-    ports:
-      - "9443:9443"
-      - "8000:8000"
-    volumes:
-      - /var/run/docker.sock:/var/run/docker.sock
-      - portainer_data:/data
-    restart: unless-stopped
-    networks:
-      - aidevops-go
 
 volumes:
   postgres_data_go:
   postgres_test_data:
-  prometheus_data_go:
-  grafana_data_go:
-  portainer_data:
 
 networks:
   aidevops-go:

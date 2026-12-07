@@ -18,8 +18,16 @@ fi
 
 deployment_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 compose_file=${UNIFIEDOPS_COMPOSE_FILE:-"$deployment_dir/docker-compose.yml"}
+compose_args=()
+env_file=${UNIFIEDOPS_ENV_FILE:-"$deployment_dir/../.env"}
+if [[ -f "$env_file" || -n "${UNIFIEDOPS_ENV_FILE:-}" ]]; then
+    compose_args+=(--env-file "$env_file")
+fi
+if [[ -n "${UNIFIEDOPS_COMPOSE_PROJECT:-}" ]]; then
+    compose_args+=(-p "$UNIFIEDOPS_COMPOSE_PROJECT")
+fi
 postgres() {
-    docker compose -f "$compose_file" exec -T postgres "$@"
+    docker compose "${compose_args[@]}" -f "$compose_file" exec -T postgres "$@"
 }
 
 if [[ "$1" == backup ]]; then

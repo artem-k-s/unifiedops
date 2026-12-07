@@ -4,13 +4,17 @@ WORKDIR /app
 
 # Copy go mod files
 COPY go.mod go.sum ./
-RUN go mod download
+RUN --mount=type=secret,id=build_ca \
+    if [ -f /run/secrets/build_ca ]; then export SSL_CERT_FILE=/run/secrets/build_ca; fi; \
+    go mod download
 
 # Copy source code
 COPY . .
 
 # Build
-RUN CGO_ENABLED=0 GOOS=linux GOMAXPROCS=2 go build -o /control-plane ./cmd/server
+RUN --mount=type=secret,id=build_ca \
+    if [ -f /run/secrets/build_ca ]; then export SSL_CERT_FILE=/run/secrets/build_ca; fi; \
+    CGO_ENABLED=0 GOOS=linux GOMAXPROCS=2 go build -mod=readonly -o /control-plane ./cmd/server
 
 # Final stage
 FROM alpine:latest

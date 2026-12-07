@@ -1,4 +1,4 @@
--- AI-DevOps Database Initialization
+-- UnifiedOps Database Initialization
 
 -- Create tenants table
 CREATE TABLE IF NOT EXISTS tenants (

@@ -31,7 +31,7 @@ func main() {
 		}
 		return
 	}
-	log.Println("🚀 AI-DevOps Control Plane starting...")
+	log.Println("🚀 UnifiedOps Control Plane starting...")
 
 	// Load configuration
 	config, err := loadConfig()
@@ -43,7 +43,7 @@ func main() {
 	telemetryConfig := &telemetry.Config{
 		Enabled:        getEnvBool("ENABLE_OTEL", true),
 		OTLPEndpoint:   getEnv("OTLP_ENDPOINT", "localhost:4317"),
-		ServiceName:    "ai-devops-control-plane",
+		ServiceName:    "unifiedops-control-plane",
 		ServiceVersion: "1.0.0",
 	}
 

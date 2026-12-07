@@ -1,0 +1,9 @@
+services:
+  control-plane:
+    build:
+      secrets:
+        - build_ca
+
+secrets:
+  build_ca:
+    file: ${UNIFIEDOPS_BUILD_CA_FILE:?Set UNIFIEDOPS_BUILD_CA_FILE to the absolute path of a CA bundle}

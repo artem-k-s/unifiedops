@@ -29,7 +29,7 @@ func GenerateCSR(hostname string) (*Identity, error) {
 	template := x509.CertificateRequest{
 		Subject: pkix.Name{
 			CommonName:   hostname,
-			Organization: []string{"AI-DevOps"},
+			Organization: []string{"UnifiedOps"},
 		},
 	}
 
