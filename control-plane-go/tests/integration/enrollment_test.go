@@ -24,7 +24,8 @@ func TestAgentEnrollmentScope(t *testing.T) {
 	}
 	env := SetupTestEnvironment(t)
 	defer env.Cleanup(t)
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	// This deadline covers enrollment and all inventory subtests, including race builds.
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	defer cancel()
 
 	tenant := env.CreateTestTenant(t, "Enrollment Tenant")
