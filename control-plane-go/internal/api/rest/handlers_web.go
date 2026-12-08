@@ -215,7 +215,7 @@ func (api *API) handleProfile(w http.ResponseWriter, r *http.Request) {
 		}
 
 		// Update profile
-		if err := api.db.UpdateUserProfile(r.Context(), user.ID, &email, firstNamePtr, lastNamePtr, organizationIDPtr); err != nil {
+		if err := api.db.UpdateUserProfile(r.Context(), user.TenantID, user.ID, &email, firstNamePtr, lastNamePtr, organizationIDPtr); err != nil {
 			log.Printf("Error updating profile: %v", err)
 			data["Error"] = "Failed to update profile"
 			api.renderTemplate(w, "profile", data)
@@ -348,6 +348,12 @@ func (api *API) renderTemplate(w http.ResponseWriter, page string, data interfac
 
 	// Create template with custom functions
 	tmpl := template.New("base.html").Funcs(template.FuncMap{
+		"deref": func(value *string) string {
+			if value == nil {
+				return ""
+			}
+			return *value
+		},
 		"toJSON": func(v interface{}) string {
 			b, err := json.Marshal(v)
 			if err != nil {

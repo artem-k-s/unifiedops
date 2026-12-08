@@ -23,7 +23,7 @@ func (api *API) handleCreateUser(w http.ResponseWriter, r *http.Request) {
 	isOrgAdmin := false
 	var allowedOrgIDs []string
 	if user.Role != "admin" {
-		userOrgs, err := api.db.GetUserOrganizations(r.Context(), user.ID)
+		userOrgs, err := api.db.GetUserOrganizations(r.Context(), user.TenantID, user.ID)
 		if err != nil {
 			http.Error(w, "Forbidden", http.StatusForbidden)
 			return
@@ -161,7 +161,7 @@ func (api *API) handleCreateUser(w http.ResponseWriter, r *http.Request) {
 			Role:           orgRole,
 			Status:         "active",
 		}
-		if err := api.db.AddUserToOrganization(r.Context(), userOrg); err != nil {
+		if err := api.db.AddUserToOrganization(r.Context(), user.TenantID, userOrg); err != nil {
 			log.Printf("Warning: user created but failed to add to organization: %v", err)
 		}
 	}
@@ -203,6 +203,10 @@ func (api *API) handleUpdateUser(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/settings#users?error=update_failed", http.StatusSeeOther)
 		return
 	}
+	if existingUser.TenantID != user.TenantID {
+		http.Redirect(w, r, "/settings#users?error=update_failed", http.StatusSeeOther)
+		return
+	}
 
 	// Update fields
 	existingUser.Email = email
@@ -238,7 +242,7 @@ func (api *API) handleUpdateUser(w http.ResponseWriter, r *http.Request) {
 		existingUser.PasswordHash = string(passwordHash)
 	}
 
-	if err := api.db.UpdateUser(r.Context(), existingUser); err != nil {
+	if err := api.db.UpdateUser(r.Context(), user.TenantID, existingUser); err != nil {
 		log.Printf("Error updating user: %v", err)
 		http.Redirect(w, r, "/settings#users?error=update_failed", http.StatusSeeOther)
 		return
@@ -274,6 +278,10 @@ func (api *API) handleDeleteUser(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/settings#users?error=delete_failed", http.StatusSeeOther)
 		return
 	}
+	if targetUser.TenantID != user.TenantID {
+		http.Redirect(w, r, "/settings#users?error=delete_failed", http.StatusSeeOther)
+		return
+	}
 
 	// Prevent deleting the main admin user
 	if targetUser.Username == "admin" {
@@ -281,7 +289,7 @@ func (api *API) handleDeleteUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := api.db.DeleteUser(r.Context(), userID); err != nil {
+	if err := api.db.DeleteUser(r.Context(), user.TenantID, userID); err != nil {
 		log.Printf("Error deleting user: %v", err)
 		http.Redirect(w, r, "/settings#users?error=delete_failed", http.StatusSeeOther)
 		return

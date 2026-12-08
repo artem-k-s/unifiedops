@@ -122,7 +122,7 @@ func TestGetUserOrganizations(t *testing.T) {
 
 	// Test: Get user organizations
 	t.Run("GetUserOrganizations", func(t *testing.T) {
-		orgs, err := db.GetUserOrganizations(ctx, userID.String())
+		orgs, err := db.GetUserOrganizations(ctx, tenantID.String(), userID.String())
 		if err != nil {
 			t.Fatalf("GetUserOrganizations failed: %v", err)
 		}
