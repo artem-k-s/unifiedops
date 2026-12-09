@@ -95,6 +95,7 @@ func (api *API) handleUpdateOrganization(w http.ResponseWriter, r *http.Request)
 
 	org := &database.Organization{
 		ID:          id,
+		TenantID:    user.TenantID,
 		Name:        name,
 		Slug:        slug,
 		Description: &description,
@@ -123,7 +124,7 @@ func (api *API) handleDeleteOrganization(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	if err := api.db.DeleteOrganization(r.Context(), orgID); err != nil {
+	if err := api.db.DeleteOrganization(r.Context(), user.TenantID, orgID); err != nil {
 		log.Printf("Error deleting organization: %v", err)
 		http.Redirect(w, r, "/organizations?error=delete_failed", http.StatusSeeOther)
 		return

@@ -2,6 +2,8 @@ package database
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5"
 )
 
 // ListOrganizations returns all organizations for a tenant
@@ -87,7 +89,7 @@ func (db *Database) CreateOrganization(ctx context.Context, org *Organization) e
 	return err
 }
 
-// UpdateOrganization updates an organization
+// UpdateOrganization updates an organization within its tenant.
 func (db *Database) UpdateOrganization(ctx context.Context, org *Organization) error {
 	query := `
 		UPDATE organizations
@@ -96,29 +98,36 @@ func (db *Database) UpdateOrganization(ctx context.Context, org *Organization) e
 		    description = $4,
 		    status = $5,
 		    updated_at = NOW()
-		WHERE id = $1
+		WHERE id = $1 AND tenant_id = $6
 	`
 
-	_, err := db.Pool.Exec(ctx, query,
+	result, err := db.Pool.Exec(ctx, query,
 		org.ID,
 		org.Name,
 		org.Slug,
 		org.Description,
 		org.Status,
+		org.TenantID,
 	)
 
+	if err == nil && result.RowsAffected() == 0 {
+		return pgx.ErrNoRows
+	}
 	return err
 }
 
-// DeleteOrganization soft deletes an organization
-func (db *Database) DeleteOrganization(ctx context.Context, orgID string) error {
+// DeleteOrganization soft deletes an organization within the given tenant.
+func (db *Database) DeleteOrganization(ctx context.Context, tenantID, orgID string) error {
 	query := `
 		UPDATE organizations
 		SET status = 'inactive',
 		    updated_at = NOW()
-		WHERE id = $1
+		WHERE id = $1 AND tenant_id = $2
 	`
 
-	_, err := db.Pool.Exec(ctx, query, orgID)
+	result, err := db.Pool.Exec(ctx, query, orgID, tenantID)
+	if err == nil && result.RowsAffected() == 0 {
+		return pgx.ErrNoRows
+	}
 	return err
 }

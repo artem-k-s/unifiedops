@@ -17,7 +17,7 @@ func (api *API) handleSettingsPage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Get user's organizations with roles
-	userOrgs, err := api.db.GetUserOrganizations(r.Context(), user.ID)
+	userOrgs, err := api.db.GetUserOrganizations(r.Context(), user.TenantID, user.ID)
 	if err != nil {
 		log.Printf("Error getting user organizations: %v", err)
 		userOrgs = []*database.UserOrganization{}
@@ -52,10 +52,10 @@ func (api *API) handleSettingsPage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// Get all users (global admin sees all, org_admin sees users from their orgs)
+	// Tenant admins see users in their tenant. Organization admins see users in their organizations.
 	var users []*database.User
 	if user.Role == "admin" {
-		users, err = api.db.ListUsers(r.Context())
+		users, err = api.db.ListUsers(r.Context(), user.TenantID)
 		if err != nil {
 			log.Printf("Error listing users: %v", err)
 		}
@@ -196,7 +196,7 @@ func (api *API) handleSettingsUsersPage(w http.ResponseWriter, r *http.Request) 
 	}
 
 	// Get user's organizations with roles
-	userOrgs, err := api.db.GetUserOrganizations(r.Context(), user.ID)
+	userOrgs, err := api.db.GetUserOrganizations(r.Context(), user.TenantID, user.ID)
 	if err != nil {
 		log.Printf("Error getting user organizations: %v", err)
 		userOrgs = []*database.UserOrganization{}

@@ -202,8 +202,8 @@ func (db *Database) GetSessionByToken(ctx context.Context, token string) (*Sessi
 	return &session, nil
 }
 
-// UpdateUserProfile updates user profile information
-func (db *Database) UpdateUserProfile(ctx context.Context, userID string, email, firstName, lastName *string, organizationID *string) error {
+// UpdateUserProfile updates a user's profile and optional organization within the same tenant.
+func (db *Database) UpdateUserProfile(ctx context.Context, tenantID, userID string, email, firstName, lastName *string, organizationID *string) error {
 	query := `
 		UPDATE users
 		SET email = COALESCE($2, email),
@@ -211,10 +211,16 @@ func (db *Database) UpdateUserProfile(ctx context.Context, userID string, email,
 		    last_name = $4,
 		    organization_id = $5,
 		    updated_at = NOW()
-		WHERE id = $1
+		WHERE id = $1 AND tenant_id = $6
+		  AND ($5::uuid IS NULL OR EXISTS (
+			SELECT 1 FROM organizations WHERE id = $5 AND tenant_id = $6
+		  ))
 	`
 
-	_, err := db.Pool.Exec(ctx, query, userID, email, firstName, lastName, organizationID)
+	result, err := db.Pool.Exec(ctx, query, userID, email, firstName, lastName, organizationID, tenantID)
+	if err == nil && result.RowsAffected() == 0 {
+		return pgx.ErrNoRows
+	}
 	return err
 }
 
@@ -264,8 +270,8 @@ func (db *Database) CleanupExpiredSessions(ctx context.Context) error {
 	return err
 }
 
-// ListUsers retrieves all users (admin only)
-func (db *Database) ListUsers(ctx context.Context) ([]*User, error) {
+// ListUsers retrieves users and their primary organization within the given tenant.
+func (db *Database) ListUsers(ctx context.Context, tenantID string) ([]*User, error) {
 	query := `
 		SELECT 
 			u.id, u.tenant_id, u.username, u.email, u.role, u.status, 
@@ -273,11 +279,12 @@ func (db *Database) ListUsers(ctx context.Context) ([]*User, error) {
 			o.name as organization_name
 		FROM users u
 		LEFT JOIN user_organizations uo ON u.id = uo.user_id AND uo.is_primary = true
-		LEFT JOIN organizations o ON uo.organization_id = o.id
+		LEFT JOIN organizations o ON uo.organization_id = o.id AND o.tenant_id = u.tenant_id
+		WHERE u.tenant_id = $1
 		ORDER BY u.created_at DESC
 	`
 
-	rows, err := db.Pool.Query(ctx, query)
+	rows, err := db.Pool.Query(ctx, query, tenantID)
 	if err != nil {
 		return nil, err
 	}
@@ -313,10 +320,10 @@ func (db *Database) ListUsersByOrganizations(ctx context.Context, orgIDs []strin
 		SELECT DISTINCT
 			u.id, u.tenant_id, u.username, u.email, u.role, u.status, 
 			u.last_login, u.created_at, u.updated_at,
-			o.name as organization_name
+			CASE WHEN uo.is_primary THEN o.name END AS organization_name
 		FROM users u
 		INNER JOIN user_organizations uo ON u.id = uo.user_id
-		LEFT JOIN organizations o ON uo.organization_id = o.id AND uo.is_primary = true
+		JOIN organizations o ON o.id = uo.organization_id AND o.tenant_id = u.tenant_id
 		WHERE uo.organization_id::text = ANY($1)
 		ORDER BY u.created_at DESC
 	`
@@ -356,7 +363,10 @@ func (db *Database) CreateUser(ctx context.Context, user *User) error {
 	query := `
 		INSERT INTO users (tenant_id, username, email, first_name, last_name, 
 		                   organization_id, password_hash, role, status)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+		SELECT $1::uuid, $2, $3, $4, $5, $6::uuid, $7, $8, $9
+		WHERE $6::uuid IS NULL OR EXISTS (
+			SELECT 1 FROM organizations WHERE id = $6 AND tenant_id = $1
+		)
 		RETURNING id, created_at, updated_at
 	`
 
@@ -375,8 +385,8 @@ func (db *Database) CreateUser(ctx context.Context, user *User) error {
 	return err
 }
 
-// UpdateUser updates an existing user
-func (db *Database) UpdateUser(ctx context.Context, user *User) error {
+// UpdateUser updates a user and optional organization within the same tenant.
+func (db *Database) UpdateUser(ctx context.Context, tenantID string, user *User) error {
 	query := `
 		UPDATE users
 		SET email = $2,
@@ -387,10 +397,13 @@ func (db *Database) UpdateUser(ctx context.Context, user *User) error {
 		    role = $7,
 		    status = $8,
 		    updated_at = NOW()
-		WHERE id = $1
+		WHERE id = $1 AND tenant_id = $9
+		  AND ($5::uuid IS NULL OR EXISTS (
+			SELECT 1 FROM organizations WHERE id = $5 AND tenant_id = $9
+		  ))
 	`
 
-	_, err := db.Pool.Exec(ctx, query,
+	result, err := db.Pool.Exec(ctx, query,
 		user.ID,
 		user.Email,
 		user.FirstName,
@@ -399,28 +412,37 @@ func (db *Database) UpdateUser(ctx context.Context, user *User) error {
 		user.PasswordHash,
 		user.Role,
 		user.Status,
+		tenantID,
 	)
 
+	if err == nil && result.RowsAffected() == 0 {
+		return pgx.ErrNoRows
+	}
 	return err
 }
 
-// DeleteUser deletes a user
-func (db *Database) DeleteUser(ctx context.Context, userID string) error {
-	query := `DELETE FROM users WHERE id = $1`
-	_, err := db.Pool.Exec(ctx, query, userID)
+// DeleteUser deletes a user and their cascading memberships within the given tenant.
+func (db *Database) DeleteUser(ctx context.Context, tenantID, userID string) error {
+	query := `DELETE FROM users WHERE id = $1 AND tenant_id = $2`
+	result, err := db.Pool.Exec(ctx, query, userID, tenantID)
+	if err == nil && result.RowsAffected() == 0 {
+		return pgx.ErrNoRows
+	}
 	return err
 }
 
-// GetUserOrganizations returns all organizations for a user with roles
-func (db *Database) GetUserOrganizations(ctx context.Context, userID string) ([]*UserOrganization, error) {
+// GetUserOrganizations returns memberships within the given tenant.
+func (db *Database) GetUserOrganizations(ctx context.Context, tenantID, userID string) ([]*UserOrganization, error) {
 	query := `
-		SELECT id, user_id, organization_id, role, status, created_at, updated_at
-		FROM user_organizations
-		WHERE user_id = $1
-		ORDER BY created_at DESC
+		SELECT uo.id, uo.user_id, uo.organization_id, uo.role, uo.status, uo.created_at, uo.updated_at
+		FROM user_organizations uo
+		JOIN users u ON u.id = uo.user_id
+		JOIN organizations o ON o.id = uo.organization_id AND o.tenant_id = u.tenant_id
+		WHERE uo.user_id = $1 AND u.tenant_id = $2
+		ORDER BY uo.created_at DESC
 	`
 
-	rows, err := db.Pool.Query(ctx, query, userID)
+	rows, err := db.Pool.Query(ctx, query, userID, tenantID)
 	if err != nil {
 		return nil, err
 	}
@@ -447,11 +469,14 @@ func (db *Database) GetUserOrganizations(ctx context.Context, userID string) ([]
 	return userOrgs, rows.Err()
 }
 
-// AddUserToOrganization adds a user to an organization with a role
-func (db *Database) AddUserToOrganization(ctx context.Context, userOrg *UserOrganization) error {
+// AddUserToOrganization assigns a role when both records belong to the given tenant.
+func (db *Database) AddUserToOrganization(ctx context.Context, tenantID string, userOrg *UserOrganization) error {
 	query := `
 		INSERT INTO user_organizations (user_id, organization_id, role, status)
-		VALUES ($1, $2, $3, $4)
+		SELECT u.id, o.id, $3, $4
+		FROM users u
+		JOIN organizations o ON o.tenant_id = u.tenant_id
+		WHERE u.id = $1 AND o.id = $2 AND u.tenant_id = $5
 		ON CONFLICT (user_id, organization_id) DO UPDATE
 		SET role = $3, status = $4, updated_at = NOW()
 		RETURNING id, created_at, updated_at
@@ -462,36 +487,54 @@ func (db *Database) AddUserToOrganization(ctx context.Context, userOrg *UserOrga
 		userOrg.OrganizationID,
 		userOrg.Role,
 		userOrg.Status,
+		tenantID,
 	).Scan(&userOrg.ID, &userOrg.CreatedAt, &userOrg.UpdatedAt)
 
 	return err
 }
 
 // UpdateUserOrganizationRole updates the role of a user in an organization
-func (db *Database) UpdateUserOrganizationRole(ctx context.Context, userID, orgID, role string) error {
+func (db *Database) UpdateUserOrganizationRole(ctx context.Context, tenantID, userID, orgID, role string) error {
 	query := `
-		UPDATE user_organizations
+		UPDATE user_organizations uo
 		SET role = $3, updated_at = NOW()
-		WHERE user_id = $1 AND organization_id = $2
+		FROM users u, organizations o
+		WHERE uo.user_id = $1 AND uo.organization_id = $2
+		  AND u.id = uo.user_id AND o.id = uo.organization_id
+		  AND u.tenant_id = $4 AND o.tenant_id = $4
 	`
 
-	_, err := db.Pool.Exec(ctx, query, userID, orgID, role)
+	result, err := db.Pool.Exec(ctx, query, userID, orgID, role, tenantID)
+	if err == nil && result.RowsAffected() == 0 {
+		return pgx.ErrNoRows
+	}
 	return err
 }
 
 // RemoveUserFromOrganization removes a user from an organization
-func (db *Database) RemoveUserFromOrganization(ctx context.Context, userID, orgID string) error {
-	query := `DELETE FROM user_organizations WHERE user_id = $1 AND organization_id = $2`
-	_, err := db.Pool.Exec(ctx, query, userID, orgID)
+func (db *Database) RemoveUserFromOrganization(ctx context.Context, tenantID, userID, orgID string) error {
+	query := `
+		DELETE FROM user_organizations uo
+		USING users u, organizations o
+		WHERE uo.user_id = $1 AND uo.organization_id = $2
+		  AND u.id = uo.user_id AND o.id = uo.organization_id
+		  AND u.tenant_id = $3 AND o.tenant_id = $3
+	`
+	result, err := db.Pool.Exec(ctx, query, userID, orgID, tenantID)
+	if err == nil && result.RowsAffected() == 0 {
+		return pgx.ErrNoRows
+	}
 	return err
 }
 
 // GetUserOrganizationIDs returns all organization IDs that a user has access to
 func (db *Database) GetUserOrganizationIDs(ctx context.Context, userID string) ([]string, error) {
 	query := `
-		SELECT organization_id
-		FROM user_organizations
-		WHERE user_id = $1 AND status = 'active'
+		SELECT uo.organization_id
+		FROM user_organizations uo
+		JOIN users u ON u.id = uo.user_id
+		JOIN organizations o ON o.id = uo.organization_id AND o.tenant_id = u.tenant_id
+		WHERE uo.user_id = $1 AND uo.status = 'active'
 	`
 
 	rows, err := db.Pool.Query(ctx, query, userID)

@@ -31,7 +31,7 @@ func (api *API) visibleOrganizations(ctx context.Context, user *database.User) (
 	if user.Role == auth.RoleAdmin {
 		return api.db.ListOrganizations(ctx, user.TenantID)
 	}
-	userOrgs, err := api.db.GetUserOrganizations(ctx, user.ID)
+	userOrgs, err := api.db.GetUserOrganizations(ctx, user.TenantID, user.ID)
 	if err != nil {
 		return nil, err
 	}

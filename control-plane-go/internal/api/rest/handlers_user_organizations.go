@@ -2,12 +2,14 @@ package rest
 
 import (
 	"encoding/json"
+	"errors"
 	"log"
 	"net/http"
 
 	"github.com/ai-devops/control-plane/internal/auth"
 	"github.com/ai-devops/control-plane/internal/database"
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
 )
 
 // handleGetUserOrganizations returns all organizations for a user with their roles
@@ -24,7 +26,7 @@ func (api *API) handleGetUserOrganizations(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	userOrgs, err := api.db.GetUserOrganizations(r.Context(), userID)
+	userOrgs, err := api.db.GetUserOrganizations(r.Context(), currentUser.TenantID, userID)
 	if err != nil {
 		log.Printf("Error getting user organizations: %v", err)
 		http.Error(w, "Failed to get user organizations", http.StatusInternalServerError)
@@ -76,7 +78,11 @@ func (api *API) handleAddUserToOrganization(w http.ResponseWriter, r *http.Reque
 		Status:         "active",
 	}
 
-	if err := api.db.AddUserToOrganization(r.Context(), userOrg); err != nil {
+	if err := api.db.AddUserToOrganization(r.Context(), currentUser.TenantID, userOrg); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			http.NotFound(w, r)
+			return
+		}
 		log.Printf("Error adding user to organization: %v", err)
 		http.Error(w, "Failed to add user to organization", http.StatusInternalServerError)
 		return
@@ -116,7 +122,11 @@ func (api *API) handleUpdateUserOrganizationRole(w http.ResponseWriter, r *http.
 		return
 	}
 
-	if err := api.db.UpdateUserOrganizationRole(r.Context(), userID, orgID, req.Role); err != nil {
+	if err := api.db.UpdateUserOrganizationRole(r.Context(), currentUser.TenantID, userID, orgID, req.Role); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			http.NotFound(w, r)
+			return
+		}
 		log.Printf("Error updating user organization role: %v", err)
 		http.Error(w, "Failed to update role", http.StatusInternalServerError)
 		return
@@ -141,7 +151,11 @@ func (api *API) handleRemoveUserFromOrganization(w http.ResponseWriter, r *http.
 		return
 	}
 
-	if err := api.db.RemoveUserFromOrganization(r.Context(), userID, orgID); err != nil {
+	if err := api.db.RemoveUserFromOrganization(r.Context(), currentUser.TenantID, userID, orgID); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			http.NotFound(w, r)
+			return
+		}
 		log.Printf("Error removing user from organization: %v", err)
 		http.Error(w, "Failed to remove user from organization", http.StatusInternalServerError)
 		return
