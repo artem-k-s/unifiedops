@@ -15,7 +15,9 @@ Existing root inventory confirms README, Makefile, .gitattributes, .clinerules, 
 | UO-0260 | Skills and workflow | 0253,0255 | Implement, verify, security-review, update-docs and prepare-release skills validated |
 | UO-0261 | Baseline acceptance | all above | CI green, owner review, unresolved risks recorded, branch protection verified |
 ## Next task
-UO-0257 P0 tenant isolation package — REVIEW. The owner prioritized this package ahead of the full UO-0255 test foundation. The package scopes organization changes, membership, and associated Settings user flows to the session tenant. See [the audit](AUDIT.md) and [security status](../../memory-bank/SECURITY.md#uo-0257-tenant-isolation).
+UO-0255 test and Makefile foundation — REVIEW. Root targets provide module-aware checks, builds, database integration tests and smoke checks. [Test plan](../development/TEST_PLAN.md)
+
+The UO-0257 P0 tenant isolation package was merged in [PR #3](https://github.com/artem-k-s/unifiedops/pull/3). The package scopes organization changes, membership, and associated Settings user flows to the session tenant. [Audit](AUDIT.md) · [Security status](../../memory-bank/SECURITY.md#uo-0257-tenant-isolation)
 
 UO-0251 audit findings remain in [AUDIT.md](AUDIT.md). Agent identity, key expiry and revocation, command authorization and proxy role checks remain open under UO-0257.
 ## Product roadmap after foundation

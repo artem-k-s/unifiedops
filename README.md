@@ -60,17 +60,16 @@ UnifiedOps — платформа для управления on-premise инф�
 
 ## 🛠️ Development
 
+Из корня репозитория с Go 1.26+, GNU Make, Bash и OpenSSL:
+
 ```bash
-# Build
-cd control-plane-go && go build -o bin/control-plane ./cmd/server
-cd infra-agent-go && go build -o bin/infra-agent cmd/agent/main.go
-
-# Tests
-go test ./...
-
-# Coverage
-go test -coverprofile=coverage.out ./...
+make check       # go vet и быстрые тесты обоих Go-модулей
+make build       # bin/control-plane и bin/infra-agent
+make test-smoke  # справка CLI агента и gRPC/mTLS Control Plane
+make test-all    # полный прогон с одноразовой PostgreSQL
 ```
+
+Для полного прогона нужен Docker Compose или `TEST_DATABASE_URL` одноразовой PostgreSQL. [Команды тестирования и генерации protobuf](docs/development/TEST_PLAN.md#go-тесты-при-изменениях-сервера-или-агента)
 
 ---
 

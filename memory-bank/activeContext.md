@@ -1,5 +1,9 @@
 # Active Context — Current Working State
 
+**UO-0255, 2026-12-09** — сборка и проверки обоих Go-модулей через корневой Makefile. База `main` — `d0d9c09`, включает [PR #3](https://github.com/artem-k-s/unifiedops/pull/3). Для ревью см. [PLAN](../docs/engineering-foundation/PLAN.md) и [команды тестирования](../docs/development/TEST_PLAN.md).
+
+Выполнены `make vet`, `make test-smoke`, `make proto-check`, `make test-integration` и `make test-coverage` с одноразовой PostgreSQL. `make check` и `make test-all` остановились на тесте Docker-инвентаризации агента, которому среда запрещает создать Unix-сокет. Остальные тесты агента прошли отдельным прогоном. Compose проверен через dry run, полный запуск сервиса ожидает Docker-стенда.
+
 **UO-0257 P0, 2026-12-08** — пакет изоляции организаций и членства передан на ревью. База `main` — `77e73c3`. SQL использует tenant из сессии для организаций, членства и связанных путей Settings. Для продолжения читать [PLAN](../docs/engineering-foundation/PLAN.md) и [статус безопасности](SECURITY.md#uo-0257-tenant-isolation).
 
 Проверки Control Plane прошли на Go 1.26.0 и PostgreSQL 15.20 с чистой схемой и тестовыми сертификатами. Команды `go test -count=1 -v ./tests/integration -run '^TestOrganizationTenantScope$'`, `go test -p 1 -count=1 ./...`, `go vet ./...` и `go build ./...` завершились с кодом 0. Docker и развёртывание production в этом пакете не проверялись.
