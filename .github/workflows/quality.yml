@@ -1,0 +1,118 @@
+name: Quality gates
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quality-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    name: Go, PostgreSQL and repository checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      GOFLAGS: -mod=readonly
+      COMPOSE_PROJECT_NAME: unifiedops-ci-${{ github.run_id }}-${{ github.run_attempt }}
+      UNIFIEDOPS_DB_PASSWORD: test-only-ephemeral-password
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: control-plane-go/go.mod
+          cache-dependency-path: |
+            control-plane-go/go.sum
+            infra-agent-go/go.sum
+      - name: Check changed files
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$BASE_SHA" || "$BASE_SHA" =~ ^0+$ ]]; then
+            BASE_SHA=$(git hash-object -t tree /dev/null)
+          fi
+          git diff --check "$BASE_SHA" HEAD
+          python3 .github/scripts/check-changed-doc-links.py "$BASE_SHA"
+          while IFS= read -r -d '' script; do
+            if LC_ALL=C grep -q $'\r$' "$script"; then
+              echo "CRLF line endings in $script" >&2
+              exit 1
+            fi
+            bash -n "$script"
+          done < <(git diff --name-only --diff-filter=ACMRT -z "$BASE_SHA" HEAD -- '*.sh')
+          formatted=$(git diff --name-only --diff-filter=ACMRT -z "$BASE_SHA" HEAD -- '*.go' | xargs -0 -r gofmt -l)
+          if [[ -n "$formatted" ]]; then
+            printf 'Run gofmt on:\n%s\n' "$formatted" >&2
+            exit 1
+          fi
+      - name: Check generated protobuf files
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location --retry 3 \
+            https://github.com/protocolbuffers/protobuf/releases/download/v31.1/protoc-31.1-linux-x86_64.zip \
+            --output "$RUNNER_TEMP/protoc.zip"
+          unzip -q "$RUNNER_TEMP/protoc.zip" -d "$RUNNER_TEMP/protoc"
+          export PATH="$RUNNER_TEMP/protoc/bin:$(go env GOPATH)/bin:$PATH"
+          go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.12
+          go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@v1.6.2
+          make proto-check
+      - name: Vet, build and run transport smoke
+        run: make vet test-smoke
+      - name: Run both test suites with isolated PostgreSQL
+        run: make test-all
+      - name: Build Linux ARM64 binaries
+        env:
+          CGO_ENABLED: '0'
+          GOOS: linux
+          GOARCH: arm64
+        run: |
+          set -euo pipefail
+          go -C control-plane-go build -o "$RUNNER_TEMP/control-plane-arm64" ./cmd/server
+          go -C infra-agent-go build -o "$RUNNER_TEMP/infra-agent-arm64" ./cmd/agent
+          file "$RUNNER_TEMP/control-plane-arm64" "$RUNNER_TEMP/infra-agent-arm64"
+      - name: Remove isolated CI database
+        if: always()
+        run: docker compose -f go-deployment/docker-compose.yml --profile test down --volumes
+
+  security:
+    name: Secrets, dependencies and container image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      TRIVY_IMAGE: aquasec/trivy:0.69.3
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Scan tracked source for secrets and dependency vulnerabilities
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/trivy-cache" "$RUNNER_TEMP/tracked-source"
+          git archive HEAD | tar -x -C "$RUNNER_TEMP/tracked-source"
+          docker run --rm \
+            -v "$RUNNER_TEMP/trivy-cache:/root/.cache/trivy" \
+            -v "$RUNNER_TEMP/tracked-source:/src:ro" \
+            "$TRIVY_IMAGE" fs --scanners secret --exit-code 1 /src
+          docker run --rm \
+            -v "$RUNNER_TEMP/trivy-cache:/root/.cache/trivy" \
+            -v "$RUNNER_TEMP/tracked-source:/src:ro" \
+            "$TRIVY_IMAGE" fs --scanners vuln --severity HIGH,CRITICAL --exit-code 1 /src
+      - name: Build and scan the Control Plane image
+        run: |
+          set -euo pipefail
+          docker build --tag unifiedops-control-plane:ci control-plane-go
+          docker save --output "$RUNNER_TEMP/control-plane.tar" unifiedops-control-plane:ci
+          docker run --rm \
+            -v "$RUNNER_TEMP/trivy-cache:/root/.cache/trivy" \
+            -v "$RUNNER_TEMP/control-plane.tar:/image.tar:ro" \
+            "$TRIVY_IMAGE" image --input /image.tar --scanners vuln \
+              --severity HIGH,CRITICAL --exit-code 1
