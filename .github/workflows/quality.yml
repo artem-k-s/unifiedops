@@ -107,6 +107,7 @@ jobs:
             -v "$RUNNER_TEMP/tracked-source:/src:ro" \
             "$TRIVY_IMAGE" fs --scanners vuln --severity HIGH,CRITICAL --exit-code 1 /src
       - name: Build and scan the Control Plane image
+        if: ${{ !cancelled() }}
         run: |
           set -euo pipefail
           docker build --tag unifiedops-control-plane:ci control-plane-go
