@@ -75,5 +75,4 @@ deps:
 	go mod tidy
 
 proto:
-	@echo "🔧 Generating Protocol Buffers..."
-	protoc --go_out=. --go-grpc_out=. api/proto/*.proto
+	$(MAKE) -C .. proto

@@ -59,7 +59,7 @@ UnifiedOps состоит из Go Control Plane с REST, gRPC и серверн�
 
 ## Go-тесты при изменениях сервера или агента
 
-Выполняйте команды из корня репозитория. Быстрый прогон Control Plane с `-short` пропускает сценарии с БД и RBAC. При обычном запуске Go-тесты с PostgreSQL используют явно заданный `TEST_DATABASE_URL`.
+Выполняйте команды из корня с Go 1.26+, GNU Make, Bash и OpenSSL. `make check` запускает `go vet` и быстрые тесты обоих Go-модулей. `make test-unit` и `make test-short` запускают быстрые тесты с автоматически созданными тестовыми сертификатами. `make build` собирает оба бинарника в `bin/`. `make test-smoke` дополнительно проверяет CLI агента и gRPC/mTLS без PostgreSQL. Сквозной HTTP smoke описан в [локальном стенде](TESTING_WINDOWS_JS.md).
 
 ```powershell
 Push-Location .\infra-agent-go
@@ -79,6 +79,8 @@ bash generate-test-certs.sh
 ```
 
 ### Полный Go-прогон с PostgreSQL
+
+Цели `make test-integration`, `make test-all` и `make test-coverage` используют `TEST_DATABASE_URL`, если он задан. Для запуска через Compose укажите `UNIFIEDOPS_DB_PASSWORD` в окружении или корневом `.env`. Make запустит `postgres-test` и прочитает его адрес и пароль. Выполняйте цели с общим экземпляром БД по очереди. Для Compose доступна остановка `make test-db-down`.
 
 Помощники Go-тестов очищают таблицы целиком. Используйте одноразовую БД `unifiedops_js`. Выполните команды после остановки тестового Control Plane и до остановки PostgreSQL. `-p 1` запускает пакеты последовательно. [Локальный стенд](TESTING_WINDOWS_JS.md#локальный-стенд-с-чистой-postgresql) · [Помощники Go-тестов БД](../../control-plane-go/internal/database/test_helpers.go)
 
@@ -118,4 +120,4 @@ go -C control-plane-go test -count=1 -v -run TestGRPCWithMTLS ./tests/integratio
 
 ### Генерация gRPC-кода
 
-Из корня репозитория запустите `bash generate-proto.sh` или `powershell -File generate-proto.ps1`. Нужны `protoc` 31.1, `protoc-gen-go` 1.36.12 и `protoc-gen-go-grpc` 1.6.2 в `PATH`. Оба модуля получают Go-код из одного контракта `agent.v1`. [Исходный контракт](../../control-plane-go/api/proto/agent.proto)
+Из корня репозитория запустите `make proto` или `powershell -File generate-proto.ps1`. `make proto-check` сверяет сгенерированный Go-код в обоих модулях и сохраняет рабочее дерево. Нужны `protoc` 31.1, `protoc-gen-go` 1.36.12 и `protoc-gen-go-grpc` 1.6.2 в `PATH`. Действующий контракт `agent.v1` находится в Control Plane. [Исходный контракт](../../control-plane-go/api/proto/agent.proto)
