@@ -18,9 +18,10 @@ import (
 )
 
 type API struct {
-	db          *database.Database
-	authService *auth.AuthService
-	startTime   time.Time
+	db                    *database.Database
+	authService           *auth.AuthService
+	startTime             time.Time
+	serviceRestartEnabled bool
 
 	// Reverse proxies
 	grafanaProxy    *httputil.ReverseProxy
@@ -31,9 +32,10 @@ type API struct {
 
 func NewAPI(db *database.Database) *API {
 	api := &API{
-		db:          db,
-		authService: auth.NewAuthService(db),
-		startTime:   time.Now(),
+		db:                    db,
+		authService:           auth.NewAuthService(db),
+		startTime:             time.Now(),
+		serviceRestartEnabled: os.Getenv("UNIFIEDOPS_SERVICE_RESTART_REQUESTS") == "true",
 	}
 
 	// Setup reverse proxies
@@ -194,6 +196,8 @@ func (api *API) RegisterRoutes(r chi.Router) {
 			// Service snapshots are read-only.
 			r.With(api.requireAgentRead).Get("/agents/{id}/services", api.getAgentServices)
 			r.With(api.authService.RequireWrite).Post("/services/{id}/{action}", legacyAgentOperationGone)
+			r.With(api.authService.RequireAdmin, api.requireServiceRestartEnabled).Post("/agents/{id}/service-restart-requests", api.requestServiceRestart)
+			r.With(api.authService.RequireAdmin, api.requireServiceRestartEnabled).Post("/service-restart-requests/{requestId}/approve", api.approveServiceRestart)
 
 			// Activity Logs (all authenticated)
 			r.With(api.requireAgentRead).Get("/agents/{id}/activity", api.getAgentActivityLogs)
