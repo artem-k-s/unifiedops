@@ -130,7 +130,7 @@
             <!-- Services Section with collapse button -->
             <div class="row mt-4">
                 <div class="col-md-12">
-                    <div class="stat-card" x-data="servicesManager()" x-init="init()">
+                    <div class="stat-card" x-data="servicesManager()">
                         <div class="d-flex justify-content-between align-items-center mb-3">
                             <h5 class="mb-0"><i class="fas fa-cogs"></i> Services</h5>
                             <button class="btn btn-sm btn-outline-secondary" @click="servicesCollapsed = !servicesCollapsed">
@@ -147,11 +147,6 @@
                              x-transition:leave-start="opacity-100 transform scale-100"
                              x-transition:leave-end="opacity-0 transform scale-95">
 
-            <div class="row mt-4">
-                <div class="col-md-12">
-                    <div class="stat-card" x-data="servicesManager()" x-init="init()">
-                        <h5><i class="fas fa-cogs"></i> Services</h5>
-                        
                         <!-- Filter Bar -->
                         <div class="row mb-3 align-items-center" x-show="!loading && services.length > 0">
                             <div class="col-md-6 mb-2 mb-md-0">
@@ -169,6 +164,7 @@
                                     <option value="all">All Statuses</option>
                                     <option value="running">Running</option>
                                     <option value="stopped">Stopped</option>
+                                    <option value="failed">Failed</option>
                                     <option value="unknown">Unknown</option>
                                 </select>
                             </div>
@@ -219,12 +215,10 @@
                                                         <i class="fas" :class="getServiceIcon(service.service_type)"></i>
                                                     </td>
                                                     <td>
-                                                        <!-- Применяем decodeText к имени -->
-                                                        <strong x-text="decodeText(service.name)"></strong>
+                                                        <strong x-text="service.name"></strong>
                                                     </td>
                                                     <td>
-                                                        <!-- Применяем decodeText к описанию -->
-                                                        <small class="text-muted" x-text="decodeText(service.display_name || service.description)"></small>
+                                                        <small class="text-muted" x-text="service.display_name || service.description"></small>
                                                     </td>
                                                     <td>
                                                         <span class="badge" :class="getStatusBadgeClass(service.status)" x-text="service.status"></span>
@@ -355,7 +349,7 @@ function servicesManager() {
             return this.services.filter(s => {
                 const searchLower = this.searchQuery.toLowerCase();
                 const nameMatch = (s.name || '').toLowerCase().includes(searchLower);
-                const descMatch = (s.description || '').toLowerCase().includes(searchLower);
+                const descMatch = [s.display_name, s.description].some(text => (text || '').toLowerCase().includes(searchLower));
                 
                 const matchesSearch = nameMatch || descMatch;
                 const matchesStatus = this.statusFilter === 'all' || s.status === this.statusFilter;
@@ -374,7 +368,8 @@ function servicesManager() {
                 const response = await fetch(`/api/v1/agents/${this.agentId}/services`);
                 if (!response.ok) throw new Error('Failed to fetch services');
                 const json = await response.json();
-                this.services = json.data || json;
+                this.services = json;
+                this.error = null;
                 this.loading = false;
             } catch (err) {
                 console.error('Error loading services:', err);
@@ -400,21 +395,8 @@ function servicesManager() {
                 'docker': 'fa-docker'
             };
             return map[type] || 'fa-server';
-        },
-
-        // Функция для исправления кракозябр (Windows-1251 -> UTF-8)
-        decodeText(text) {
-            if (!text) return '';
-            // Если текст уже нормальный, в нем не будет символов-заменителей \uFFFD
-            // Простейшая эвристика: если есть символы с кодами > 127, пробуем перекодировать
-            try {
-                const bytes = new Uint8Array([...text].map(c => c.charCodeAt(0)));
-                // Декодируем как Windows-1251
-                return new TextDecoder('windows-1251').decode(bytes);
-            } catch (e) {
-                return text;
-            }
         }
+
     };
 }
 </script>

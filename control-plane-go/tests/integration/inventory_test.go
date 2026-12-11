@@ -3,6 +3,7 @@ package integration
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"testing"
 	"time"
@@ -43,6 +44,29 @@ func testInventoryRoundTrip(t *testing.T, env *TestEnvironment, client, otherCli
 		return inventory
 	}
 	readInventory(viewer, http.StatusNotFound)
+	readServices := func(user *TestUser, want int) []database.Service {
+		t.Helper()
+		response := env.MakeAuthenticatedRequest(t, http.MethodGet, "/api/v1/agents/"+id+"/services", user)
+		defer response.Body.Close()
+		AssertHTTPStatus(t, response, want)
+		if want != http.StatusOK {
+			return nil
+		}
+		var services []database.Service
+		if err := json.NewDecoder(response.Body).Decode(&services); err != nil {
+			t.Fatal(err)
+		}
+		if services == nil {
+			t.Fatal("expected a JSON array")
+		}
+		return services
+	}
+	if _, err := env.DB.Pool.Exec(ownerCtx, `INSERT INTO services (agent_id, name, status) VALUES ($1, 'legacy-service', 'stopped')`, id); err != nil {
+		t.Fatal(err)
+	}
+	if services := readServices(viewer, http.StatusOK); len(services) != 1 || services[0].Name != "legacy-service" {
+		t.Fatalf("unexpected legacy services: %+v", services)
+	}
 
 	type graphAsset struct {
 		ID         string          `json:"id"`
@@ -216,6 +240,9 @@ func testInventoryRoundTrip(t *testing.T, env *TestEnvironment, client, otherCli
 	if err := protojson.Unmarshal(updated.Report, &payload); err != nil {
 		t.Fatal(err)
 	}
+	if services := readServices(viewer, http.StatusOK); len(services) != 0 {
+		t.Fatalf("empty snapshot returned legacy services: %+v", services)
+	}
 	if payload.GetServiceInventory() == nil || len(payload.GetServiceInventory().GetServices()) != 0 {
 		t.Fatalf("expected the successful empty collection to be retained: %s", updated.Report)
 	}
@@ -255,6 +282,27 @@ func testInventoryRoundTrip(t *testing.T, env *TestEnvironment, client, otherCli
 			}
 		}
 	}
+	for index := 1; index <= 130; index++ {
+		report.ServiceInventory.Services = append(report.ServiceInventory.Services, &pb.DiscoveredService{
+			Name: fmt.Sprintf("fixture-%03d.service", index), DisplayName: "Служба", Status: "failed", Type: "systemd",
+		})
+	}
+	report.CollectedAt = timestamppb.New(observedAt.Add(4 * time.Second))
+	if _, err := client.ReportInventory(ownerCtx, report); err != nil {
+		t.Fatal(err)
+	}
+	listed := readServices(viewer, http.StatusOK)
+	if len(listed) != 131 {
+		t.Fatalf("expected 131 services; got %d", len(listed))
+	}
+	first, last := listed[0], listed[130]
+	if first.ID == "" || first.Name != "fixture-001.service" || first.DisplayName != "Служба" ||
+		first.Status != "failed" || first.ServiceType != "systemd" || !first.LastSeenAt.Equal(report.CollectedAt.AsTime()) ||
+		last.Name != "test-service" || !last.Enabled {
+		t.Fatalf("unexpected service data: first=%+v last=%+v", first, last)
+	}
+	readServices(otherViewer, http.StatusNotFound)
+	readServices(externalViewer, http.StatusNotFound)
 	if _, err := env.DB.Pool.Exec(ownerCtx, "UPDATE agents SET organization_id = $1 WHERE id = $2", otherOrg, id); err != nil {
 		t.Fatal(err)
 	}
