@@ -71,7 +71,7 @@ git show cd59607f0a61dfba01177cc163c0e0398a117ada:go-deployment/configs/init-db.
 psql aidevops_legacy -c "INSERT INTO organizations (tenant_id, name, slug)
     SELECT id, 'Upgrade smoke fixture', 'upgrade-smoke' FROM tenants WHERE slug = 'default'"
 expect_sql aidevops_legacy t "SELECT to_regclass('public.trivy_host_scans') IS NULL"
-for migration in go-deployment/configs/migrations/0{13,14,15,16,17,18,19,20,21,22,23,24}_*.sql; do
+for migration in go-deployment/configs/migrations/0{13,14,15,16,17,18,19,20,21,22,23,24,25}_*.sql; do
     psql aidevops_legacy -f - < "$migration" > "$work_dir/migration.log" 2>&1 || {
         cat "$work_dir/migration.log" >&2
         exit 1
@@ -94,7 +94,7 @@ printf '%s\n' 'Default and user-created organizations preserved after restart: P
 schema_query="SELECT table_name || '.' || column_name || ':' || data_type
     FROM information_schema.columns WHERE table_schema = 'public'
     AND table_name IN ('agent_inventory', 'inventory_assets', 'inventory_relationships',
-                       'trivy_host_scans', 'trivy_image_sboms', 'trivy_image_exceptions')
+                       'trivy_host_scans', 'trivy_image_sboms', 'trivy_image_exceptions', 'service_restart_requests')
     ORDER BY table_name, ordinal_position"
 for database in aidevops aidevops_legacy aidevops_recovery; do
     psql "$database" -Atc "$schema_query" | sort > "$work_dir/$database.schema"
@@ -104,7 +104,7 @@ diff -u "$work_dir/aidevops.schema" "$work_dir/aidevops_legacy.schema"
 diff -u "$work_dir/aidevops_legacy.schema" "$work_dir/aidevops_recovery.schema"
 expect_sql aidevops_recovery 1 "SELECT count(*) FROM organizations WHERE slug = 'upgrade-smoke'"
 expect_sql aidevops_recovery 0 'SELECT count(*) FROM sessions'
-printf '%s\n' 'Upgrade 012–024, snapshot, restored fixture and restart: PASS'
+printf '%s\n' 'Upgrade 012–025, snapshot, restored fixture and restart: PASS'
 
 export UNIFIEDOPS_GRAFANA_PASSWORD
 UNIFIEDOPS_GRAFANA_PASSWORD=$(openssl rand -hex 32)
