@@ -114,20 +114,26 @@ monitor_url() {
     printf 'http://%s/%s' "$("${stack[@]}" port "$service" "$port")" "$path"
 }
 monitor_curl=(curl --noproxy 127.0.0.1 --fail --silent --show-error --retry 30
-    --retry-connrefused --retry-delay 1 --max-time 5)
+    --retry-all-errors --retry-delay 1 --max-time 5)
 
+printf '%s\n' 'Checking Prometheus'
 "${monitor_curl[@]}" "$(monitor_url prometheus 9090 -/ready)" >/dev/null
+printf '%s\n' 'Checking Grafana'
 "${monitor_curl[@]}" "$(monitor_url grafana 3000 api/health)" | jq -e '.database == "ok"' >/dev/null
+printf '%s\n' 'Checking Loki'
 "${monitor_curl[@]}" "$(monitor_url loki 3100 ready)" >/dev/null
+printf '%s\n' 'Checking Jaeger'
 "${monitor_curl[@]}" "$(monitor_url jaeger 16686 api/services)" | jq -e '.data | type == "array"' >/dev/null
 
+printf '%s\n' 'Sending a synthetic OTLP gauge'
 timestamp=$(date +%s%N)
 jq -n --arg timestamp "$timestamp" '
     {resourceMetrics: [{scopeMetrics: [{metrics: [{
         name: "unifiedops_deployment_smoke",
         gauge: {dataPoints: [{timeUnixNano: $timestamp, asInt: "42"}]}
     }]}]}]}
-' | "${monitor_curl[@]}" --header 'Content-Type: application/json' --data-binary @- \
+' > "$work_dir/otlp-gauge.json"
+"${monitor_curl[@]}" --header 'Content-Type: application/json' --data-binary "@$work_dir/otlp-gauge.json" \
     "$(monitor_url otel-collector 4318 v1/metrics)" | jq -e '(.partialSuccess.rejectedDataPoints // "0") == "0"' >/dev/null
 
 prometheus_query="$(monitor_url prometheus 9090 api/v1/query)?query=aidevops_unifiedops_deployment_smoke"
