@@ -19,7 +19,7 @@ fi
 
 cleanup() {
     local status=$?
-    "${compose[@]}" down --volumes || status=1
+    "${stack[@]}" down --volumes || status=1
     rm -rf -- "$work_dir"
     exit "$status"
 }
@@ -99,3 +99,45 @@ diff -u "$work_dir/aidevops_legacy.schema" "$work_dir/aidevops_recovery.schema"
 expect_sql aidevops_recovery 1 "SELECT count(*) FROM organizations WHERE slug = 'upgrade-smoke'"
 expect_sql aidevops_recovery 0 'SELECT count(*) FROM sessions'
 printf '%s\n' 'Upgrade 012–024, snapshot, restored fixture and restart: PASS'
+
+export UNIFIEDOPS_GRAFANA_PASSWORD
+UNIFIEDOPS_GRAFANA_PASSWORD=$(openssl rand -hex 32)
+export UNIFIEDOPS_PROMETHEUS_PORT=0 UNIFIEDOPS_GRAFANA_PORT=0 UNIFIEDOPS_LOKI_PORT=0
+export UNIFIEDOPS_OTLP_GRPC_PORT=0 UNIFIEDOPS_OTLP_HTTP_PORT=0
+export UNIFIEDOPS_JAEGER_UI_PORT=0 UNIFIEDOPS_JAEGER_HTTP_PORT=0
+stack+=(-f go-deployment/docker-compose.monitoring.yml)
+"${stack[@]}" config --quiet
+"${stack[@]}" up -d --build --wait --wait-timeout 120
+
+monitor_url() {
+    local service=$1 port=$2 path=$3
+    printf 'http://%s/%s' "$("${stack[@]}" port "$service" "$port")" "$path"
+}
+monitor_curl=(curl --noproxy 127.0.0.1 --fail --silent --show-error --retry 30
+    --retry-connrefused --retry-delay 1 --max-time 5)
+
+"${monitor_curl[@]}" "$(monitor_url prometheus 9090 -/ready)" >/dev/null
+"${monitor_curl[@]}" "$(monitor_url grafana 3000 api/health)" | jq -e '.database == "ok"' >/dev/null
+"${monitor_curl[@]}" "$(monitor_url loki 3100 ready)" >/dev/null
+"${monitor_curl[@]}" "$(monitor_url jaeger 16686 api/services)" | jq -e '.data | type == "array"' >/dev/null
+
+timestamp=$(date +%s%N)
+jq -n --arg timestamp "$timestamp" '
+    {resourceMetrics: [{scopeMetrics: [{metrics: [{
+        name: "unifiedops_deployment_smoke",
+        gauge: {dataPoints: [{timeUnixNano: $timestamp, asInt: "42"}]}
+    }]}]}]}
+' | "${monitor_curl[@]}" --header 'Content-Type: application/json' --data-binary @- \
+    "$(monitor_url otel-collector 4318 v1/metrics)" | jq -e '(.partialSuccess.rejectedDataPoints // "0") == "0"' >/dev/null
+
+prometheus_query="$(monitor_url prometheus 9090 api/v1/query)?query=aidevops_unifiedops_deployment_smoke"
+for attempt in {1..30}; do
+    if "${monitor_curl[@]}" "$prometheus_query" |
+        jq -e 'any(.data.result[]; .value[1] == "42")' >/dev/null; then
+        printf '%s\n' 'Monitoring endpoints and OTLP → Prometheus metric: PASS'
+        exit 0
+    fi
+    sleep 1
+done
+printf '%s\n' 'Prometheus did not return the OTLP smoke metric' >&2
+exit 1

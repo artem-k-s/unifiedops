@@ -64,7 +64,7 @@ Workflow Quality gates запускается на pull request и push в `main
 
 ### Smoke развёртывания PostgreSQL 15
 
-В полном checkout с Docker Compose, OpenSSL и curl выполните `bash tests/deployment/postgres15-smoke.sh`. Сценарий использует уникальный проект с автоматически назначенными loopback-портами, собственной PKI и временным томом. Он проверяет чистый запуск, HTTPS, readiness при остановленной и запущенной БД, путь 012 → 024, восстановление и сравнение колонок ключевых таблиц. После завершения удаляются ресурсы тестового проекта. Если сборка проходит через TLS-прокси, укажите `UNIFIEDOPS_BUILD_CA_FILE` согласно [инструкции Compose](../../go-deployment/README.md#диагностика).
+В полном checkout с Docker Compose, OpenSSL, curl и jq выполните `bash tests/deployment/postgres15-smoke.sh`. Сценарий использует уникальный проект с автоматически назначенными loopback-портами, собственной PKI и временным томом. Он проверяет чистый запуск, HTTPS, readiness при остановленной и запущенной БД, путь 012 → 024, восстановление и сравнение колонок ключевых таблиц. Затем он проверяет endpoints monitoring overlay и доставку тестовой метрики через OTLP в Prometheus. После завершения удаляются ресурсы тестового проекта. Если сборка проходит через TLS-прокси, укажите `UNIFIEDOPS_BUILD_CA_FILE` согласно [инструкции Compose](../../go-deployment/README.md#диагностика).
 
 ## Как написать новый тест
 
