@@ -1,0 +1,101 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.."
+work_dir=$(mktemp -d)
+export UNIFIEDOPS_COMPOSE_PROJECT="unifiedops-smoke-$(basename "$work_dir" | tr '[:upper:]' '[:lower:]' | tr -cd 'a-z0-9')"
+export UNIFIEDOPS_PKI_DIR="$work_dir/pki"
+export UNIFIEDOPS_DB_PASSWORD
+UNIFIEDOPS_DB_PASSWORD=$(openssl rand -hex 32)
+export UNIFIEDOPS_HTTP_PORT=0 UNIFIEDOPS_GRPC_PORT=0 UNIFIEDOPS_DB_PORT=0
+export UNIFIEDOPS_BIND_ADDRESS=127.0.0.1
+export UNIFIEDOPS_ENV_FILE=/dev/null
+export UNIFIEDOPS_COMPOSE_FILE="$PWD/go-deployment/docker-compose.yml"
+compose=(docker compose --env-file "$UNIFIEDOPS_ENV_FILE" -p "$UNIFIEDOPS_COMPOSE_PROJECT" -f "$UNIFIEDOPS_COMPOSE_FILE")
+stack=("${compose[@]}")
+if [[ -n ${UNIFIEDOPS_BUILD_CA_FILE:-} ]]; then
+    stack+=(-f go-deployment/docker-compose.build-ca.yml)
+fi
+
+cleanup() {
+    local status=$?
+    "${compose[@]}" down --volumes || status=1
+    rm -rf -- "$work_dir"
+    exit "$status"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+psql() {
+    local database=$1
+    shift
+    "${compose[@]}" exec -T postgres psql -X -U aidevops -d "$database" -v ON_ERROR_STOP=1 "$@"
+}
+
+expect_sql() {
+    local database=$1 expected=$2 query=$3 actual
+    actual=$(psql "$database" -Atc "$query")
+    if [[ "$actual" != "$expected" ]]; then
+        printf '%s: unexpected result: %s\n' "$database" "$actual" >&2
+        return 1
+    fi
+}
+
+git rev-parse HEAD
+bash pki/generate-certs.sh > "$work_dir/pki.log" 2>&1
+"${stack[@]}" config --quiet
+"${stack[@]}" up -d --build --wait --wait-timeout 120
+address=$("${compose[@]}" port control-plane 8444)
+http_status() {
+    curl --noproxy 127.0.0.1 --silent --show-error --max-time 10 \
+        --cacert "$UNIFIEDOPS_PKI_DIR/ca/ca.pem" --output /dev/null --write-out '%{http_code}' \
+        "https://$address/$1"
+}
+curl --noproxy 127.0.0.1 --fail --silent --show-error --retry 10 --retry-connrefused \
+    --retry-delay 1 --max-time 10 --cacert "$UNIFIEDOPS_PKI_DIR/ca/ca.pem" \
+    --output /dev/null "https://$address/ready"
+test "$(http_status health)" = 200
+test "$(http_status ready)" = 200
+test "$(http_status login)" = 200
+expect_sql aidevops 15 "SELECT current_setting('server_version_num')::int / 10000"
+printf '%s\n' 'Fresh PostgreSQL 15, HTTPS, readiness and login: PASS'
+
+# Import the repository snapshot immediately preceding migration 013.
+"${compose[@]}" exec -T postgres createdb -U aidevops aidevops_legacy
+git show cd59607f0a61dfba01177cc163c0e0398a117ada:go-deployment/configs/init-db.sql | psql aidevops_legacy -f - > "$work_dir/legacy.log"
+psql aidevops_legacy -c "INSERT INTO organizations (tenant_id, name, slug)
+    SELECT id, 'Upgrade smoke fixture', 'upgrade-smoke' FROM tenants WHERE slug = 'default'"
+expect_sql aidevops_legacy t "SELECT to_regclass('public.trivy_host_scans') IS NULL"
+for migration in go-deployment/configs/migrations/0{13,14,15,16,17,18,19,20,21,22,23,24}_*.sql; do
+    psql aidevops_legacy -f - < "$migration" > "$work_dir/migration.log" 2>&1 || {
+        cat "$work_dir/migration.log" >&2
+        exit 1
+    }
+    printf 'Applied %s\n' "$(basename "$migration")"
+done
+
+archive="$work_dir/upgrade.pgdump"
+bash go-deployment/ops/postgres-snapshot.sh backup aidevops_legacy "$archive"
+bash go-deployment/ops/postgres-snapshot.sh restore aidevops_recovery "$archive"
+printf '%s\n' 'Restarting the isolated PostgreSQL container'
+"${compose[@]}" stop postgres
+test "$(http_status health)" = 200
+test "$(http_status ready)" = 503
+"${compose[@]}" up -d --wait --wait-timeout 120 postgres
+test "$(http_status ready)" = 200
+
+schema_query="SELECT table_name || '.' || column_name || ':' || data_type
+    FROM information_schema.columns WHERE table_schema = 'public'
+    AND table_name IN ('agent_inventory', 'inventory_assets', 'inventory_relationships',
+                       'trivy_host_scans', 'trivy_image_sboms', 'trivy_image_exceptions')
+    ORDER BY table_name, ordinal_position"
+for database in aidevops aidevops_legacy aidevops_recovery; do
+    psql "$database" -Atc "$schema_query" | sort > "$work_dir/$database.schema"
+    grep -q '^trivy_host_scans\.' "$work_dir/$database.schema"
+done
+diff -u "$work_dir/aidevops.schema" "$work_dir/aidevops_legacy.schema"
+diff -u "$work_dir/aidevops_legacy.schema" "$work_dir/aidevops_recovery.schema"
+expect_sql aidevops_recovery 1 "SELECT count(*) FROM organizations WHERE slug = 'upgrade-smoke'"
+expect_sql aidevops_recovery 0 'SELECT count(*) FROM sessions'
+printf '%s\n' 'Upgrade 012–024, snapshot, restored fixture and restart: PASS'

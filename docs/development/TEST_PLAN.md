@@ -46,7 +46,7 @@ UnifiedOps состоит из Go Control Plane с REST, gRPC и серверн�
 
 Для авторизованного сценария отправляйте поля `username` и `password` как форму на `POST /login` и используйте выданную сервером cookie-сессию. Устаревший JSON-маршрут `POST /api/v1/auth/login` возвращает `410 Gone`. [Роутер](../../control-plane-go/internal/api/rest/rest.go) · [Обработчик веб-входа](../../control-plane-go/internal/api/rest/handlers_web.go) · [Middleware сессии](../../control-plane-go/internal/auth/middleware.go)
 
-`/health` проверяет доступность HTTP-сервера. Для проверки доступа к БД используйте сценарий с запросом данных. Получение HTML в Node.js проверяет рендеринг шаблона на сервере. Работу Alpine.js, DOM и навигации проверяйте в браузере.
+`/health` проверяет доступность HTTP-сервера. `/ready` проверяет запрос к PostgreSQL и наличие таблицы миграции `024`. При недоступной БД или отсутствующей таблице endpoint возвращает HTTP 503. Получение HTML в Node.js проверяет рендеринг шаблона на сервере. Работу Alpine.js, DOM и навигации проверяйте в браузере.
 
 ## Проверки GitHub Actions
 
@@ -61,6 +61,10 @@ Workflow Quality gates запускается на pull request и push в `main
 Временная PostgreSQL 17 инициализируется штатной схемой в каталоге `mktemp` с приватным Unix-сокетом и паролем на один запуск. В артефакте сохраняются SHA, версии инструментов, архитектура, журналы, коды выхода и coverage. Каталог БД удаляется после остановки PostgreSQL. Проверки Compose и PostgreSQL 15 выполняются в GitHub-hosted CI. Для приёмки развёртывания на действующей версии PostgreSQL отдельно проверяются запуск, обновление и восстановление по сценарию UO-0258.
 
 Приёмка UO-0255 выполнена на `pi5` с PostgreSQL 17.12 для SHA `d4a2d58`. Прошли `make check`, `make build`, `make test-all`, `make test-smoke`, `make proto-check`, `make test-coverage` и `git diff --check`. [Результаты и артефакты](https://github.com/artem-k-s/unifiedops/actions/runs/48733724604)
+
+### Smoke развёртывания PostgreSQL 15
+
+В полном checkout с Docker Compose, OpenSSL и curl выполните `bash tests/deployment/postgres15-smoke.sh`. Сценарий использует уникальный проект с автоматически назначенными loopback-портами, собственной PKI и временным томом. Он проверяет чистый запуск, HTTPS, readiness при остановленной и запущенной БД, путь 012 → 024, восстановление и сравнение колонок ключевых таблиц. После завершения удаляются ресурсы тестового проекта. Если сборка проходит через TLS-прокси, укажите `UNIFIEDOPS_BUILD_CA_FILE` согласно [инструкции Compose](../../go-deployment/README.md#диагностика).
 
 ## Как написать новый тест
 
