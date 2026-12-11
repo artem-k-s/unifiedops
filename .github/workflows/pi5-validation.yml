@@ -1,0 +1,84 @@
+name: Pi 5 ARM64 validation
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pi5-arm64-validation
+  cancel-in-progress: false
+
+env:
+  # Update only after reviewing the new revision. Never accept a dispatch-supplied ref.
+  VALIDATION_SHA: d4a2d58dfe1ebf327024620c3ff7870db25dbb72
+
+jobs:
+  validate:
+    if: github.repository == 'artem-k-s/unifiedops' && github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, Linux, ARM64]
+    timeout-minutes: 45
+    steps:
+      - name: Confirm dedicated runner
+        env:
+          RUNNER_IDENTITY: ${{ runner.name }}
+        run: |
+          set -eu
+          test "$RUNNER_IDENTITY" = pi5
+          test "$(uname -m)" = aarch64
+          test "$(id -un)" = uoci
+      - name: Checkout trusted workflow scripts
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          path: validation-tools
+          persist-credentials: false
+      - name: Checkout reviewed UO-0255 revision
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ env.VALIDATION_SHA }}
+          path: candidate
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version: '1.26.0'
+          cache: false
+      - name: Install pinned ARM64 protobuf tools
+        run: |
+          set -euo pipefail
+          tool_dir=$(mktemp -d "$RUNNER_TEMP/unifiedops-proto.XXXXXXXX")
+          printf 'PI5_PROTO_DIR=%s\n' "$tool_dir" >> "$GITHUB_ENV"
+          curl --fail --silent --show-error --location --retry 3 \
+            https://github.com/protocolbuffers/protobuf/releases/download/v31.1/protoc-31.1-linux-aarch_64.zip \
+            --output "$tool_dir/protoc.zip"
+          unzip -q "$tool_dir/protoc.zip" -d "$tool_dir/protoc"
+          mkdir "$tool_dir/bin"
+          (
+            cd "$RUNNER_TEMP"
+            export GOBIN="$tool_dir/bin"
+            go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.12
+            go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@v1.6.2
+          )
+          printf '%s\n' "$tool_dir/protoc/bin" "$tool_dir/bin" >> "$GITHUB_PATH"
+      - name: Run UO-0255 acceptance
+        working-directory: candidate
+        run: bash ../validation-tools/.github/scripts/pi5-validation.sh
+      - name: Stop and remove temporary resources
+        if: always()
+        run: |
+          set -euo pipefail
+          if [[ -d validation-tools ]]; then
+            bash validation-tools/.github/scripts/pi5-validation.sh --cleanup
+          fi
+          if [[ -n "${PI5_PROTO_DIR:-}" ]]; then
+            [[ "$PI5_PROTO_DIR" == "$RUNNER_TEMP"/unifiedops-proto.* ]]
+            rm -rf -- "$PI5_PROTO_DIR"
+          fi
+      - name: Upload acceptance evidence
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: pi5-uo-0255-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/unifiedops-pi5-results-${{ github.run_id }}-${{ github.run_attempt }}/
+          if-no-files-found: warn
+          retention-days: 7
