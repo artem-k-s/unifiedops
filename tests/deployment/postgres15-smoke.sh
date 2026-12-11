@@ -123,7 +123,8 @@ printf '%s\n' 'Checking Grafana'
 printf '%s\n' 'Checking Loki'
 "${monitor_curl[@]}" "$(monitor_url loki 3100 ready)" >/dev/null
 printf '%s\n' 'Checking Jaeger'
-"${monitor_curl[@]}" "$(monitor_url jaeger 16686 api/services)" | jq -e '.data | type == "array"' >/dev/null
+"${monitor_curl[@]}" "$(monitor_url jaeger 16686 api/services)" |
+    jq -e 'has("data") and (.data == null or (.data | type == "array")) and ((.errors // []) | length == 0)' >/dev/null
 
 printf '%s\n' 'Sending a synthetic OTLP gauge'
 timestamp=$(date +%s%N)
