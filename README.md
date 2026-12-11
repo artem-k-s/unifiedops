@@ -71,6 +71,8 @@ make test-all    # полный прогон с одноразовой PostgreSQ
 
 Для полного прогона нужен Docker Compose или `TEST_DATABASE_URL` одноразовой PostgreSQL. [Команды тестирования и генерации protobuf](docs/development/TEST_PLAN.md#go-тесты-при-изменениях-сервера-или-агента)
 
+На выделенном Raspberry Pi 5 ручной workflow **Pi 5 ARM64 validation** проверяет утверждённый коммит с временной PostgreSQL 17 под пользователем `uoci`. Проверки production-совместимости PostgreSQL 15 выполняются отдельно через Compose в GitHub-hosted CI. [Порядок запуска и артефакты](docs/development/TEST_PLAN.md#ручная-arm64-приёмка-на-pi-5)
+
 ---
 
 ## 🤝 Contributing
