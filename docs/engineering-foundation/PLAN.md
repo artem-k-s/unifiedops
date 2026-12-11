@@ -15,7 +15,9 @@ Existing root inventory confirms README, Makefile, .gitattributes, .clinerules, 
 | UO-0260 | Skills and workflow | 0253,0255 | Implement, verify, security-review, update-docs and prepare-release skills validated |
 | UO-0261 | Baseline acceptance | all above | CI green, owner review, unresolved risks recorded, branch protection verified |
 ## Next task
-UO-0255 test and Makefile foundation — REVIEW. Root targets provide module-aware checks, builds, database integration tests and smoke checks. [Test plan](../development/TEST_PLAN.md)
+UO-0255 was accepted and merged in [PR #4](https://github.com/artem-k-s/unifiedops/pull/4). The [Pi 5 run](https://github.com/artem-k-s/unifiedops/actions/runs/48733724604) used PostgreSQL 17.12. GitHub-hosted CI exercised the PostgreSQL 15 Compose test profile. [Test plan](../development/TEST_PLAN.md)
+
+UO-0256 is in [PR #5](https://github.com/artem-k-s/unifiedops/pull/5). Acceptance requires passing quality and security checks and owner review. UO-0258 tracks deployment, upgrade and restore on PostgreSQL 15.
 
 The UO-0257 P0 tenant isolation package was merged in [PR #3](https://github.com/artem-k-s/unifiedops/pull/3). The package scopes organization changes, membership, and associated Settings user flows to the session tenant. [Audit](AUDIT.md) · [Security status](../../memory-bank/SECURITY.md#uo-0257-tenant-isolation)
 

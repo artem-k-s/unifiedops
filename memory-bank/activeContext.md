@@ -1,5 +1,9 @@
 # Active Context — Current Working State
 
+**UO-0256, 2026-12-11** — [PR #5](https://github.com/artem-k-s/unifiedops/pull/5) основан на `main`. Для устранения находок Trivy обновлены `pgx/v5` до 5.9.0 и `golang.org/x/net` до 0.62.0 в обоих графах зависимостей. Security gate остаётся обязательной проверкой workflow.
+
+**UO-0255, 2026-12-11** — [PR #4](https://github.com/artem-k-s/unifiedops/pull/4) слит в `main` как `6d85cb9`. [Приёмка на Pi 5](https://github.com/artem-k-s/unifiedops/actions/runs/48733724604) прошла для SHA `d4a2d58` под `uoci` с временной PostgreSQL 17.12. PostgreSQL 15 проверяется через Compose в GitHub-hosted CI. [Тест-план](../docs/development/TEST_PLAN.md)
+
 **UO-0255, 2026-12-09** — сборка и проверки обоих Go-модулей через корневой Makefile. База `main` — `d0d9c09`, включает [PR #3](https://github.com/artem-k-s/unifiedops/pull/3). Для ревью см. [PLAN](../docs/engineering-foundation/PLAN.md) и [команды тестирования](../docs/development/TEST_PLAN.md).
 
 Выполнены `make vet`, `make test-smoke`, `make proto-check`, `make test-integration` и `make test-coverage` с одноразовой PostgreSQL. `make check` и `make test-all` остановились на тесте Docker-инвентаризации агента, которому среда запрещает создать Unix-сокет. Остальные тесты агента прошли отдельным прогоном. Compose проверен через dry run, полный запуск сервиса ожидает Docker-стенда.
