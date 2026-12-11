@@ -63,7 +63,9 @@ Bundle используется как BuildKit secret при скачивани
 
 ## Запросы перезапуска служб
 
-На существующей БД версии 024 примените [миграцию 025](configs/migrations/025_service_restart_requests.sql) по тому же шаблону `psql -X -v ON_ERROR_STOP=1`. На свежем томе таблица создаётся автоматически. После миграции опционально задайте `UNIFIEDOPS_SERVICE_RESTART_REQUESTS=true` в отдельном тестовом контуре. Параметр открывает API регистрации и подтверждения запросов. Выполнение на агенте появится в следующем пакете. [Контракт REST](../docs/api/control-plane-rest-api.md#запросы-перезапуска-systemd)
+На существующей БД примените [миграцию 025](configs/migrations/025_service_restart_requests.sql) и [миграцию 026](configs/migrations/026_service_restart_delivery.sql) по порядку, начиная после номера установленной схемы. На свежем томе таблица создаётся автоматически.
+
+В отдельном тестовом контуре задайте `UNIFIEDOPS_SERVICE_RESTART_REQUESTS=true`. Для доставки также передайте процессу Control Plane `UNIFIEDOPS_SERVICE_RESTART_SIGNING_KEY_FILE` с путём к PEM-файлу Ed25519 PKCS#8 с правами `0600` или `0400`. Для Compose передайте эту переменную и подключите файл только для чтения через локальный override. Control Plane требует mTLS. Публичный ключ настраивается на агенте отдельно. [Контракт REST](../docs/api/control-plane-rest-api.md#запросы-перезапуска-systemd) · [Настройка агента](../docs/agent/configuration.md#перезапуск-служб-systemd)
 
 ## Обновление журнала аудита
 

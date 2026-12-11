@@ -69,6 +69,7 @@ func TestAgentEnrollmentScope(t *testing.T) {
 	}
 	server := agentgrpc.NewServerWithTLS(env.DB, nil, grpc.Creds(credentials.NewTLS(serverTLS)))
 	defer server.GracefulStop()
+	serviceRestartKey := configureServiceRestartSigner(t, server)
 	go func() { _ = server.Serve(listener) }()
 
 	newClient := func(cert, privateKey string) pb.AgentServiceClient {
@@ -161,9 +162,15 @@ func TestAgentEnrollmentScope(t *testing.T) {
 	t.Run("SNMP inventory", func(t *testing.T) {
 		testSNMPInventoryRoundTrip(t, env, client, withKey(key), first.GetAgentId(), tenant, org, otherOrg)
 	})
+	t.Run("service restart delivery", func(t *testing.T) {
+		testServiceRestartDelivery(t, env, client, secondClient, withKey(key), withKey(otherKey),
+			first.GetAgentId(), tenant, org, serviceRestartKey)
+	})
 	if _, err := env.DB.Pool.Exec(ctx, "UPDATE api_keys SET status = 'revoked' WHERE key_hash = sha256(convert_to($1, 'UTF8'))", key); err != nil {
 		t.Fatal("could not revoke fixture API key")
 	}
 	_, err = client.Heartbeat(withKey(key), heartbeat)
+	checkCode(err, codes.PermissionDenied)
+	_, err = client.ClaimServiceRestart(withKey(key), &pb.ClaimServiceRestartRequest{AgentId: first.GetAgentId()})
 	checkCode(err, codes.PermissionDenied)
 }

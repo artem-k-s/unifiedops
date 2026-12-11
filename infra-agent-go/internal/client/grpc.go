@@ -2,8 +2,10 @@ package client
 
 import (
 	"context"
+	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/hex"
 	"fmt"
 	"log"
 	"os"
@@ -15,8 +17,9 @@ import (
 )
 
 type GRPCClient struct {
-	conn   *grpc.ClientConn
-	client agentv1.AgentServiceClient
+	conn                   *grpc.ClientConn
+	client                 agentv1.AgentServiceClient
+	certificateFingerprint string
 }
 
 type enrollmentCredentials string
@@ -37,6 +40,12 @@ func NewGRPCClientWithMTLS(serverAddr, certFile, keyFile, caFile, apiKey string)
 	if err != nil {
 		return nil, fmt.Errorf("failed to load client certificate: %w", err)
 	}
+
+	leaf, err := x509.ParseCertificate(cert.Certificate[0])
+	if err != nil {
+		return nil, fmt.Errorf("failed to parse client certificate: %w", err)
+	}
+	digest := sha256.Sum256(leaf.RawSubjectPublicKeyInfo)
 
 	// Load CA certificate for server verification
 	caCert, err := os.ReadFile(caFile)
@@ -66,8 +75,9 @@ func NewGRPCClientWithMTLS(serverAddr, certFile, keyFile, caFile, apiKey string)
 	client := agentv1.NewAgentServiceClient(conn)
 
 	return &GRPCClient{
-		conn:   conn,
-		client: client,
+		conn:                   conn,
+		client:                 client,
+		certificateFingerprint: hex.EncodeToString(digest[:]),
 	}, nil
 }
 

@@ -87,17 +87,23 @@ func NewServiceRestarter(config ServiceRestartConfig) (*ServiceRestarter, error)
 
 // Restart validates and consumes one signed job before calling systemd.
 func (r *ServiceRestarter) Restart(ctx context.Context, payload, signature []byte) error {
+	_, err := r.RestartWithJobID(ctx, payload, signature)
+	return err
+}
+
+// RestartWithJobID returns a reportable ID only after validating signature and scope.
+func (r *ServiceRestarter) RestartWithJobID(ctx context.Context, payload, signature []byte) (uuid.UUID, error) {
 	if r == nil || len(r.config.SigningKey) != ed25519.PublicKeySize || len(payload) == 0 || len(payload) > maxServiceJobBytes ||
 		!ed25519.Verify(r.config.SigningKey, append([]byte(serviceRestartDomain), payload...), signature) {
-		return errors.New("service restart job signature rejected")
+		return uuid.Nil, errors.New("service restart job signature rejected")
 	}
 	var job ServiceRestartJob
 	if err := json.Unmarshal(payload, &job); err != nil {
-		return errors.New("invalid service restart job")
+		return uuid.Nil, errors.New("invalid service restart job")
 	}
 	canonical, err := json.Marshal(job)
 	if err != nil || !bytes.Equal(payload, canonical) {
-		return errors.New("noncanonical service restart job")
+		return uuid.Nil, errors.New("noncanonical service restart job")
 	}
 	now := r.now()
 	if job.Version != 1 || job.Operation != "service.restart" || job.ID == uuid.Nil ||
@@ -106,10 +112,10 @@ func (r *ServiceRestarter) Restart(ctx context.Context, payload, signature []byt
 		job.RequestedBy == uuid.Nil || job.ApprovedBy == uuid.Nil || job.RequestedBy == job.ApprovedBy ||
 		job.ApprovedAt.IsZero() || job.ApprovedAt.After(now) ||
 		!now.Before(job.ExpiresAt) || job.ExpiresAt.Sub(job.ApprovedAt) > maxJobLifetime {
-		return errors.New("service restart job scope, approval or lifetime rejected")
+		return uuid.Nil, errors.New("service restart job scope, approval or lifetime rejected")
 	}
 	if _, allowed := r.units[job.Unit]; !allowed {
-		return errors.New("systemd unit is not allowlisted")
+		return job.ID, errors.New("systemd unit is not allowlisted")
 	}
 	deadline := now.Add(maxRestartDuration)
 	if job.ExpiresAt.Before(deadline) {
@@ -118,18 +124,18 @@ func (r *ServiceRestarter) Restart(ctx context.Context, payload, signature []byt
 	ctx, cancel := context.WithDeadline(ctx, deadline)
 	defer cancel()
 	if err := ctx.Err(); err != nil {
-		return err
+		return job.ID, err
 	}
 	if err := r.claim(job.ID); err != nil {
-		return err
+		return job.ID, err
 	}
 	if err := r.run(ctx, "--no-pager", "--no-ask-password", "restart", "--", job.Unit); err != nil {
-		return fmt.Errorf("systemd restart did not complete successfully: %w", err)
+		return job.ID, fmt.Errorf("systemd restart did not complete successfully: %w", err)
 	}
 	if err := r.run(ctx, "--quiet", "is-active", "--", job.Unit); err != nil {
-		return fmt.Errorf("systemd active state was not confirmed: %w", err)
+		return job.ID, fmt.Errorf("systemd active state was not confirmed: %w", err)
 	}
-	return nil
+	return job.ID, nil
 }
 
 func checkReplayDirectory(path string) error {
