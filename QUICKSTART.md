@@ -25,10 +25,10 @@ bash pki/generate-certs.sh
 ```bash
 docker compose --env-file .env -f go-deployment/docker-compose.yml config --quiet
 docker compose --env-file .env -f go-deployment/docker-compose.yml up -d --build --wait
-curl --fail --retry 5 --retry-connrefused --cacert pki/ca/ca.pem https://localhost:8444/health
+curl --fail --retry 5 --retry-connrefused --cacert pki/ca/ca.pem https://localhost:8444/ready
 ```
 
-Ожидаемый результат — HTTP 200 и поле `"status":"healthy"`. Если проверка не прошла, посмотрите [диагностику по этапам](go-deployment/README.md#диагностика).
+Ожидаемый результат — HTTP 200 и поле `"status":"ready"`. Если проверка не прошла, посмотрите [диагностику по этапам](go-deployment/README.md#диагностика).
 
 ## 3. Создайте первого администратора
 

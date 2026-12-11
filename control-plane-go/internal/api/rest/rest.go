@@ -59,9 +59,10 @@ func (api *API) RegisterRoutes(r chi.Router) {
 	// Serve static files (public)
 	fileServer := http.FileServer(http.Dir("static"))
 	r.Handle("/static/*", http.StripPrefix("/static/", fileServer))
-	
+
 	// Public routes
 	r.Get("/health", api.healthCheck)
+	r.Get("/ready", api.readinessCheck)
 	r.Get("/login", api.loginPage)
 	r.With(loginLimit).Post("/login", api.handleLogin)
 	r.Post("/logout", api.handleLogout)
@@ -86,41 +87,41 @@ func (api *API) RegisterRoutes(r chi.Router) {
 		r.With(api.requireAgentRead).Get("/agents/{id}/inventory", api.webAgentInventory)
 		r.Get("/metrics", api.webMetrics)
 		r.With(api.requireAgentRead).Get("/metrics/{id}", api.webAgentMetrics)
-		
+
 		// New unified Settings page
 		r.Get("/settings", api.handleSettingsPage)
-		
+
 		// Settings sub-routes with RBAC
 		r.Get("/settings/users", api.handleSettingsUsersPage)
-		
+
 		// Settings sub-routes
 		r.Post("/settings/profile", api.handleProfile)
 		r.Post("/settings/password", api.handleChangePassword)
 		r.Post("/settings/logout-all", api.handleLogoutAll)
-		
+
 		// Settings - Organizations (admin only)
 		r.Post("/settings/organizations/create", api.handleCreateOrganization)
 		r.Post("/settings/organizations/update", api.handleUpdateOrganization)
 		r.Post("/settings/organizations/{id}/delete", api.handleDeleteOrganization)
-		
+
 		// Settings - API Keys (admin only)
 		r.Post("/settings/api-keys/create", api.handleCreateAPIKey)
 		r.With(api.authService.RequireAdmin).Post("/settings/api-keys/{id}/revoke", api.handleRevokeAPIKey)
-		
+
 		// Settings - Users (admin only)
 		r.Post("/settings/users/create", api.handleCreateUser)
 		r.Post("/settings/users/update", api.handleUpdateUser)
 		r.Post("/settings/users/{id}/delete", api.handleDeleteUser)
-		
+
 		// Settings - Sessions
 		r.Post("/settings/sessions/{id}/revoke", api.handleRevokeSession)
-		
+
 		// API endpoints for user-organization management (admin only)
 		r.Get("/api/users/{id}/organizations", api.handleGetUserOrganizations)
 		r.Post("/api/users/{id}/organizations", api.handleAddUserToOrganization)
 		r.Put("/api/users/{id}/organizations/{orgId}", api.handleUpdateUserOrganizationRole)
 		r.Delete("/api/users/{id}/organizations/{orgId}", api.handleRemoveUserFromOrganization)
-		
+
 		// Legacy redirects (for backwards compatibility)
 		r.Get("/profile", func(w http.ResponseWriter, r *http.Request) {
 			http.Redirect(w, r, "/settings#profile", http.StatusMovedPermanently)
@@ -143,7 +144,7 @@ func (api *API) RegisterRoutes(r chi.Router) {
 	r.Route("/api/v1", func(r chi.Router) {
 		// Web sessions use the form endpoint at /login.
 		r.Post("/auth/login", retiredJSONLogin)
-		
+
 		// Old agents get an explicit retirement response without exposing queues.
 		r.Get("/agents/{id}/commands/pending", legacyAgentOperationGone)
 		r.Post("/agents/{id}/services/sync", legacyAgentOperationGone)
@@ -156,7 +157,7 @@ func (api *API) RegisterRoutes(r chi.Router) {
 			// Organizations (accessible to all authenticated users, filtered by role in handler)
 			r.Get("/organizations", api.listOrganizations)
 			r.Get("/organizations/{id}/agents", api.getOrganizationAgents)
-			
+
 			// Organization management (admin only)
 			r.With(api.authService.RequireRole(auth.RoleAdmin)).Group(func(r chi.Router) {
 				r.Post("/organizations", api.createOrganization)
@@ -210,7 +211,7 @@ func (api *API) RegisterRoutes(r chi.Router) {
 			// Stats (all authenticated)
 			r.Get("/stats", api.getStats)
 			r.Get("/metrics", api.getMetrics)
-			
+
 			// API Key Management (admin only)
 			r.With(api.authService.RequireAdmin).Group(func(r chi.Router) {
 				r.Get("/api-keys", api.listAPIKeys)
@@ -380,10 +381,10 @@ func (api *API) getStats(w http.ResponseWriter, r *http.Request) {
 	}
 
 	orgID := r.URL.Query().Get("organization_id")
-	
+
 	var stats *database.Stats
 	var err error
-	
+
 	if orgID != "" {
 		org := api.readOrganization(w, r, orgID)
 		if org == nil {
@@ -400,7 +401,7 @@ func (api *API) getStats(w http.ResponseWriter, r *http.Request) {
 		}
 		stats, err = api.db.GetStatsByOrganizations(r.Context(), user.TenantID, userOrgIDs)
 	}
-	
+
 	if err != nil {
 		respondError(w, http.StatusInternalServerError, "Failed to fetch stats")
 		return

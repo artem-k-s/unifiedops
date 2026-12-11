@@ -17,7 +17,7 @@ services:
     volumes:
       - prometheus_data_go:/prometheus
     ports:
-      - "127.0.0.1:9091:9090"
+      - "127.0.0.1:${UNIFIEDOPS_PROMETHEUS_PORT:-9091}:9090"
     networks:
       - aidevops-go
     command:
@@ -37,7 +37,7 @@ services:
     volumes:
       - grafana_data_go:/var/lib/grafana
     ports:
-      - "127.0.0.1:3001:3000"
+      - "127.0.0.1:${UNIFIEDOPS_GRAFANA_PORT:-3001}:3000"
     depends_on:
       - prometheus
     networks:
@@ -47,7 +47,7 @@ services:
   loki:
     image: grafana/loki:3.5.1
     ports:
-      - "127.0.0.1:3100:3100"
+      - "127.0.0.1:${UNIFIEDOPS_LOKI_PORT:-3100}:3100"
     command: -config.file=/etc/loki/local-config.yaml
     networks:
       - aidevops-go
@@ -63,8 +63,8 @@ services:
       NO_PROXY: *monitoring-no-proxy
       no_proxy: *monitoring-no-proxy
     ports:
-      - "127.0.0.1:4317:4317"   # OTLP gRPC
-      - "127.0.0.1:4318:4318"   # OTLP HTTP
+      - "127.0.0.1:${UNIFIEDOPS_OTLP_GRPC_PORT:-4317}:4317"   # OTLP gRPC
+      - "127.0.0.1:${UNIFIEDOPS_OTLP_HTTP_PORT:-4318}:4318"   # OTLP HTTP
     depends_on:
       - jaeger
       - prometheus
@@ -77,8 +77,8 @@ services:
     environment:
       - COLLECTOR_OTLP_ENABLED=true
     ports:
-      - "127.0.0.1:16686:16686"  # Jaeger UI
-      - "127.0.0.1:14268:14268"  # Jaeger collector HTTP
+      - "127.0.0.1:${UNIFIEDOPS_JAEGER_UI_PORT:-16686}:16686"  # Jaeger UI
+      - "127.0.0.1:${UNIFIEDOPS_JAEGER_HTTP_PORT:-14268}:14268"  # Jaeger collector HTTP
     networks:
       - aidevops-go
 
