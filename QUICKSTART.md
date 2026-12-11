@@ -32,6 +32,8 @@ curl --fail --retry 5 --retry-connrefused --cacert pki/ca/ca.pem https://localho
 
 ## 3. Создайте первого администратора
 
+Новая установка создаёт одну начальную организацию — **Default Organization**. Инициализация запускается для пустого тома PostgreSQL. Организации в уже существующей БД сохраняются.
+
 ```bash
 read -rs -p 'Пароль администратора (16–72 байта): ' admin_password
 printf '\n'

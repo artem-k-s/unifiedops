@@ -59,7 +59,11 @@ test "$(http_status health)" = 200
 test "$(http_status ready)" = 200
 test "$(http_status login)" = 200
 expect_sql aidevops 15 "SELECT current_setting('server_version_num')::int / 10000"
-printf '%s\n' 'Fresh PostgreSQL 15, HTTPS, readiness and login: PASS'
+expect_sql aidevops 'default|Default Organization|default-organization' "SELECT t.slug, o.name, o.slug
+    FROM organizations o JOIN tenants t ON t.id = o.tenant_id"
+psql aidevops -c "INSERT INTO organizations (tenant_id, name, slug)
+    SELECT id, 'Restart smoke fixture', 'restart-smoke' FROM tenants WHERE slug = 'default'"
+printf '%s\n' 'Fresh PostgreSQL 15, HTTPS, readiness, login page and default organization: PASS'
 
 # Import the repository snapshot immediately preceding migration 013.
 "${compose[@]}" exec -T postgres createdb -U aidevops aidevops_legacy
@@ -84,6 +88,8 @@ test "$(http_status health)" = 200
 test "$(http_status ready)" = 503
 "${compose[@]}" up -d --wait --wait-timeout 120 postgres
 test "$(http_status ready)" = 200
+expect_sql aidevops $'default-organization\nrestart-smoke'     'SELECT slug FROM organizations ORDER BY slug'
+printf '%s\n' 'Default and user-created organizations preserved after restart: PASS'
 
 schema_query="SELECT table_name || '.' || column_name || ':' || data_type
     FROM information_schema.columns WHERE table_schema = 'public'
