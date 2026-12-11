@@ -715,13 +715,9 @@ INSERT INTO tenants (id, name, slug, status)
 VALUES ('00000000-0000-0000-0000-000000000001', 'Default', 'default', 'active')
 ON CONFLICT (id) DO NOTHING;
 
--- Insert default organizations
+-- Insert the organization required for initial setup
 INSERT INTO organizations (id, tenant_id, name, slug, description, status)
-VALUES 
-    ('00000000-0000-0000-0000-000000000011', '00000000-0000-0000-0000-000000000001', 'Default Organization', 'default-organization', 'Default organization for initial setup', 'active'),
-    ('00000000-0000-0000-0000-000000000012', '00000000-0000-0000-0000-000000000001', 'Client A', 'client-a', 'Sample client organization A', 'active'),
-    ('00000000-0000-0000-0000-000000000013', '00000000-0000-0000-0000-000000000001', 'Client B', 'client-b', 'Sample client organization B', 'active'),
-    ('00000000-0000-0000-0000-000000000014', '00000000-0000-0000-0000-000000000001', 'Client C', 'client-c', 'Sample client organization C', 'active')
+VALUES ('00000000-0000-0000-0000-000000000011', '00000000-0000-0000-0000-000000000001', 'Default Organization', 'default-organization', 'Default organization for initial setup', 'active')
 ON CONFLICT (tenant_id, slug) DO NOTHING;
 
 -- Grant permissions
