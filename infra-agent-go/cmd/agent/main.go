@@ -171,6 +171,9 @@ func main() {
 		snmp:         configuredSNMPCollector(),
 	}
 	go runInventory(inventoryCtx, grpcClient, regResp.GetAgentId(), 5*time.Minute, sources)
+	if err := grpcClient.StartServiceRestarts(inventoryCtx, regResp.GetAgentId()); err != nil {
+		log.Printf("Service restart polling disabled: %v", err)
+	}
 
 	// Start heartbeat loop with telemetry
 	log.Println("💓 Starting heartbeat loop...")
@@ -208,6 +211,7 @@ func main() {
 	quit := make(chan os.Signal, 1)
 	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
 	<-quit
+	stopInventory()
 
 	log.Println("🛑 Shutting down gracefully...")
 	time.Sleep(1 * time.Second)

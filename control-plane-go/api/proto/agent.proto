@@ -11,6 +11,8 @@ service AgentService {
   rpc Register(RegisterRequest) returns (RegisterResponse);
   rpc Heartbeat(HeartbeatRequest) returns (HeartbeatResponse);
   rpc ReportInventory(InventoryReport) returns (InventoryResponse);
+  rpc ClaimServiceRestart(ClaimServiceRestartRequest) returns (SignedServiceRestart);
+  rpc ReportServiceRestart(ReportServiceRestartRequest) returns (ReportServiceRestartResponse);
 }
 
 message RegisterRequest {
@@ -195,3 +197,27 @@ message SNMPInterface {
   string admin_status = 7;
   string oper_status = 8;
 }
+
+message ClaimServiceRestartRequest {
+  string agent_id = 1;
+}
+
+message SignedServiceRestart {
+  bytes payload = 1;
+  bytes signature = 2;
+}
+
+enum ServiceRestartOutcome {
+  SERVICE_RESTART_OUTCOME_UNSPECIFIED = 0;
+  SERVICE_RESTART_OUTCOME_SUCCEEDED = 1;
+  SERVICE_RESTART_OUTCOME_FAILED = 2;
+  SERVICE_RESTART_OUTCOME_UNKNOWN = 3;
+}
+
+message ReportServiceRestartRequest {
+  string agent_id = 1;
+  string job_id = 2;
+  ServiceRestartOutcome outcome = 3;
+}
+
+message ReportServiceRestartResponse {}

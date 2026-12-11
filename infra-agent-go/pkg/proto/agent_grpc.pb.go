@@ -19,9 +19,11 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	AgentService_Register_FullMethodName        = "/agent.v1.AgentService/Register"
-	AgentService_Heartbeat_FullMethodName       = "/agent.v1.AgentService/Heartbeat"
-	AgentService_ReportInventory_FullMethodName = "/agent.v1.AgentService/ReportInventory"
+	AgentService_Register_FullMethodName             = "/agent.v1.AgentService/Register"
+	AgentService_Heartbeat_FullMethodName            = "/agent.v1.AgentService/Heartbeat"
+	AgentService_ReportInventory_FullMethodName      = "/agent.v1.AgentService/ReportInventory"
+	AgentService_ClaimServiceRestart_FullMethodName  = "/agent.v1.AgentService/ClaimServiceRestart"
+	AgentService_ReportServiceRestart_FullMethodName = "/agent.v1.AgentService/ReportServiceRestart"
 )
 
 // AgentServiceClient is the client API for AgentService service.
@@ -33,6 +35,8 @@ type AgentServiceClient interface {
 	Register(ctx context.Context, in *RegisterRequest, opts ...grpc.CallOption) (*RegisterResponse, error)
 	Heartbeat(ctx context.Context, in *HeartbeatRequest, opts ...grpc.CallOption) (*HeartbeatResponse, error)
 	ReportInventory(ctx context.Context, in *InventoryReport, opts ...grpc.CallOption) (*InventoryResponse, error)
+	ClaimServiceRestart(ctx context.Context, in *ClaimServiceRestartRequest, opts ...grpc.CallOption) (*SignedServiceRestart, error)
+	ReportServiceRestart(ctx context.Context, in *ReportServiceRestartRequest, opts ...grpc.CallOption) (*ReportServiceRestartResponse, error)
 }
 
 type agentServiceClient struct {
@@ -73,6 +77,26 @@ func (c *agentServiceClient) ReportInventory(ctx context.Context, in *InventoryR
 	return out, nil
 }
 
+func (c *agentServiceClient) ClaimServiceRestart(ctx context.Context, in *ClaimServiceRestartRequest, opts ...grpc.CallOption) (*SignedServiceRestart, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SignedServiceRestart)
+	err := c.cc.Invoke(ctx, AgentService_ClaimServiceRestart_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *agentServiceClient) ReportServiceRestart(ctx context.Context, in *ReportServiceRestartRequest, opts ...grpc.CallOption) (*ReportServiceRestartResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ReportServiceRestartResponse)
+	err := c.cc.Invoke(ctx, AgentService_ReportServiceRestart_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // AgentServiceServer is the server API for AgentService service.
 // All implementations must embed UnimplementedAgentServiceServer
 // for forward compatibility.
@@ -82,6 +106,8 @@ type AgentServiceServer interface {
 	Register(context.Context, *RegisterRequest) (*RegisterResponse, error)
 	Heartbeat(context.Context, *HeartbeatRequest) (*HeartbeatResponse, error)
 	ReportInventory(context.Context, *InventoryReport) (*InventoryResponse, error)
+	ClaimServiceRestart(context.Context, *ClaimServiceRestartRequest) (*SignedServiceRestart, error)
+	ReportServiceRestart(context.Context, *ReportServiceRestartRequest) (*ReportServiceRestartResponse, error)
 	mustEmbedUnimplementedAgentServiceServer()
 }
 
@@ -100,6 +126,12 @@ func (UnimplementedAgentServiceServer) Heartbeat(context.Context, *HeartbeatRequ
 }
 func (UnimplementedAgentServiceServer) ReportInventory(context.Context, *InventoryReport) (*InventoryResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ReportInventory not implemented")
+}
+func (UnimplementedAgentServiceServer) ClaimServiceRestart(context.Context, *ClaimServiceRestartRequest) (*SignedServiceRestart, error) {
+	return nil, status.Error(codes.Unimplemented, "method ClaimServiceRestart not implemented")
+}
+func (UnimplementedAgentServiceServer) ReportServiceRestart(context.Context, *ReportServiceRestartRequest) (*ReportServiceRestartResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ReportServiceRestart not implemented")
 }
 func (UnimplementedAgentServiceServer) mustEmbedUnimplementedAgentServiceServer() {}
 func (UnimplementedAgentServiceServer) testEmbeddedByValue()                      {}
@@ -176,6 +208,42 @@ func _AgentService_ReportInventory_Handler(srv interface{}, ctx context.Context,
 	return interceptor(ctx, in, info, handler)
 }
 
+func _AgentService_ClaimServiceRestart_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ClaimServiceRestartRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AgentServiceServer).ClaimServiceRestart(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AgentService_ClaimServiceRestart_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AgentServiceServer).ClaimServiceRestart(ctx, req.(*ClaimServiceRestartRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AgentService_ReportServiceRestart_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ReportServiceRestartRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AgentServiceServer).ReportServiceRestart(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AgentService_ReportServiceRestart_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AgentServiceServer).ReportServiceRestart(ctx, req.(*ReportServiceRestartRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // AgentService_ServiceDesc is the grpc.ServiceDesc for AgentService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -194,6 +262,14 @@ var AgentService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ReportInventory",
 			Handler:    _AgentService_ReportInventory_Handler,
+		},
+		{
+			MethodName: "ClaimServiceRestart",
+			Handler:    _AgentService_ClaimServiceRestart_Handler,
+		},
+		{
+			MethodName: "ReportServiceRestart",
+			Handler:    _AgentService_ReportServiceRestart_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

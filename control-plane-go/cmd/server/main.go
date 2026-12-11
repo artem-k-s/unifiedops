@@ -150,6 +150,15 @@ func main() {
 		grpcServer = grpc.NewServerWithTelemetry(db, otel)
 	}
 
+	if keyFile := os.Getenv("UNIFIEDOPS_SERVICE_RESTART_SIGNING_KEY_FILE"); keyFile != "" {
+		if !config.EnableTLS || !config.EnableMTLS || os.Getenv("UNIFIEDOPS_SERVICE_RESTART_REQUESTS") != "true" {
+			log.Fatal("Service restart delivery requires mTLS and enabled restart requests")
+		}
+		if err := grpcServer.ConfigureServiceRestartSigning(keyFile); err != nil {
+			log.Fatalf("Failed to load service restart signing key: %v", err)
+		}
+	}
+
 	go func() {
 		log.Printf("🔌 gRPC server listening on :%s", config.GRPCPort)
 		if err := grpcServer.Serve(lis); err != nil {
