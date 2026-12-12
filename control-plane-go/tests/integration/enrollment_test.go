@@ -123,6 +123,12 @@ func TestAgentEnrollmentScope(t *testing.T) {
 	if retry.GetAgentId() != first.GetAgentId() || retry.GetStatus() != "active" {
 		t.Fatal("repeat registration changed the agent ID or approval status")
 	}
+	renewed := newClient("client/renewed.pem", "client/client-key.pem")
+	renewedRegistration, err := renewed.Register(withKey(key), request)
+	checkCode(err, codes.OK)
+	if renewedRegistration.GetAgentId() != first.GetAgentId() || renewedRegistration.GetStatus() != "active" {
+		t.Fatal("certificate renewal changed agent identity or approval")
+	}
 	for _, wrongKey := range []string{otherKey, externalKey, expiredKey} {
 		_, err = client.Register(withKey(wrongKey), request)
 		checkCode(err, codes.PermissionDenied)
@@ -154,6 +160,12 @@ func TestAgentEnrollmentScope(t *testing.T) {
 	if err != nil || lastHeartbeat == nil {
 		t.Fatalf("heartbeat was not saved: %v", err)
 	}
+	// Exercise the real transport limit and verify the connection remains usable.
+	_, err = client.ReportInventory(withKey(key), &pb.InventoryReport{
+		AgentId: first.GetAgentId(), CollectedAt: timestamppb.Now(),
+		OperatingSystem: &pb.OperatingSystem{Name: strings.Repeat("x", 4<<20)},
+	})
+	checkCode(err, codes.ResourceExhausted)
 	t.Run("inventory", func(t *testing.T) {
 		testInventoryRoundTrip(t, env, client, secondClient, first.GetAgentId(),
 			withKey(key), withKey(otherKey), withKey(externalKey), tenant, org, otherOrg, externalTenant, externalOrg)
@@ -187,4 +199,20 @@ func TestAgentEnrollmentScope(t *testing.T) {
 	checkCode(err, codes.PermissionDenied)
 	_, err = client.Heartbeat(withKey(replacement), heartbeat)
 	checkCode(err, codes.OK)
+
+	_, err = renewed.Heartbeat(withKey(replacement), heartbeat)
+	checkCode(err, codes.OK)
+
+	// Expiration must take effect on both already authenticated connections.
+	if _, err := env.DB.Pool.Exec(ctx, "UPDATE api_keys SET expires_at = NOW() WHERE key_hash = sha256(convert_to($1, 'UTF8'))", replacement); err != nil {
+		t.Fatal("could not expire replacement credential")
+	}
+	for _, agent := range []pb.AgentServiceClient{client, renewed} {
+		_, err = agent.Register(withKey(replacement), request)
+		checkCode(err, codes.PermissionDenied)
+		_, err = agent.Heartbeat(withKey(replacement), heartbeat)
+		checkCode(err, codes.PermissionDenied)
+		_, err = agent.ReportInventory(withKey(replacement), report)
+		checkCode(err, codes.PermissionDenied)
+	}
 }

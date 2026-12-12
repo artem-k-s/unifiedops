@@ -59,6 +59,13 @@ openssl x509 -req -in client/client.csr \
     -out client/client.pem \
     -days 365
 
+# Reissue the same public key with a different serial and validity period.
+openssl x509 -req -in client/client.csr \
+    -CA ca/ca.pem -CAkey ca/ca-key.pem \
+    -CAserial ca/ca.srl \
+    -out client/renewed.pem \
+    -days 366
+
 rm client/client.csr ca/ca.srl
 
 # 4. Generate Invalid Certificate (self-signed, not from our CA)
