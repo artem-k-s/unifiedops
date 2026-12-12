@@ -4,6 +4,7 @@ import (
 	"context"
 	"net"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -16,6 +17,7 @@ import (
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 func TestAgentEnrollmentScope(t *testing.T) {
@@ -104,6 +106,10 @@ func TestAgentEnrollmentScope(t *testing.T) {
 		_, err = client.Register(withKey(invalid), request)
 		checkCode(err, codes.PermissionDenied)
 	}
+	for _, invalid := range []context.Context{withKey(strings.Repeat("x", 256)), metadata.AppendToOutgoingContext(withKey(key), "x-agent-api-key", key)} {
+		_, err = client.Register(invalid, request)
+		checkCode(err, codes.Unauthenticated)
+	}
 	first, err := client.Register(withKey(key), request)
 	checkCode(err, codes.OK)
 	if first.GetStatus() != "pending" {
@@ -128,7 +134,7 @@ func TestAgentEnrollmentScope(t *testing.T) {
 	}
 
 	heartbeat := &pb.HeartbeatRequest{AgentId: first.GetAgentId()}
-	for _, wrongKey := range []string{otherKey, externalKey} {
+	for _, wrongKey := range []string{otherKey, externalKey, expiredKey} {
 		_, err = client.Heartbeat(withKey(wrongKey), heartbeat)
 		checkCode(err, codes.PermissionDenied)
 	}
@@ -166,4 +172,19 @@ func TestAgentEnrollmentScope(t *testing.T) {
 	}
 	_, err = client.Heartbeat(withKey(key), heartbeat)
 	checkCode(err, codes.PermissionDenied)
+
+	_, err = client.Register(withKey(key), request)
+	checkCode(err, codes.PermissionDenied)
+	report := &pb.InventoryReport{AgentId: first.GetAgentId(), CollectedAt: timestamppb.Now(), Hardware: &pb.Hardware{CpuCount: 2}}
+	for _, denied := range []string{expiredKey, key} {
+		_, err = client.ReportInventory(withKey(denied), report)
+		checkCode(err, codes.PermissionDenied)
+	}
+
+	// Replacing the organization credential must preserve the agent binding.
+	replacement := insertKey(tenant, org)
+	_, err = secondClient.Heartbeat(withKey(replacement), heartbeat)
+	checkCode(err, codes.PermissionDenied)
+	_, err = client.Heartbeat(withKey(replacement), heartbeat)
+	checkCode(err, codes.OK)
 }

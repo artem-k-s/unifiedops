@@ -58,6 +58,7 @@ func TestOrganizationAPIKeySecurity(t *testing.T) {
 		return response
 	}
 	const path = "/api/v1/api-keys"
+	request(admin, http.MethodPost, path, map[string]any{"name": "expired", "organization_id": org, "expires_at": time.Now().Add(-time.Hour)}, http.StatusBadRequest)
 	request(admin, http.MethodPost, path, map[string]string{"name": "unscoped"}, http.StatusBadRequest)
 	request(admin, http.MethodPost, path, map[string]string{"name": "external", "organization_id": externalOrg}, http.StatusNotFound)
 	body := request(admin, http.MethodPost, path,

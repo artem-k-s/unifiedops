@@ -135,11 +135,14 @@ func (api *API) RegisterRoutes(r chi.Router) {
 			http.Redirect(w, r, "/settings#apikeys", http.StatusMovedPermanently)
 		})
 
-		// Reverse proxy routes (authenticated)
-		r.HandleFunc("/grafana/*", api.proxyToGrafana)
-		r.HandleFunc("/jaeger/*", api.proxyToJaeger)
-		r.HandleFunc("/prometheus/*", api.proxyToPrometheus)
-		r.HandleFunc("/portainer/*", api.proxyToPortainer)
+		// These upstreams expose infrastructure shared across organizations.
+		r.Group(func(r chi.Router) {
+			r.Use(api.authService.RequireRole(auth.RoleAdmin))
+			r.HandleFunc("/grafana/*", api.proxyToGrafana)
+			r.HandleFunc("/jaeger/*", api.proxyToJaeger)
+			r.HandleFunc("/prometheus/*", api.proxyToPrometheus)
+			r.HandleFunc("/portainer/*", api.proxyToPortainer)
+		})
 	})
 
 	// API v1

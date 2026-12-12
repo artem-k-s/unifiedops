@@ -170,3 +170,27 @@ func TestRBAC_OrgUserCannotManageUsers(t *testing.T) {
 	}
 }
 
+func TestInfrastructureProxyAuthorization(t *testing.T) {
+	if testing.Short() {
+		t.Skip("requires PostgreSQL")
+	}
+	env := SetupTestEnvironment(t)
+	defer env.Cleanup(t)
+	tenant := env.CreateTestTenant(t, "Proxy")
+	org := env.CreateTestOrganization(t, tenant, "Proxy org")
+	user := env.CreateTestUser(t, tenant, "proxy-user", "proxy@example.test", "user")
+	env.AddUserToOrganization(t, user.ID, org, "org_admin")
+	env.LoginUser(t, user)
+	for _, path := range []string{"/grafana/", "/jaeger/", "/prometheus/", "/portainer/"} {
+		t.Run(path, func(t *testing.T) {
+			resp := env.MakeAuthenticatedRequest(t, "GET", path, &TestUser{})
+			resp.Body.Close()
+			AssertHTTPStatus(t, resp, 303)
+			for _, method := range []string{"GET", "POST"} {
+				resp := env.MakeAuthenticatedRequest(t, method, path, user)
+				resp.Body.Close()
+				AssertHTTPStatus(t, resp, 403)
+			}
+		})
+	}
+}
