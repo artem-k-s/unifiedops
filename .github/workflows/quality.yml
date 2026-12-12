@@ -69,16 +69,6 @@ jobs:
         run: make vet test-smoke
       - name: Run both test suites with isolated PostgreSQL
         run: make test-all
-      - name: Build Linux ARM64 binaries
-        env:
-          CGO_ENABLED: '0'
-          GOOS: linux
-          GOARCH: arm64
-        run: |
-          set -euo pipefail
-          go -C control-plane-go build -o "$RUNNER_TEMP/control-plane-arm64" ./cmd/server
-          go -C infra-agent-go build -o "$RUNNER_TEMP/infra-agent-arm64" ./cmd/agent
-          file "$RUNNER_TEMP/control-plane-arm64" "$RUNNER_TEMP/infra-agent-arm64"
       - name: Remove isolated CI database
         if: always()
         run: docker compose -f go-deployment/docker-compose.yml --profile test down --volumes
@@ -87,12 +77,11 @@ jobs:
     name: Secrets, dependencies and container image
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    env:
-      TRIVY_IMAGE: aquasec/trivy:0.69.3@sha256:bcc376de8d77cfe086a917230e818dc9f8528e3c852f7b1aff648949b6258d1c
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
+      - run: echo "TRIVY_IMAGE=$(cat scripts/release/trivy-image)" >> "$GITHUB_ENV"
       - name: Scan tracked source for secrets and dependency vulnerabilities
         run: |
           set -euo pipefail
@@ -136,3 +125,9 @@ jobs:
         run: |
           bash tests/deployment/pilot-smoke.sh upgrade
           bash tests/deployment/pilot-archive.sh
+
+  release:
+    uses: ./.github/workflows/release.yml
+    permissions:
+      contents: read
+      actions: read

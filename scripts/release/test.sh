@@ -26,6 +26,16 @@ test "$("$work/install/infra-agent" --version)" = "$v $sha"
 cp "$work/install/control-plane-go/release/control-plane" "$work/control-plane"
 chmod +x "$work/control-plane"
 test "$("$work/control-plane" --version)" = "$v $sha"
+if [[ ${RELEASE_IMAGE_TEST:-0} == 1 ]]; then
+    image=$(docker build --quiet --target packaged "$work/install/control-plane-go")
+    test "$(docker run --rm --network none "$image" --version)" = "$v $sha"
+    test "$(docker run --rm --network none --entrypoint sha256sum "$image" /app/control-plane | cut -d' ' -f1)" = \
+        "$(sha256sum "$work/control-plane" | cut -d' ' -f1)"
+fi
+"${verify[@]}" --stage "$work/arm" --target linux-arm64
+cmp "$work/arm/infra-agent" "$src/unifiedops-$v-infra-agent-linux-arm64"
+"${verify[@]}" --stage "$work/windows" --target windows-amd64
+cmp "$work/windows/control-plane.exe" "$src/unifiedops-$v-control-plane-windows-amd64.exe"
 reject "${verify[@]}" --fingerprint 0000000000000000000000000000000000000000
 reject "${verify[@]}" --commit 0000000000000000000000000000000000000000
 reject "${verify[@]}" --version 1.0.0

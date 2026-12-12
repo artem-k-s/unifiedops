@@ -11,7 +11,7 @@ Existing root inventory confirms README, Makefile, .gitattributes, .clinerules, 
 | UO-0256 | CI quality gates | 0255 | PR checks run; lint, tests, build, docs and security checks fail on real errors |
 | UO-0257 | Security regression tests | P0 tenant isolation before 0255, remaining coverage after 0255 | Tenant isolation, RBAC, agent identity and command authorization negative tests |
 | UO-0258 | [Production deployment](../../go-deployment/PILOT.md) | 0256 | DONE · PostgreSQL 15, least privilege, encrypted off-host backup, restore and rollback on 026 |
-| UO-0259 | README and release process | 0252,0258 | Verified quickstart, actual features, changelog, version and rollback instructions |
+| UO-0259 | [Signed releases](../releases/README.md) | 0258 | REVIEW · SemVer, six binaries, verified staging, SBOM and rollback. Production signer approval pending |
 | UO-0260 | Skills and workflow | 0253,0255 | Implement, verify, security-review, update-docs and prepare-release skills validated |
 | UO-0261 | Baseline acceptance | all above | CI green, owner review, unresolved risks recorded, branch protection verified |
 ## Next task
