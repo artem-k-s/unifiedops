@@ -1,6 +1,8 @@
 """Run from a trusted checkout. Do not execute a verifier from the download."""
 import argparse
 import json
+import sqlite3
+import getpass
 import os
 import re
 import shutil
@@ -23,12 +25,28 @@ def authenticate(folder, public_key, fingerprint):
         cmd = ["gpg", "--no-options", "--homedir", home, "--batch", "--no-tty",
                "--no-auto-key-retrieve"]
         subprocess.run(cmd + ["--import", str(public_key.resolve())], check=True, capture_output=True)
+        keys = subprocess.check_output(cmd + ["--with-colons", "--list-keys", fingerprint],
+                                       text=True).splitlines()
+        records = {}
+        for line in keys:
+            fields = line.split(":")
+            if fields[0] in ("pub", "sub"):
+                record = fields
+            elif fields[0] == "fpr":
+                records[fields[9]] = record
+        root = records[fingerprint]
+        require(root[0] == "pub" and root[16] == "ed25519"
+                and re.sub("[A-Z]", "", root[11]) == "c" and root[6]
+                and root[1] not in ("e", "r", "d", "i"), "Invalid certification root")
         status = subprocess.run(cmd + ["--status-fd", "1", "--verify",
                                 "SHA256SUMS.asc", "SHA256SUMS"], cwd=folder,
                                 capture_output=True, text=True, check=True).stdout.splitlines()
         valid = [s.split() for s in status if s.startswith("[GNUPG:] VALIDSIG ")]
         require(len(valid) == 1 and valid[0][-1] == fingerprint and valid[0][9] in ("8", "9", "10"),
                 "Unapproved signer or digest")
+        signer = records[valid[0][2]]
+        require(signer[0] == "sub" and signer[16] == "ed25519" and "s" in signer[11]
+                and signer[6] and signer[1] not in ("e", "r", "d", "i"), "Invalid signing subkey")
         require(not any(s.split()[1] in {"EXPKEYSIG", "EXPSIG", "REVKEYSIG", "BADSIG", "ERRSIG"}
                         for s in status if s.startswith("[GNUPG:] ")), "Invalid signature status")
 
@@ -53,6 +71,41 @@ def verify(args, folder):
     require((meta["version"], meta["commit"], meta["schema"], meta["postgres"]) ==
             (args.version, args.commit, "026", 15), "Unexpected version, source or schema")
     return folder / archive
+
+
+def precedence(version):
+    validate(version)
+    core, _, pre = version.split("+")[0].partition("-")
+    parts = tuple((0, int(x)) if x.isdigit() else (1, x) for x in pre.split("."))
+    return tuple(map(int, core.split("."))), not pre, parts
+
+
+def authorize(args):
+    # Reserve before exposing files. A crash may consume a version, never silently reset it.
+    if args.bootstrap:
+        with args.state.open("xb"):
+            pass
+    with sqlite3.connect(args.state.resolve().as_uri() + "?mode=rw", uri=True) as db:
+        db.execute("BEGIN IMMEDIATE")
+        if args.bootstrap:
+            db.execute("""CREATE TABLE history(version TEXT, sha TEXT, target TEXT,
+                        ticket TEXT, operator TEXT, utc TEXT DEFAULT CURRENT_TIMESTAMP)""")
+        rows = db.execute("SELECT version,sha,target,ticket FROM history ORDER BY rowid").fetchall()
+        require(bool(rows) != args.bootstrap, "Unexpected release history")
+        if rows:
+            current = rows[-1]
+            require(current[2] == args.target, "Different deployment target")
+            if args.rollback:
+                require(re.fullmatch(r"[A-Za-z0-9_-]{3,80}", args.rollback)
+                        and not any(r[3] == args.rollback for r in rows), "Invalid or reused ticket")
+                require(precedence(args.version) < precedence(current[0])
+                        and any(r[:2] == (args.version, args.commit) for r in rows),
+                        "Rollback requires an earlier recorded release")
+            else:
+                require(precedence(args.version) > max(precedence(r[0]) for r in rows),
+                        "Downgrade or replay")
+        db.execute("INSERT INTO history(version,sha,target,ticket,operator) VALUES(?,?,?,?,?)",
+                   (args.version, args.commit, args.target, args.rollback, getpass.getuser()))
 
 
 def stage(args, folder, archive):
@@ -80,6 +133,7 @@ def stage(args, folder, archive):
         agent = root / ("infra-agent.exe" if args.target.startswith("windows") else "infra-agent")
         shutil.copyfile(folder / binary(args.version, "infra-agent", args.target), agent)
         agent.chmod(0o755)
+        authorize(args)
         os.rename(root, args.stage)
 
 
@@ -92,7 +146,13 @@ def main():
     parser.add_argument("--fingerprint", required=True)
     parser.add_argument("--target", choices=TARGETS)
     parser.add_argument("--stage", type=Path)
+    parser.add_argument("--state", type=Path)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--bootstrap", action="store_true")
+    mode.add_argument("--rollback", metavar="APPROVAL_ID")
     args = parser.parse_args()
+    require(bool(args.stage) == bool(args.state) and
+            (args.stage or not (args.bootstrap or args.rollback)), "Staging requires --state")
     require(bool(args.target) == bool(args.stage), "Use --target with --stage")
     with tempfile.TemporaryDirectory() as temp:
         folder = Path(temp)
