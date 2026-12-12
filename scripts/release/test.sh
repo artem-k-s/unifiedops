@@ -28,7 +28,7 @@ chmod +x "$work/control-plane"
 test "$("$work/control-plane" --version)" = "$v $sha"
 if [[ ${RELEASE_IMAGE_TEST:-0} == 1 ]]; then
     image=$(docker build --quiet --target packaged "$work/install/control-plane-go")
-    test "$(docker run --rm --network none "$image" --version)" = "$v $sha"
+    test "$(docker run --rm --network none --entrypoint /app/control-plane "$image" --version)" = "$v $sha"
     test "$(docker run --rm --network none --entrypoint sha256sum "$image" /app/control-plane | cut -d' ' -f1)" = \
         "$(sha256sum "$work/control-plane" | cut -d' ' -f1)"
 fi
