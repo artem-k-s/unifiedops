@@ -24,7 +24,14 @@ import (
 	"google.golang.org/grpc/credentials"
 )
 
+var version = "dev"
+var revision = "unknown"
+
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "--version" {
+		fmt.Println(version, revision)
+		return
+	}
 	if len(os.Args) == 2 && os.Args[1] == "check-ready" {
 		if err := checkReady(); err != nil {
 			log.Fatal(err)
@@ -50,7 +57,7 @@ func main() {
 		Enabled:        getEnvBool("ENABLE_OTEL", true),
 		OTLPEndpoint:   getEnv("OTLP_ENDPOINT", "localhost:4317"),
 		ServiceName:    "unifiedops-control-plane",
-		ServiceVersion: "1.0.0",
+		ServiceVersion: version,
 	}
 
 	otel, err := telemetry.NewTelemetry(telemetryConfig)

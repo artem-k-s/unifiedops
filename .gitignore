@@ -70,3 +70,4 @@ coverage.html
 !control-plane-go/testdata/**/*.pem
 !control-plane-go/testdata/**/*.key
 
+scripts/release/__pycache__/

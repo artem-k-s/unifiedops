@@ -17,6 +17,13 @@ done
 openssl verify -purpose sslserver -CAfile "$PILOT_DIR/ca.pem" "$PILOT_DIR/server.pem" >/dev/null
 openssl x509 -in "$PILOT_DIR/server.pem" -pubkey -noout |
     cmp -s - <(openssl pkey -passin pass: -in "$PILOT_DIR/server-key.pem" -pubout) || fail 'Server key mismatch'
+UNIFIEDOPS_VERSION=$(<../VERSION)
+export UNIFIEDOPS_VERSION
+export UNIFIEDOPS_BUILD_TARGET=source
+if [[ -f ../release.sha256 ]]; then
+    (cd .. && sha256sum --strict -c release.sha256 >&2)
+    export UNIFIEDOPS_BUILD_TARGET=packaged
+fi
 stack=(docker compose --env-file /dev/null -p "$COMPOSE_PROJECT_NAME" -f docker-compose.production.yml)
 if [[ -n ${UNIFIEDOPS_BUILD_CA_FILE:-} ]]; then stack+=(-f docker-compose.build-ca.yml); fi
 db() { "${stack[@]}" exec -T postgres psql -X -v ON_ERROR_STOP=1 -U aidevops -d aidevops "$@"; }

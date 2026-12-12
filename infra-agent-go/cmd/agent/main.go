@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"flag"
+	"fmt"
 	"log"
 	"os"
 	"os/signal"
@@ -21,7 +22,14 @@ import (
 	"go.opentelemetry.io/otel/trace"
 )
 
+var version = "dev"
+var revision = "unknown"
+
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "--version" {
+		fmt.Println(version, revision)
+		return
+	}
 	log.Println("🚀 UnifiedOps Infra Agent (Go) starting...")
 
 	// Parse flags
@@ -74,7 +82,7 @@ func main() {
 		Enabled:        *enableOtel,
 		OTLPEndpoint:   *otlpEndpoint,
 		ServiceName:    "unifiedops-agent",
-		ServiceVersion: "1.0.0-go",
+		ServiceVersion: version,
 		Hostname:       hostname,
 	}
 
@@ -138,7 +146,7 @@ func main() {
 		Architecture: runtime.GOARCH,
 		OsName:       hostInfo.Platform,
 		OsVersion:    hostInfo.PlatformVersion,
-		AgentVersion: "1.0.0-go",
+		AgentVersion: version,
 		CpuCount:     int32(cpuCount),
 		MemoryTotal:  int64(memInfo.Total),
 		Csr:          agentIdentity.CSR,

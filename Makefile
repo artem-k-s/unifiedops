@@ -1,6 +1,11 @@
 .PHONY: help check vet build proto proto-check test test-short test-unit test-integration test-tls test-smoke test-all test-coverage test-db-up test-db-down test-db-status gen-test-certs require-test-db docker-up docker-down docker-logs docker-rebuild clean clean-certs
 
 GO ?= go
+VERSION := $(strip $(file <VERSION))
+REVISION ?= $(shell git rev-parse HEAD)
+BIN_DIR ?= bin
+EXE := $(if $(filter windows,$(GOOS)),.exe)
+BUILD_FLAGS = -mod=readonly -trimpath -buildvcs=false -ldflags "-X main.version=$(VERSION) -X main.revision=$(REVISION)"
 COMPOSE = docker compose -f go-deployment/docker-compose.yml
 TEST_COMPOSE = $(COMPOSE) --profile test
 RUN_DB_TEST = if [ -z "$$TEST_DATABASE_URL" ]; then \
@@ -80,10 +85,16 @@ test-coverage: gen-test-certs require-test-db ## Run tests with coverage report
 # Build
 build: ## Build control-plane and agent binaries
 	@echo "🔨 Building binaries..."
-	mkdir -p bin
-	$(GO) -C control-plane-go build -o ../bin/control-plane ./cmd/server
-	$(GO) -C infra-agent-go build -o ../bin/infra-agent ./cmd/agent
-	@echo "✅ Binaries built in bin/"
+	mkdir -p "$(BIN_DIR)"
+	$(GO) -C control-plane-go build $(BUILD_FLAGS) -o "$(abspath $(BIN_DIR))/control-plane$(EXE)" ./cmd/server
+	$(GO) -C infra-agent-go build $(BUILD_FLAGS) -o "$(abspath $(BIN_DIR))/infra-agent$(EXE)" ./cmd/agent
+
+.PHONY: release-candidate release-test
+release-candidate: ## Build versioned, unsigned artifacts for external review
+	bash scripts/release/build.sh
+
+release-test: ## Exercise verification with disposable test credentials
+	bash scripts/release/test.sh
 
 # Protocol Buffers
 proto: ## Regenerate Go protobuf files for both modules
