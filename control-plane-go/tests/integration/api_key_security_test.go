@@ -61,11 +61,24 @@ func TestOrganizationAPIKeySecurity(t *testing.T) {
 	request(admin, http.MethodPost, path, map[string]any{"name": "expired", "organization_id": org, "expires_at": time.Now().Add(-time.Hour)}, http.StatusBadRequest)
 	request(admin, http.MethodPost, path, map[string]string{"name": "unscoped"}, http.StatusBadRequest)
 	request(admin, http.MethodPost, path, map[string]string{"name": "external", "organization_id": externalOrg}, http.StatusNotFound)
+	defaultBody := request(admin, http.MethodPost, path, map[string]string{"name": "default lifetime", "organization_id": org}, http.StatusCreated)
+	var automatic database.APIKey
+	if err := json.Unmarshal(defaultBody, &automatic); err != nil || automatic.ExpiresAt == nil || automatic.ExpiresAt.Sub(automatic.CreatedAt) != 90*24*time.Hour {
+		t.Fatal("expected a 90-day default lifetime")
+	}
+	var savedExpiry time.Time
+	if err := env.DB.Pool.QueryRow(t.Context(), "SELECT expires_at FROM api_keys WHERE id=$1", automatic.ID).Scan(&savedExpiry); err != nil || !savedExpiry.Equal(*automatic.ExpiresAt) {
+		t.Fatal("stored default expiry differs from response")
+	}
+	explicit := time.Now().UTC().Truncate(time.Microsecond).Add(time.Hour)
 	body := request(admin, http.MethodPost, path,
-		map[string]any{"name": "org test key", "organization_id": org, "expires_at": time.Now().Add(time.Hour)}, http.StatusCreated)
+		map[string]any{"name": "org test key", "organization_id": org, "expires_at": explicit}, http.StatusCreated)
 	var issued database.APIKey
 	if err := json.Unmarshal(body, &issued); err != nil || issued.ID == "" || issued.Key == "" {
 		t.Fatal("creation response omitted the one-time key")
+	}
+	if issued.ExpiresAt == nil || !issued.ExpiresAt.Equal(explicit) {
+		t.Fatal("explicit expiry changed")
 	}
 	var savedDigest []byte
 	if err := env.DB.Pool.QueryRow(t.Context(), "SELECT key_hash FROM api_keys WHERE id = $1", issued.ID).Scan(&savedDigest); err != nil {

@@ -51,7 +51,7 @@ Bundle используется как BuildKit secret при скачивани
 (
   set -e
   docker compose --env-file .env -f go-deployment/docker-compose.yml stop control-plane
-  for migration in go-deployment/configs/migrations/0{13,14,15,16,17,18,19,20,21,22,23,24}_*.sql; do
+  for migration in go-deployment/configs/migrations/0{13,14,15,16,17,18,19,20,21,22,23,24,25,26}_*.sql; do
     printf 'Applying %s\n' "$migration"
     docker compose --env-file .env -f go-deployment/docker-compose.yml exec -T postgres \
       psql -X -v ON_ERROR_STOP=1 -U aidevops -d aidevops -f - < "$migration"
@@ -62,6 +62,8 @@ Bundle используется как BuildKit secret при скачивани
 Команда рассчитана на стандартное имя базы `aidevops`. Если уже применены миграции из этого диапазона, начните со следующего номера. При ошибке остановка происходит на текущем файле. Каждый файл фиксирует изменения своей транзакцией. После диагностики продолжите с файла, который завершился ошибкой. После успешного применения всех файлов запустите `docker compose --env-file .env -f go-deployment/docker-compose.yml up -d --build --wait control-plane` и проверьте `GET /health` и вход администратора.
 
 ## Запросы перезапуска служб
+
+Для БД версии 025 примените [миграцию 026](configs/migrations/026_agent_credentials.sql) перед запуском обновлённого Control Plane. При отдельной роли приложения обеспечьте ей SELECT на revoked_agent_keys для триггера регистрации. Проверьте восстановление резервной копии и отсутствие EXECUTE у PUBLIC на retire_agent_key. Не откатывайте список отзыва при возврате версии приложения. [Процедура ротации и замены бессрочных ключей](../docs/engineering-foundation/UO-0257.md)
 
 На существующей БД версии 024 примените [миграцию 025](configs/migrations/025_service_restart_requests.sql) по тому же шаблону `psql -X -v ON_ERROR_STOP=1`. На свежем томе таблица создаётся автоматически. После миграции опционально задайте `UNIFIEDOPS_SERVICE_RESTART_REQUESTS=true` в отдельном тестовом контуре. Параметр открывает API регистрации и подтверждения запросов. Выполнение на агенте появится в следующем пакете. [Контракт REST](../docs/api/control-plane-rest-api.md#запросы-перезапуска-systemd)
 

@@ -1,6 +1,6 @@
 # Security Baseline & Backlog
 
-Актуальная [модель угроз и регрессия UO-0257](../docs/engineering-foundation/UO-0257.md) учитывает ограничения прокси и проверку срока цепочки при каждом агентском RPC.
+Актуальная [модель угроз и регрессия UO-0257](../docs/engineering-foundation/UO-0257.md) учитывает ограничения прокси и проверку срока цепочки при каждом агентском RPC. Миграция 026 добавляет постоянный список отозванных SPKI и аудит ротации. Старые бессрочные ключи нужно заменить до пилота.
 
 **Статус:** BLOCKED for production use until critical findings are addressed and verified.
 

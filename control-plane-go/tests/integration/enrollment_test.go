@@ -2,6 +2,11 @@ package integration
 
 import (
 	"context"
+	"crypto/sha256"
+	"crypto/tls"
+	"crypto/x509"
+	"errors"
+	"fmt"
 	"net"
 	"path/filepath"
 	"strings"
@@ -12,6 +17,7 @@ import (
 	agentgrpc "github.com/ai-devops/control-plane/internal/api/grpc"
 	"github.com/ai-devops/control-plane/internal/tlsconfig"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgconn"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials"
@@ -215,4 +221,132 @@ func TestAgentEnrollmentScope(t *testing.T) {
 		_, err = agent.ReportInventory(withKey(replacement), report)
 		checkCode(err, codes.PermissionDenied)
 	}
+
+	t.Run("individual rotation and revocation", func(t *testing.T) {
+		id := first.GetAgentId()
+		fingerprint := func(name string) string {
+			t.Helper()
+			pair, err := tls.LoadX509KeyPair(certPath(name+".pem"), certPath(name+"-key.pem"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			leaf, err := x509.ParseCertificate(pair.Certificate[0])
+			if err != nil {
+				t.Fatal(err)
+			}
+			return fmt.Sprintf("%x", sha256.Sum256(leaf.RawSubjectPublicKeyInfo))
+		}
+		old, next := fingerprint("client/client"), fingerprint("client/rotated")
+		defer func() {
+			if _, err := env.DB.Pool.Exec(ctx, "DELETE FROM revoked_agent_keys WHERE agent_id=$1", id); err != nil {
+				t.Error(err)
+			}
+		}()
+		const retire = "SELECT retire_agent_key($1,$2,$3,$4,$5)"
+		deny := func(scope, organization, expected, replacement, code string) {
+			t.Helper()
+			_, err := env.DB.Pool.Exec(ctx, retire, scope, organization, id, expected, replacement)
+			var pgErr *pgconn.PgError
+			if !errors.As(err, &pgErr) || pgErr.Code != code {
+				t.Fatalf("expected SQLSTATE %s, got %v", code, err)
+			}
+		}
+		deny(externalTenant, org, old, next, "P0002")
+		deny(tenant, otherOrg, old, next, "P0002")
+		deny(tenant, org, old, old, "22023")
+		deny(tenant, org, old, fingerprint("server/server"), "23505")
+		active := withKey(insertKey(tenant, org))
+		rotated := newClient("client/rotated.pem", "client/rotated-key.pem")
+		_, err := rotated.Heartbeat(active, heartbeat)
+		checkCode(err, codes.PermissionDenied)
+
+		// Abort the audit insert in this transaction only. Both writes must roll back.
+		tx, err := env.DB.Pool.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer tx.Rollback(ctx)
+		if _, err = tx.Exec(ctx, "ALTER TABLE audit_log ADD CONSTRAINT test_reject_rotation CHECK (action <> 'agent_key_rotate') NOT VALID"); err != nil {
+			t.Fatal(err)
+		}
+		_, err = tx.Exec(ctx, retire, tenant, org, id, old, next)
+		var auditErr *pgconn.PgError
+		if !errors.As(err, &auditErr) || auditErr.ConstraintName != "test_reject_rotation" {
+			t.Fatalf("expected audit failure, got %v", err)
+		}
+		if err = tx.Rollback(ctx); err != nil {
+			t.Fatal(err)
+		}
+		_, err = client.Heartbeat(active, heartbeat)
+		checkCode(err, codes.OK)
+
+		rotation, err := env.DB.Pool.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rotation.Rollback(ctx)
+		if _, err = rotation.Exec(ctx, retire, tenant, org, id, old, next); err != nil {
+			t.Fatal(err)
+		}
+		retry := make(chan error, 1)
+		go func() { _, err := client.Register(active, request); retry <- err }()
+		// Commit only after the concurrent registration actually waits on this rotation.
+		deadline := time.Now().Add(5 * time.Second)
+		for {
+			var waiting bool
+			if err := rotation.QueryRow(ctx, `SELECT EXISTS (
+				SELECT FROM pg_locks WHERE locktype='advisory' AND NOT granted
+				AND pg_backend_pid() = ANY(pg_blocking_pids(pid)))`).Scan(&waiting); err != nil {
+				t.Fatal(err)
+			}
+			if waiting {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatal("registration did not wait for rotation")
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		if err = rotation.Commit(ctx); err != nil {
+			t.Fatal(err)
+		}
+		checkCode(<-retry, codes.PermissionDenied)
+		deny(tenant, org, old, next, "P0002")
+		deny(tenant, org, next, old, "23514")
+		deniedRPCs := func(agent pb.AgentServiceClient) {
+			t.Helper()
+			_, err := agent.Register(active, request)
+			checkCode(err, codes.PermissionDenied)
+			_, err = agent.Heartbeat(active, heartbeat)
+			checkCode(err, codes.PermissionDenied)
+			_, err = agent.ReportInventory(active, report)
+			checkCode(err, codes.PermissionDenied)
+		}
+		deniedRPCs(client)
+		deniedRPCs(renewed)
+		deniedRPCs(newClient("client/client.pem", "client/client-key.pem"))
+		reg, err := rotated.Register(active, request)
+		checkCode(err, codes.OK)
+		if reg.GetAgentId() != id || reg.GetStatus() != "active" {
+			t.Fatal("rotation changed agent identity or approval")
+		}
+		_, err = rotated.Heartbeat(active, heartbeat)
+		checkCode(err, codes.OK)
+		report.CollectedAt = timestamppb.Now()
+		_, err = rotated.ReportInventory(active, report)
+		checkCode(err, codes.OK)
+		if _, err = env.DB.Pool.Exec(ctx, retire, tenant, org, id, next, nil); err != nil {
+			t.Fatal(err)
+		}
+		deniedRPCs(rotated)
+		deniedRPCs(newClient("client/rotated.pem", "client/rotated-key.pem"))
+		_, err = secondClient.Heartbeat(withKey(externalKey), &pb.HeartbeatRequest{AgentId: second.GetAgentId()})
+		checkCode(err, codes.OK)
+		var count int
+		if err = env.DB.Pool.QueryRow(ctx, `SELECT count(DISTINCT action) FROM audit_log WHERE tenant_id=$1 AND agent_id=$2 AND actor=session_user AND action IN ('agent_key_rotate','agent_key_revoke')`, tenant, id).Scan(&count); err != nil || count != 2 {
+			t.Fatalf("missing lifecycle audit: %d %v", count, err)
+		}
+		_, err = rotated.Register(withKey(externalKey), request)
+		checkCode(err, codes.PermissionDenied)
+	})
 }

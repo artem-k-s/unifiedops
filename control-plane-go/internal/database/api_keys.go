@@ -16,13 +16,13 @@ const organizationKeyScope = `
 func (db *Database) CreateAPIKey(ctx context.Context, key *APIKey, viewerID *string) error {
 	query := `
 		INSERT INTO api_keys (tenant_id, organization_id, key_hash, name, description, status, expires_at, created_by)
-		SELECT o.tenant_id, o.id, $4, $5, $6, $7, $8, $9
+		SELECT o.tenant_id, o.id, $4, $5, $6, $7, COALESCE($8::timestamptz, now() + interval '90 days'), $9
 		FROM organizations o WHERE o.id = $3 AND ` + organizationKeyScope + `
-		RETURNING id, created_at
+		RETURNING id, created_at, expires_at
 	`
 	digest := sha256.Sum256([]byte(key.Key))
 	return db.Pool.QueryRow(ctx, query, key.TenantID, viewerID, key.OrganizationID, digest[:],
-		key.Name, key.Description, key.Status, key.ExpiresAt, key.CreatedBy).Scan(&key.ID, &key.CreatedAt)
+		key.Name, key.Description, key.Status, key.ExpiresAt, key.CreatedBy).Scan(&key.ID, &key.CreatedAt, &key.ExpiresAt)
 }
 
 func (db *Database) RevokeAPIKey(ctx context.Context, keyID, tenantID string) error {

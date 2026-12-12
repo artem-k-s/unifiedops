@@ -71,7 +71,9 @@ git show cd59607f0a61dfba01177cc163c0e0398a117ada:go-deployment/configs/init-db.
 psql aidevops_legacy -c "INSERT INTO organizations (tenant_id, name, slug)
     SELECT id, 'Upgrade smoke fixture', 'upgrade-smoke' FROM tenants WHERE slug = 'default'"
 expect_sql aidevops_legacy t "SELECT to_regclass('public.trivy_host_scans') IS NULL"
-for migration in go-deployment/configs/migrations/0{13,14,15,16,17,18,19,20,21,22,23,24,25}_*.sql; do
+psql aidevops_legacy -c "INSERT INTO api_keys (tenant_id, organization_id, key, name)
+    SELECT tenant_id, id, gen_random_uuid()::text, 'legacy-no-expiry' FROM organizations WHERE slug='upgrade-smoke'"
+for migration in go-deployment/configs/migrations/0{13,14,15,16,17,18,19,20,21,22,23,24,25,26}_*.sql; do
     psql aidevops_legacy -f - < "$migration" > "$work_dir/migration.log" 2>&1 || {
         cat "$work_dir/migration.log" >&2
         exit 1
@@ -79,6 +81,13 @@ for migration in go-deployment/configs/migrations/0{13,14,15,16,17,18,19,20,21,2
     printf 'Applied %s\n' "$(basename "$migration")"
 done
 
+expect_sql aidevops_legacy t "SELECT to_regclass('public.revoked_agent_keys') IS NOT NULL"
+expect_sql aidevops_legacy 1 "SELECT count(*) FROM api_keys WHERE name='legacy-no-expiry' AND expires_at IS NULL"
+psql aidevops_legacy -c "INSERT INTO agents (tenant_id, organization_id, hostname, platform, enrollment_public_key_sha256)
+    SELECT tenant_id, id, 'rotation-smoke', 'linux', repeat('a',64) FROM organizations WHERE slug='upgrade-smoke';
+    SELECT retire_agent_key(tenant_id, organization_id, id, enrollment_public_key_sha256, NULL)
+    FROM agents WHERE hostname='rotation-smoke';
+    DELETE FROM agents WHERE hostname='rotation-smoke';"
 archive="$work_dir/upgrade.pgdump"
 bash go-deployment/ops/postgres-snapshot.sh backup aidevops_legacy "$archive"
 bash go-deployment/ops/postgres-snapshot.sh restore aidevops_recovery "$archive"
@@ -94,9 +103,10 @@ printf '%s\n' 'Default and user-created organizations preserved after restart: P
 schema_query="SELECT table_name || '.' || column_name || ':' || data_type
     FROM information_schema.columns WHERE table_schema = 'public'
     AND table_name IN ('agent_inventory', 'inventory_assets', 'inventory_relationships',
-                       'trivy_host_scans', 'trivy_image_sboms', 'trivy_image_exceptions', 'service_restart_requests')
+                       'trivy_host_scans', 'trivy_image_sboms', 'trivy_image_exceptions', 'service_restart_requests', 'revoked_agent_keys')
     ORDER BY table_name, ordinal_position"
 for database in aidevops aidevops_legacy aidevops_recovery; do
+    expect_sql "$database" f "SELECT has_function_privilege('public','public.retire_agent_key(uuid,uuid,uuid,text,text)','EXECUTE')"
     psql "$database" -Atc "$schema_query" | sort > "$work_dir/$database.schema"
     grep -q '^trivy_host_scans\.' "$work_dir/$database.schema"
 done
@@ -104,7 +114,11 @@ diff -u "$work_dir/aidevops.schema" "$work_dir/aidevops_legacy.schema"
 diff -u "$work_dir/aidevops_legacy.schema" "$work_dir/aidevops_recovery.schema"
 expect_sql aidevops_recovery 1 "SELECT count(*) FROM organizations WHERE slug = 'upgrade-smoke'"
 expect_sql aidevops_recovery 0 'SELECT count(*) FROM sessions'
-printf '%s\n' 'Upgrade 012–025, snapshot, restored fixture and restart: PASS'
+expect_sql aidevops_recovery 1 "SELECT count(*) FROM revoked_agent_keys WHERE spki_sha256=repeat('a',64)"
+psql aidevops_recovery -c "INSERT INTO agents (tenant_id, organization_id, hostname, platform, enrollment_public_key_sha256)
+    SELECT tenant_id, id, 'retired-retry', 'linux', repeat('a',64) FROM organizations WHERE slug='upgrade-smoke'"
+expect_sql aidevops_recovery 0 "SELECT count(*) FROM agents WHERE hostname='retired-retry'"
+printf '%s\n' 'Upgrade 012–026, snapshot, restored fixture and restart: PASS'
 
 export UNIFIEDOPS_GRAFANA_PASSWORD
 UNIFIEDOPS_GRAFANA_PASSWORD=$(openssl rand -hex 32)
