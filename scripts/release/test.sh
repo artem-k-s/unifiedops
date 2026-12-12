@@ -48,6 +48,21 @@ cmp "$work/windows/control-plane.exe" "$src/unifiedops-$v-control-plane-windows-
 reject "${verify[@]}" --fingerprint 0000000000000000000000000000000000000000
 reject "${verify[@]}" --commit 0000000000000000000000000000000000000000
 reject "${verify[@]}" --version 1.0.0
+python3 scripts/release/verify.py --finish installed --reservation 1 --state "$work/install.db" --version "$v" --commit "$sha"
+# Synthetic reports exercise the archive format only, never uploaded as evidence.
+mkdir "$work"/{reports,approvals,archive}
+cp "$src/SHA256SUMS" "$work/reports/"
+echo "$sha" >"$work/reports/revision"
+echo '{"reproduce":"success","scan":"success"}' >"$work/reports/gates.json"
+for report in binaries sbom; do echo '{"Results":[{}]}' >"$work/reports/$report.json"; done
+echo fixture >"$work/reports/scanned"
+cp "$work/test.asc" "$work/approvals/public.asc"
+for doc in approval provenance ci; do echo fixture >"$work/approvals/$doc.txt"; done
+archive=(bash scripts/release/archive-evidence.sh "$work/signed" "$src" "$work/reports" "$work/approvals" "$work/archive")
+"${archive[@]}"
+reject "${archive[@]}"
+chmod 700 "$work/archive/$sha"
+(cd "$work/archive/$sha" && sha256sum -c INDEX.sha256)
 reject "${verify[@]}" --bootstrap --state "$work/install.db" --stage "$work/install" --target linux-amd64
 reject "${verify[@]}" --stage "$work/replay" --state "$work/install.db" --target linux-amd64
 grep -q 'Downgrade or replay' "$work/negative.log"

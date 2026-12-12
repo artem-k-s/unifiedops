@@ -1,0 +1,80 @@
+name: Pi 5 release smoke
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pi5-arm64-validation
+  cancel-in-progress: false
+
+# Change only by reviewed commit together with both independently rebuilt hashes.
+env:
+  REVISION: f1bad0bfa54b3a314e06699f790ae068da670ab8
+  VERSION: 0.1.0-rc.1
+
+jobs:
+  build:
+    if: github.repository == 'artem-k-s/unifiedops' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ env.REVISION }}
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        with:
+          go-version: '1.27.5'
+          cache: false
+      - run: |
+          test "$(git rev-parse HEAD)" = "$REVISION"
+          test "$(cat VERSION)" = "$VERSION"
+          GOTOOLCHAIN=local CGO_ENABLED=0 GOOS=linux GOARCH=arm64 make build BIN_DIR=bin REVISION="$REVISION"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pi5-smoke
+          path: |
+            bin/control-plane
+            bin/infra-agent
+          retention-days: 1
+          if-no-files-found: error
+
+  smoke:
+    needs: build
+    if: github.repository == 'artem-k-s/unifiedops' && github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, Linux, ARM64]
+    permissions: {}
+    timeout-minutes: 5
+    steps:
+      - id: host
+        env:
+          IDENTITY: ${{ runner.name }}
+        run: |
+          set -eu
+          test "$IDENTITY" = pi5
+          test "$(id -un)" = uoci
+          test "$(uname -m)" = aarch64
+          tr -d '\000' </proc/device-tree/model | grep '^Raspberry Pi 5'
+          echo "dir=$(mktemp -d "$RUNNER_TEMP/pi5.XXXXXXXX")" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: pi5-smoke
+          path: ${{ steps.host.outputs.dir }}
+      - working-directory: ${{ steps.host.outputs.dir }}
+        run: |
+          set -eu
+          sha256sum --strict -c - <<'SUMS'
+          c2cbabb67750628413c019f6643cc17dd364229e4ab75174d3df0ad70a5aaecd  control-plane
+          0d31da76baa07680edbffe9d9028bd7d4381c5312356d205e67a29b1af66385b  infra-agent
+          SUMS
+          for app in control-plane infra-agent; do
+            LC_ALL=C readelf -h "$app" | grep 'Machine:.*AArch64'
+            chmod 700 "$app"
+            actual=$(timeout 10 "./$app" --version)
+            echo "$app $actual"
+            test "$actual" = "$VERSION $REVISION"
+          done
+      - if: always() && steps.host.outputs.dir != ''
+        working-directory: ${{ steps.host.outputs.dir }}
+        run: rm -f -- control-plane infra-agent

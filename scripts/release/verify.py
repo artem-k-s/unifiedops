@@ -2,7 +2,8 @@
 import argparse
 import json
 import sqlite3
-import getpass
+import stat
+from contextlib import closing
 import os
 import re
 import shutil
@@ -80,32 +81,67 @@ def precedence(version):
     return tuple(map(int, core.split("."))), not pre, parts
 
 
+def journal(path, bootstrap):
+    require(os.name == "posix" and path.is_absolute() and ".." not in path.parts,
+            "Use an absolute local POSIX journal path")
+    uid = os.geteuid()
+    for parent in reversed(path.parents):
+        info = parent.lstat()
+        sticky = info.st_uid == 0 and info.st_mode & stat.S_ISVTX
+        require(stat.S_ISDIR(info.st_mode) and info.st_uid in (0, uid)
+                and (not info.st_mode & 0o022 or sticky), "Unsafe journal ancestor")
+    require(info.st_uid == uid and stat.S_IMODE(info.st_mode) == 0o700,
+            "Private journal directory required")
+    if bootstrap:
+        os.close(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
+    for suffix in ("", "-journal", "-wal", "-shm"):
+        try:
+            item = Path(str(path) + suffix).lstat()
+        except FileNotFoundError:
+            if suffix:
+                continue
+            raise
+        require(stat.S_ISREG(item.st_mode) and item.st_uid == uid and item.st_nlink == 1
+                and stat.S_IMODE(item.st_mode) == 0o600, "Unsafe journal file")
+    return sqlite3.connect(path.as_uri() + "?mode=rw", uri=True)
+
+
 def authorize(args):
-    # Reserve before exposing files. A crash may consume a version, never silently reset it.
-    if args.bootstrap:
-        with args.state.open("xb"):
-            pass
-    with sqlite3.connect(args.state.resolve().as_uri() + "?mode=rw", uri=True) as db:
+    with closing(journal(args.state, args.bootstrap)) as db, db:
         db.execute("BEGIN IMMEDIATE")
         if args.bootstrap:
             db.execute("""CREATE TABLE history(version TEXT, sha TEXT, target TEXT,
-                        ticket TEXT, operator TEXT, utc TEXT DEFAULT CURRENT_TIMESTAMP)""")
-        rows = db.execute("SELECT version,sha,target,ticket FROM history ORDER BY rowid").fetchall()
+                        ticket TEXT UNIQUE, operator INTEGER, utc TEXT DEFAULT CURRENT_TIMESTAMP,
+                        status TEXT NOT NULL DEFAULT 'reserved'
+                        CHECK(status IN ('reserved','installed','failed')),
+                        finished TEXT, finished_by INTEGER)""")
+        rows = db.execute("SELECT version,sha,target,ticket,status FROM history ORDER BY rowid").fetchall()
         require(bool(rows) != args.bootstrap, "Unexpected release history")
         if rows:
-            current = rows[-1]
-            require(current[2] == args.target, "Different deployment target")
+            require(rows[-1][2] == args.target, "Different deployment target")
+            require(rows[-1][4] != "reserved", "Resolve pending reservation first")
             if args.rollback:
                 require(re.fullmatch(r"[A-Za-z0-9_-]{3,80}", args.rollback)
                         and not any(r[3] == args.rollback for r in rows), "Invalid or reused ticket")
-                require(precedence(args.version) < precedence(current[0])
-                        and any(r[:2] == (args.version, args.commit) for r in rows),
-                        "Rollback requires an earlier recorded release")
+                installed = [r for r in rows if r[4] == "installed"]
+                require(installed and precedence(args.version) < precedence(installed[-1][0])
+                        and any(r[:2] == (args.version, args.commit) for r in installed),
+                        "Rollback requires an earlier installed release")
             else:
                 require(precedence(args.version) > max(precedence(r[0]) for r in rows),
                         "Downgrade or replay")
         db.execute("INSERT INTO history(version,sha,target,ticket,operator) VALUES(?,?,?,?,?)",
-                   (args.version, args.commit, args.target, args.rollback, getpass.getuser()))
+                   (args.version, args.commit, args.target, args.rollback, os.geteuid()))
+        return db.execute("SELECT last_insert_rowid()").fetchone()[0]
+
+
+def finish(state, reservation, version, commit, status):
+    require(status in ("installed", "failed"), "Invalid outcome")
+    with closing(journal(state, False)) as db, db:
+        result = db.execute("""UPDATE history SET status=?, finished=CURRENT_TIMESTAMP, finished_by=?
+                            WHERE rowid=? AND version=? AND sha=? AND status='reserved'""",
+                            (status, os.geteuid(), reservation, version, commit))
+        require(result.rowcount == 1, "No matching pending reservation")
 
 
 def stage(args, folder, archive):
@@ -133,24 +169,40 @@ def stage(args, folder, archive):
         agent = root / ("infra-agent.exe" if args.target.startswith("windows") else "infra-agent")
         shutil.copyfile(folder / binary(args.version, "infra-agent", args.target), agent)
         agent.chmod(0o755)
-        authorize(args)
-        os.rename(root, args.stage)
+        reservation = authorize(args)
+        print("Reserved", reservation, flush=True)
+        try:
+            os.rename(root, args.stage)
+        except OSError:
+            finish(args.state, reservation, args.version, args.commit, "failed")
+            raise
 
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("directory", type=Path)
+    parser.add_argument("directory", type=Path, nargs="?")
     parser.add_argument("--version", required=True)
     parser.add_argument("--commit", required=True)
-    parser.add_argument("--key", required=True, type=Path)
-    parser.add_argument("--fingerprint", required=True)
+    parser.add_argument("--key", type=Path)
+    parser.add_argument("--fingerprint")
     parser.add_argument("--target", choices=TARGETS)
     parser.add_argument("--stage", type=Path)
     parser.add_argument("--state", type=Path)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--bootstrap", action="store_true")
     mode.add_argument("--rollback", metavar="APPROVAL_ID")
+    mode.add_argument("--finish", choices=("installed", "failed"))
+    parser.add_argument("--reservation", type=int)
     args = parser.parse_args()
+    if args.finish:
+        require(args.state and args.reservation and not any((args.directory, args.target, args.stage,
+                                                            args.key, args.fingerprint)),
+                "Finish requires state and reservation only with version and commit")
+        finish(args.state, args.reservation, args.version, args.commit, args.finish)
+        print(args.finish, args.reservation)
+        return
+    require(args.directory and args.key and args.fingerprint and args.reservation is None,
+            "Verification requires directory, key and fingerprint")
     require(bool(args.stage) == bool(args.state) and
             (args.stage or not (args.bootstrap or args.rollback)), "Staging requires --state")
     require(bool(args.target) == bool(args.stage), "Use --target with --stage")
@@ -165,5 +217,5 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except (OSError, subprocess.CalledProcessError, ValueError, tarfile.TarError) as error:
+    except (OSError, sqlite3.Error, subprocess.CalledProcessError, ValueError, tarfile.TarError) as error:
         raise SystemExit(f"Verification failed: {error}") from error
