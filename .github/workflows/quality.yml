@@ -88,7 +88,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      TRIVY_IMAGE: aquasec/trivy:0.69.3
+      TRIVY_IMAGE: aquasec/trivy:0.69.3@sha256:bcc376de8d77cfe086a917230e818dc9f8528e3c852f7b1aff648949b6258d1c
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -128,3 +128,8 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - run: bash tests/deployment/postgres15-smoke.sh
+      - name: Pilot installation, encrypted recovery and 026 upgrade
+        run: |
+          bash tests/deployment/pilot-smoke.sh
+          bash tests/deployment/pilot-smoke.sh upgrade
+          bash tests/deployment/pilot-archive.sh

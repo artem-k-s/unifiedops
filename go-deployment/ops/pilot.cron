@@ -1,0 +1,4 @@
+# Install in the deployment operator's crontab. Configure paths in pilot.env.
+SHELL=/bin/bash
+PATH=/usr/local/bin:/usr/bin:/bin
+15 2 * * * set -eu; cd /opt/unifiedops; set -a; source /etc/unifiedops/pilot.env; set +a; flock -n /etc/unifiedops/backup.lock bash go-deployment/ops/pilot-backup.sh backup
