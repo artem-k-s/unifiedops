@@ -5,6 +5,7 @@ cd "$(dirname "$0")/.."
 : "${PILOT_DIR:?absolute path to private runtime files}" "${COMPOSE_PROJECT_NAME:?explicit Compose project required}"
 fail() { echo "$*" >&2; exit 1; }
 [[ $PILOT_DIR == /* && ! -L $PILOT_DIR && $(stat -c %u:%a "$PILOT_DIR") == "$UID:700" ]] || fail 'Private directory must be owned by operator, mode 0700'
+if [[ ${1:-} != compose ]]; then source ops/pilot-lock.sh; fi
 for name in db-owner db-app ca.pem server.pem server-key.pem; do
     file=$PILOT_DIR/$name
     [[ -f $file && ! -L $file && $(stat -c %u:%a "$file") == "$UID:444" ]] || fail "Expected owner-controlled read-only file in private directory: $name"
@@ -26,9 +27,16 @@ stopped() {
 }
 case ${1:-} in
     compose) shift; exec "${stack[@]}" "$@" ;;
-    role)
+    role|rotate-app)
         stopped
         db <ops/pilot-role.sql
+        if [[ $1 == rotate-app ]]; then
+            new=$(mktemp "$PILOT_DIR/.password.XXXXXXXX")
+            trap 'rm -f -- "$new"' EXIT
+            openssl rand -hex 32 >"$new"
+            chmod 0444 "$new"
+            mv -T "$new" "$PILOT_DIR/db-app"
+        fi
         # psql hashes locally. No plaintext in SQL, argv or Compose config.
         printf '%s\n%s\n' "$(<"$PILOT_DIR/db-app")" "$(<"$PILOT_DIR/db-app")" | db -c '\password unifiedops_app'
         ;;
@@ -41,5 +49,5 @@ case ${1:-} in
         stopped
         db <configs/migrations/026_agent_credentials.sql
         ;;
-    *) fail 'Usage: pilot.sh compose ... | role | migrate-026' ;;
+    *) fail 'Usage: pilot.sh compose ... | role | rotate-app | migrate-026' ;;
 esac

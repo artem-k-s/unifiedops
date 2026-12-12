@@ -4,6 +4,16 @@ set -euo pipefail
 umask 077
 ops=$(cd "$(dirname "$0")" && pwd)
 fail() { echo "$*" >&2; exit 1; }
+if [[ ${1:-} != verify ]]; then source "$ops/pilot-lock.sh"; fi
+if [[ ${1:-} == age ]]; then
+    read -r stamp name <"$PILOT_DIR/last-backup"
+    [[ $stamp =~ ^[0-9]{10}$ && $name =~ ^unifiedops-[0-9]{8}T[0-9]{6}Z-[a-zA-Z0-9]{8}\.pgdump\.gpg$ ]] || fail 'Invalid backup receipt'
+    age=$(( $(date +%s) - 10#$stamp ))
+    [[ $age -ge 0 && $age -le 90000 ]] || fail 'Backup stale or clock skew'
+    [[ $(findmnt -rn -T "${BACKUP_DIR:?}" -o SOURCE) == "${BACKUP_SOURCE:?}" && -s $BACKUP_DIR/$name ]] || fail 'Backup unavailable'
+    echo "Last verified backup age: $age seconds"
+    exit 0
+fi
 key=${BACKUP_KEY_FILE:?private 32-byte random hex key file required}
 [[ $key == /* && -f $key && ! -L $key && $(stat -c %u:%a "$key") == "$UID:600" ]] || fail 'Unsafe backup key permissions'
 [[ $(<"$key") =~ ^[0-9a-f]{64}$ ]] || fail 'Invalid backup key'
@@ -60,6 +70,11 @@ case ${1:-} in
         sync -f "$partial"
         ln -T -- "$partial" "$final"
         sync -f .
+        if [[ $1 == backup ]]; then
+            receipt=$(mktemp "$PILOT_DIR/.receipt.XXXXXXXX")
+            printf '%s %s\n' "$(date +%s)" "$final" >"$receipt"
+            mv -T "$receipt" "$PILOT_DIR/last-backup"
+        fi
         printf 'Verified archive: %s/%s\n' "$PWD" "$final"
         ;;
     verify)
@@ -74,5 +89,5 @@ case ${1:-} in
         export UNIFIEDOPS_ENV_FILE=/dev/null UNIFIEDOPS_COMPOSE_PROJECT=${COMPOSE_PROJECT_NAME:?}
         bash "$ops/postgres-snapshot.sh" restore "$3" "$scratch/dump"
         ;;
-    *) fail 'Usage: pilot-backup.sh backup | local-check | verify FILE | restore FILE recovery_NAME' ;;
+    *) fail 'Usage: pilot-backup.sh backup | age | local-check | verify FILE | restore FILE recovery_NAME' ;;
 esac

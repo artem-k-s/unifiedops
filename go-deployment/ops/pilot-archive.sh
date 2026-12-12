@@ -5,7 +5,7 @@ cd "$(dirname "$0")/../.."
 commit=$(git rev-parse --verify HEAD)
 files=(go-deployment/{Dockerfile.postgres,Dockerfile.postgres.dockerignore,docker-compose.production.yml,docker-compose.build-ca.yml,PILOT.md}
        go-deployment/configs/{init-db.sql,migrations/026_agent_credentials.sql}
-       go-deployment/ops/{pilot.sh,pilot.cron,pilot-role.sql,pilot-backup.sh,postgres-snapshot.sh}
+       go-deployment/ops/{pilot.sh,pilot-lock.sh,pilot.cron,pilot-role.sql,pilot-backup.sh,postgres-snapshot.sh}
        control-plane-go/{Dockerfile,.dockerignore,go.mod,go.sum} pki/generate-certs.sh)
 while IFS= read -r -d '' path; do
     case "$path" in

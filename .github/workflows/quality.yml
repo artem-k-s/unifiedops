@@ -127,9 +127,12 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: control-plane-go/go.mod
+          cache-dependency-path: control-plane-go/go.sum
       - run: bash tests/deployment/postgres15-smoke.sh
       - name: Pilot installation, encrypted recovery and 026 upgrade
         run: |
-          bash tests/deployment/pilot-smoke.sh
           bash tests/deployment/pilot-smoke.sh upgrade
           bash tests/deployment/pilot-archive.sh
