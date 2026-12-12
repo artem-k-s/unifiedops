@@ -61,7 +61,7 @@ jobs:
           "${scan[@]}" sbom "${args[@]}" /release/sbom.cdx.json > "$RUNNER_TEMP/sbom.json"
           jq -e 'any(.Results[]?; .Type == "gobinary" and (.Packages | length) > 0)' "$RUNNER_TEMP/sbom.json"
           jq -r '.Results[]? | select(.Type == "gobinary" and (.Packages | length) > 0) |
-            .Target | split("/") | last' "$RUNNER_TEMP/binaries.json" | sort > "$RUNNER_TEMP/scanned"
+            .Target | split("/") | last | select(. != "sbom.cdx.json")' "$RUNNER_TEMP/binaries.json" | sort > "$RUNNER_TEMP/scanned"
           (cd "dist/v$(cat VERSION)" && find . -maxdepth 1 -type f \
             \( -name '*-control-plane-*' -o -name '*-infra-agent-*' \) -printf '%f\n' | sort) > "$RUNNER_TEMP/expected"
           test "$(wc -l < "$RUNNER_TEMP/expected")" = 6
