@@ -1,5 +1,7 @@
 # Active Context — Current Working State
 
+**2026-12-12 · UO-0257 · REVIEW** — [Восемь пакетов и условия допуска](../docs/engineering-foundation/UO-0257.md). Повторно проверен PR #3. Проверены перевыпуск с тем же SPKI, истечение ключа на двух соединениях, предел gRPC 4 МиБ и маршрутизация прокси через тестовый транспорт. Согласованы и реализованы отзыв и ротация SPKI через PostgreSQL с аудитом и срок новых ключей по умолчанию 90 дней. Миграция 026 сохраняет прежние NULL до плановой замены. Ожидается ревью PR #31.
+
 **UO-0256, 2026-12-11** — [PR #5](https://github.com/artem-k-s/unifiedops/pull/5) основан на `main`. Для устранения находок Trivy обновлены `pgx/v5` до 5.9.0 и `golang.org/x/net` до 0.62.0 в обоих графах зависимостей. Security gate остаётся обязательной проверкой workflow.
 
 **UO-0255, 2026-12-11** — [PR #4](https://github.com/artem-k-s/unifiedops/pull/4) слит в `main` как `6d85cb9`. [Приёмка на Pi 5](https://github.com/artem-k-s/unifiedops/actions/runs/48733724604) прошла для SHA `d4a2d58` под `uoci` с временной PostgreSQL 17.12. PostgreSQL 15 проверяется через Compose в GitHub-hosted CI. [Тест-план](../docs/development/TEST_PLAN.md)

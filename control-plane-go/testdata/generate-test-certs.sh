@@ -59,7 +59,21 @@ openssl x509 -req -in client/client.csr \
     -out client/client.pem \
     -days 365
 
-rm client/client.csr ca/ca.srl
+# Reissue the same public key with a different serial and validity period.
+openssl x509 -req -in client/client.csr \
+    -CA ca/ca.pem -CAkey ca/ca-key.pem \
+    -CAserial ca/ca.srl \
+    -out client/renewed.pem \
+    -days 366
+
+# Separate SPKI for the rotation test.
+openssl req -newkey rsa:2048 -nodes \
+    -keyout client/rotated-key.pem -out client/rotated.csr \
+    -subj "/O=UnifiedOps-Test/CN=test-agent"
+openssl x509 -req -in client/rotated.csr -CA ca/ca.pem -CAkey ca/ca-key.pem \
+    -CAserial ca/ca.srl -out client/rotated.pem -days 365
+
+rm client/client.csr client/rotated.csr ca/ca.srl
 
 # 4. Generate Invalid Certificate (self-signed, not from our CA)
 echo "4️⃣  Generating invalid certificate (for negative tests)..."

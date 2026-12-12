@@ -55,4 +55,16 @@ if ! postgres sh -eu -c '
     printf 'Restore failed. Database %s was created and retained for inspection.\n' "$database" >&2
     exit 1
 fi
+# --no-acl omits the administrative function's PUBLIC restriction (schema 026+).
+postgres sh -eu -c '
+    exec psql -X -v ON_ERROR_STOP=1 --username="$POSTGRES_USER" --dbname="$1"
+' sh "$database" <<'SQL'
+DO $$
+BEGIN
+    IF to_regprocedure('public.retire_agent_key(uuid,uuid,uuid,text,text)') IS NOT NULL THEN
+        REVOKE ALL ON FUNCTION public.retire_agent_key(uuid,uuid,uuid,text,text) FROM PUBLIC;
+    END IF;
+END;
+$$;
+SQL
 printf 'Restored into new database: %s\n' "$database"

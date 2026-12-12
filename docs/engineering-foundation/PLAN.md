@@ -17,11 +17,11 @@ Existing root inventory confirms README, Makefile, .gitattributes, .clinerules, 
 ## Next task
 UO-0255 was accepted and merged in [PR #4](https://github.com/artem-k-s/unifiedops/pull/4). The [Pi 5 run](https://github.com/artem-k-s/unifiedops/actions/runs/48733724604) used PostgreSQL 17.12. GitHub-hosted CI exercised the PostgreSQL 15 Compose test profile. [Test plan](../development/TEST_PLAN.md)
 
-UO-0256 is in [PR #5](https://github.com/artem-k-s/unifiedops/pull/5). Acceptance requires passing quality and security checks and owner review. UO-0258 tracks deployment, upgrade and restore on PostgreSQL 15.
+UO-0256 merged in [PR #5](https://github.com/artem-k-s/unifiedops/pull/5). UO-0258 tracks deployment, upgrade and restore on PostgreSQL 15.
 
 The UO-0257 P0 tenant isolation package was merged in [PR #3](https://github.com/artem-k-s/unifiedops/pull/3). The package scopes organization changes, membership, and associated Settings user flows to the session tenant. [Audit](AUDIT.md) · [Security status](../../memory-bank/SECURITY.md#uo-0257-tenant-isolation)
 
-UO-0251 audit findings remain in [AUDIT.md](AUDIT.md). Agent identity, key expiry and revocation, command authorization and proxy role checks remain open under UO-0257.
+UO-0251 audit findings remain in [AUDIT.md](AUDIT.md). [UO-0257](UO-0257.md) is in REVIEW with migration 026, per-agent SPKI retirement and 90-day default organization credentials. Owner acceptance remains pending.
 ## Product roadmap after foundation
 Inventory -> monitoring -> endpoint management -> remote access -> vulnerability management -> helpdesk -> secrets -> owner dashboard -> AI operations -> production readiness. Detailed scope and ordering require reconciliation with existing PRD.
 ## Definition of done

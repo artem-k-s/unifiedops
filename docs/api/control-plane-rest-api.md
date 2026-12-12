@@ -18,7 +18,7 @@
 
 ### API-ключи организации
 
-Администратор выпускает ключ через `POST /api/v1/api-keys`. Передайте `name`, `organization_id` своего tenant и при необходимости `description` и `expires_at` в RFC 3339. Значение `key` доступно в ответе создания. `GET /api/v1/api-keys` возвращает метаданные своего tenant, а `DELETE /api/v1/api-keys/:id` отзывает ключ этого tenant.
+Администратор выпускает ключ через `POST /api/v1/api-keys`. Передайте `name`, `organization_id` своего tenant и при необходимости `description` и `expires_at` в RFC 3339. При отсутствии даты или `null` срок составляет 90 дней с момента выпуска. Ответ содержит итоговый `expires_at`. Истечение ключа блокирует также heartbeat и inventory. Значение `key` доступно в ответе создания. `GET /api/v1/api-keys` возвращает метаданные своего tenant, а `DELETE /api/v1/api-keys/:id` отзывает ключ этого tenant.
 
 ### POST /api/v1/auth/login
 

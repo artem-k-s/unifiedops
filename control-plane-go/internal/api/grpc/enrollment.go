@@ -8,6 +8,7 @@ import (
 	"log"
 	"net"
 	"strings"
+	"time"
 
 	pb "github.com/ai-devops/control-plane/api/proto"
 	"github.com/google/uuid"
@@ -30,6 +31,13 @@ func enrollmentIdentity(ctx context.Context) (apiKeyHash []byte, publicKeyHash s
 	tlsInfo, ok := p.AuthInfo.(credentials.TLSInfo)
 	if !ok || len(tlsInfo.State.VerifiedChains) == 0 || len(tlsInfo.State.VerifiedChains[0]) == 0 {
 		return nil, "", status.Error(codes.Unauthenticated, "A verified client certificate is required")
+	}
+	// A gRPC connection can outlive the chain verified at the TLS handshake.
+	now := time.Now()
+	for _, cert := range tlsInfo.State.VerifiedChains[0] {
+		if now.Before(cert.NotBefore) || now.After(cert.NotAfter) {
+			return nil, "", status.Error(codes.Unauthenticated, "Client certificate chain is outside its validity period")
+		}
 	}
 	keys := metadata.ValueFromIncomingContext(ctx, enrollmentKeyHeader)
 	if len(keys) != 1 || keys[0] == "" || len(keys[0]) > 255 {

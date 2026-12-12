@@ -2,6 +2,8 @@ package integration
 
 import (
 	"io"
+	"net/http"
+	"sync/atomic"
 	"testing"
 )
 
@@ -170,3 +172,57 @@ func TestRBAC_OrgUserCannotManageUsers(t *testing.T) {
 	}
 }
 
+type proxyTestTransport struct {
+	local     http.RoundTripper
+	forwarded atomic.Int32
+}
+
+func (p *proxyTestTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	if req.URL.Hostname() == "127.0.0.1" || req.URL.Hostname() == "::1" {
+		return p.local.RoundTrip(req)
+	}
+	p.forwarded.Add(1)
+	return &http.Response{StatusCode: http.StatusNoContent, Header: http.Header{"X-Test-Upstream": {req.URL.Host}}, Body: http.NoBody}, nil
+}
+
+func TestInfrastructureProxyAuthorization(t *testing.T) {
+	if testing.Short() {
+		t.Skip("requires PostgreSQL")
+	}
+	env := SetupTestEnvironment(t)
+	defer env.Cleanup(t)
+	tenant := env.CreateTestTenant(t, "Proxy")
+	org := env.CreateTestOrganization(t, tenant, "Proxy org")
+	user := env.CreateTestUser(t, tenant, "proxy-user", "proxy@example.test", "user")
+	env.AddUserToOrganization(t, user.ID, org, "org_admin")
+	env.LoginUser(t, user)
+	admin := env.CreateTestUser(t, tenant, "proxy-admin", "proxy-admin@example.test", "admin")
+	env.LoginUser(t, admin)
+	// Keep the real middleware and reverse proxies, without contacting infrastructure.
+	// This test must stay serial while the process-wide transport is replaced.
+	transport := &proxyTestTransport{local: http.DefaultTransport}
+	http.DefaultTransport = transport
+	defer func() { http.DefaultTransport = transport.local }()
+	for path, host := range map[string]string{"/grafana/": "grafana:3000", "/jaeger/": "jaeger:16686", "/prometheus/": "prometheus:9090", "/portainer/": "portainer:9000"} {
+		t.Run(path, func(t *testing.T) {
+			before := transport.forwarded.Load()
+			resp := env.MakeAuthenticatedRequest(t, "GET", path, &TestUser{})
+			resp.Body.Close()
+			AssertHTTPStatus(t, resp, 303)
+			for _, method := range []string{"GET", "POST"} {
+				resp := env.MakeAuthenticatedRequest(t, method, path, user)
+				resp.Body.Close()
+				AssertHTTPStatus(t, resp, 403)
+			}
+			if transport.forwarded.Load() != before {
+				t.Fatal("denied request reached upstream")
+			}
+			resp = env.MakeAuthenticatedRequest(t, "GET", path, admin)
+			resp.Body.Close()
+			AssertHTTPStatus(t, resp, http.StatusNoContent)
+			if transport.forwarded.Load() != before+1 || resp.Header.Get("X-Test-Upstream") != host {
+				t.Fatal("unexpected proxy destination or request count")
+			}
+		})
+	}
+}
