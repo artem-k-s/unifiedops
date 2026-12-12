@@ -1,0 +1,88 @@
+# Standalone pilot stack. Never overlay on the development Compose file.
+x-restricted: &restricted
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  restart: unless-stopped
+  pids_limit: 256
+  logging:
+    driver: local
+    options: {max-size: "10m", max-file: "3"}
+
+services:
+  postgres:
+    <<: *restricted
+    build:
+      context: .
+      dockerfile: Dockerfile.postgres
+    user: "70:70"
+    environment:
+      POSTGRES_DB: aidevops
+      POSTGRES_USER: aidevops
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_owner
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
+    secrets: [db_owner]
+    volumes:
+      - postgres_data_go:/var/lib/postgresql/data
+    tmpfs:
+      - /var/run/postgresql:uid=70,gid=70,mode=0770,noexec,nosuid,nodev
+      - /tmp:mode=1777,noexec,nosuid,nodev
+    healthcheck:
+      test: ["CMD-SHELL", "PGPASSWORD=$$(cat /run/secrets/db_owner) psql -X -h 127.0.0.1 -U aidevops -d aidevops -Atqc 'SELECT 1' | grep -qx 1"]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+
+  control-plane:
+    <<: *restricted
+    build:
+      context: ../control-plane-go
+    user: "65532:65532"
+    healthcheck:
+      test: ["CMD", "./control-plane", "check-ready"]
+      interval: 15s
+      start_period: 20s
+      timeout: 5s
+      retries: 3
+    depends_on:
+      postgres: {condition: service_healthy}
+    environment:
+      DATABASE_URL: postgresql://postgres:5432/aidevops?sslmode=disable
+      PGUSER: unifiedops_app
+      PRODUCTION: "true"
+      ENABLE_OTEL: "false"
+      ENABLE_TLS: "true"
+      ENABLE_MTLS: "true"
+      HTTP_PORT: "8444"
+      GRPC_PORT: "9444"
+      TLS_CA_FILE: /run/secrets/ca
+      TLS_CERT_FILE: /run/secrets/cert
+      TLS_KEY_FILE: /run/secrets/key
+      CORS_ALLOWED_ORIGINS: "${CORS_ALLOWED_ORIGINS:-}"
+    secrets: [db_app, ca, cert, key]
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        PGPASSWORD=$$(cat /run/secrets/db_app)
+        export PGPASSWORD
+        exec ./control-plane "$$@"
+      - control-plane
+    ports:
+      - "${UNIFIEDOPS_BIND_ADDRESS:-127.0.0.1}:${UNIFIEDOPS_HTTP_PORT:-8444}:8444"
+      - "${UNIFIEDOPS_BIND_ADDRESS:-127.0.0.1}:${UNIFIEDOPS_GRPC_PORT:-9444}:9444"
+
+volumes:
+  postgres_data_go:
+
+secrets:
+  db_owner:
+    file: ${PILOT_DIR:?Set PILOT_DIR}/db-owner
+  db_app:
+    file: ${PILOT_DIR:?Set PILOT_DIR}/db-app
+  ca:
+    file: ${PILOT_DIR:?Set PILOT_DIR}/ca.pem
+  cert:
+    file: ${PILOT_DIR:?Set PILOT_DIR}/server.pem
+  key:
+    file: ${PILOT_DIR:?Set PILOT_DIR}/server-key.pem

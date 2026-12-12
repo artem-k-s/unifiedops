@@ -1,4 +1,4 @@
-FROM golang:1.27-alpine AS builder
+FROM golang:1.27.5-alpine@sha256:116c17d8c68fa18fe4d06e6701246279c4640780f2b45d91282fa33b3bc8e3b1 AS builder
 
 WORKDIR /app
 
@@ -17,16 +17,16 @@ RUN --mount=type=secret,id=build_ca \
     CGO_ENABLED=0 GOOS=linux GOMAXPROCS=2 go build -mod=readonly -o /control-plane ./cmd/server
 
 # Final stage
-FROM alpine:latest
+FROM alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
 
 COPY --from=builder /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 
-WORKDIR /root/
+WORKDIR /app
 
-COPY --from=builder /control-plane .
-COPY --from=builder /app/templates ./templates
-COPY --from=builder /app/static ./static
+COPY --from=builder --chmod=0555 /control-plane .
+COPY --from=builder --chown=65532:65532 /app/templates ./templates
+COPY --from=builder --chown=65532:65532 /app/static ./static
 
-EXPOSE 8443 9443
+EXPOSE 8444 9444
 
 CMD ["./control-plane"]

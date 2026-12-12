@@ -10,7 +10,7 @@ Existing root inventory confirms README, Makefile, .gitattributes, .clinerules, 
 | UO-0255 | Test and Makefile foundation | 0251 | Existing commands preserved; module-aware check, build, integration and smoke targets verified |
 | UO-0256 | CI quality gates | 0255 | PR checks run; lint, tests, build, docs and security checks fail on real errors |
 | UO-0257 | Security regression tests | P0 tenant isolation before 0255, remaining coverage after 0255 | Tenant isolation, RBAC, agent identity and command authorization negative tests |
-| UO-0258 | Docker baseline | 0255 | Clean isolated deployment, health checks, upgrade and teardown verified |
+| UO-0258 | [Production deployment](../../go-deployment/PILOT.md) | 0256 | REVIEW · PostgreSQL 15, least privilege, encrypted off-host backup, restore and rollback on 026 |
 | UO-0259 | README and release process | 0252,0258 | Verified quickstart, actual features, changelog, version and rollback instructions |
 | UO-0260 | Skills and workflow | 0253,0255 | Implement, verify, security-review, update-docs and prepare-release skills validated |
 | UO-0261 | Baseline acceptance | all above | CI green, owner review, unresolved risks recorded, branch protection verified |
@@ -21,7 +21,7 @@ UO-0256 merged in [PR #5](https://github.com/artem-k-s/unifiedops/pull/5). UO-02
 
 The UO-0257 P0 tenant isolation package was merged in [PR #3](https://github.com/artem-k-s/unifiedops/pull/3). The package scopes organization changes, membership, and associated Settings user flows to the session tenant. [Audit](AUDIT.md) · [Security status](../../memory-bank/SECURITY.md#uo-0257-tenant-isolation)
 
-UO-0251 audit findings remain in [AUDIT.md](AUDIT.md). [UO-0257](UO-0257.md) is in REVIEW with migration 026, per-agent SPKI retirement and 90-day default organization credentials. Owner acceptance remains pending.
+UO-0251 audit findings remain in [AUDIT.md](AUDIT.md). [UO-0257](UO-0257.md) was accepted and merged in [PR #31](https://github.com/artem-k-s/unifiedops/pull/31) with migration 026. [UO-0258](https://github.com/artem-k-s/unifiedops/issues/15) requires owner review and validation of the customer backup mount before rollout.
 ## Product roadmap after foundation
 Inventory -> monitoring -> endpoint management -> remote access -> vulnerability management -> helpdesk -> secrets -> owner dashboard -> AI operations -> production readiness. Detailed scope and ordering require reconciliation with existing PRD.
 ## Definition of done
