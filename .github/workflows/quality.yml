@@ -32,6 +32,8 @@ jobs:
           cache-dependency-path: |
             control-plane-go/go.sum
             infra-agent-go/go.sum
+      - name: Validate Codex skills and local links
+        run: make check-skills
       - name: Check changed files
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}

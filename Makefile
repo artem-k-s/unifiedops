@@ -130,3 +130,8 @@ clean-certs: ## Remove test certificates
 	rm -rf control-plane-go/testdata/certs/server/*.pem
 	rm -rf control-plane-go/testdata/certs/client/*.pem
 	@echo "✅ Test certificates removed"
+
+.PHONY: check-skills
+check-skills: ## Check repository Codex skills and invalid fixtures
+	python3 .github/scripts/check-skills.py
+	python3 .github/scripts/test-skills.py

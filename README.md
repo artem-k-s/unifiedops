@@ -5,6 +5,8 @@
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 [![Go](https://img.shields.io/badge/go-1.26%2B-blue.svg)](https://go.dev/)
 UnifiedOps — платформа для управления on-premise инфраструктурой малого и среднего бизнеса. В рабочей ветке доступны каталог активов, агентская инвентаризация и импорт отчётов Trivy. [Этап проекта и карта возможностей](docs/FEATURES.md)
+[Работа с Codex](docs/engineering-foundation/CODEX.md) · [Правила проекта](AGENTS.md) · Проверка навыков через `make check-skills`.
+
 
 Для доступа через прокси Grafana, Jaeger, Prometheus и Portainer нужна глобальная роль `admin`. На открытом gRPC-соединении регистрация, heartbeat и inventory прекращают принимать истёкшую цепочку сертификатов. Новые ключи организации по умолчанию действуют 90 дней. Для индивидуального отзыва и ротации сертификатов примените миграцию 026. [Инструкция и ограничения Pilot 0.1](docs/engineering-foundation/UO-0257.md)
 
