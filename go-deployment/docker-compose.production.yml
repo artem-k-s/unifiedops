@@ -37,6 +37,9 @@ services:
     <<: *restricted
     build:
       context: ../control-plane-go
+      target: ${UNIFIEDOPS_BUILD_TARGET:-source}
+      args:
+        VERSION: ${UNIFIEDOPS_VERSION:-dev}
     user: "65532:65532"
     healthcheck:
       test: ["CMD", "./control-plane", "check-ready"]

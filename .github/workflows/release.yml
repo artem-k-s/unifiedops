@@ -1,0 +1,131 @@
+name: Release candidate
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  candidate:
+    name: Reproduce, scan and verify six builds
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.tools.outputs.version }}
+      revision: ${{ steps.tools.outputs.revision }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Resolve version and pinned builder
+        id: tools
+        run: |
+          set -euo pipefail
+          echo "revision=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          version=$(cat VERSION)
+          python3 scripts/release/manifest.py version "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          sed -n 's/^FROM golang:\([0-9.]*\)-alpine@.*/go=\1/p' control-plane-go/Dockerfile >> "$GITHUB_OUTPUT"
+      - name: Require exact version tag and successful main checks for export
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = "refs/tags/v$(cat VERSION)"
+          gh api "repos/$GITHUB_REPOSITORY/actions/workflows/quality.yml/runs?event=push&branch=main&head_sha=$GITHUB_SHA&status=success" \
+            | jq -e --arg sha "$GITHUB_SHA" 'any(.workflow_runs[]; .head_sha==$sha and .conclusion=="success")'
+          echo "RELEASE_TAG=$GITHUB_REF_NAME" >> "$GITHUB_ENV"
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        with:
+          go-version: ${{ steps.tools.outputs.go }}
+          cache-dependency-path: |
+            control-plane-go/go.sum
+            infra-agent-go/go.sum
+      - id: reproduce
+        name: Build twice from HEAD and compare the entire distribution
+        run: |
+          set -euo pipefail
+          make release-candidate
+          RELEASE_OUT="$RUNNER_TEMP/rebuild" make release-candidate
+          diff -qr "dist/v$(cat VERSION)" "$RUNNER_TEMP/rebuild"
+          RELEASE_IMAGE_TEST=1 make release-test
+      - id: scan
+        name: Scan the actual release executables and SBOM
+        run: |
+          set -euo pipefail
+          image=$(cat scripts/release/trivy-image)
+          mkdir -p "$RUNNER_TEMP/trivy"
+          scan=(docker run --rm -v "$RUNNER_TEMP/trivy:/root/.cache/trivy" -v "$PWD/dist/v$(cat VERSION):/release:ro" "$image")
+          # Filesystem mode skips Go executables. Require real package inventories
+          # from the rootfs report, even when Trivy returns 0 for an empty scan.
+          args=(--severity HIGH,CRITICAL --exit-code 1 --list-all-pkgs --format json)
+          "${scan[@]}" rootfs --scanners vuln "${args[@]}" /release > "$RUNNER_TEMP/binaries.json"
+          "${scan[@]}" sbom "${args[@]}" /release/sbom.cdx.json > "$RUNNER_TEMP/sbom.json"
+          jq -e 'any(.Results[]?; .Type == "gobinary" and (.Packages | length) > 0)' "$RUNNER_TEMP/sbom.json"
+          jq -r '.Results[]? | select(.Type == "gobinary" and (.Packages | length) > 0) |
+            .Target | split("/") | last | select(. != "sbom.cdx.json")' "$RUNNER_TEMP/binaries.json" | sort > "$RUNNER_TEMP/scanned"
+          (cd "dist/v$(cat VERSION)" && find . -maxdepth 1 -type f \
+            \( -name '*-control-plane-*' -o -name '*-infra-agent-*' \) -printf '%f\n' | sort) > "$RUNNER_TEMP/expected"
+          test "$(wc -l < "$RUNNER_TEMP/expected")" = 6
+          cat "$RUNNER_TEMP/scanned"
+          diff -u "$RUNNER_TEMP/expected" "$RUNNER_TEMP/scanned"
+      - name: Record gate results
+        if: always()
+        env:
+          RESULTS: ${{ toJSON(steps) }}
+        run: |
+          echo "$RESULTS" | jq 'map_values(.conclusion)' > "$RUNNER_TEMP/gates.json"
+          git rev-parse HEAD > "$RUNNER_TEMP/revision"
+          cp "dist/v$(cat VERSION)/SHA256SUMS" "$RUNNER_TEMP/" || exit 1
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: release-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          retention-days: 30
+          if-no-files-found: error
+          path: |
+            ${{ runner.temp }}/binaries.json
+            ${{ runner.temp }}/sbom.json
+            ${{ runner.temp }}/gates.json
+            ${{ runner.temp }}/revision
+            ${{ runner.temp }}/SHA256SUMS
+            ${{ runner.temp }}/scanned
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: windows-smoke-${{ github.run_attempt }}
+          path: dist/v${{ steps.tools.outputs.version }}/*-infra-agent-windows-amd64.exe
+          retention-days: 1
+          if-no-files-found: error
+      - name: Export candidate for independent signing
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: unsigned-unifiedops-${{ steps.tools.outputs.version }}-${{ github.sha }}
+          path: dist/v${{ steps.tools.outputs.version }}/
+          if-no-files-found: error
+          retention-days: 7
+
+  windows:
+    needs: candidate
+    runs-on: windows-2022
+    permissions: {}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: windows-smoke-${{ github.run_attempt }}
+      - name: Execute the candidate Windows agent without enrolling
+        env:
+          VERSION: ${{ needs.candidate.outputs.version }}
+          REVISION: ${{ needs.candidate.outputs.revision }}
+        shell: pwsh
+        run: |
+          $exe = Get-Item "./unifiedops-$env:VERSION-infra-agent-windows-amd64.exe"
+          Get-FileHash $exe.FullName
+          $actual = & $exe.FullName --version
+          Write-Host $actual
+          if ($LASTEXITCODE -ne 0 -or $actual -cne "$env:VERSION $env:REVISION") { throw "Agent mismatch" }
