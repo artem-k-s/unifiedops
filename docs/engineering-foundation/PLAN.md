@@ -11,10 +11,10 @@ Existing root inventory confirms README, Makefile, .gitattributes, .clinerules, 
 | UO-0256 | CI quality gates | 0255 | PR checks run; lint, tests, build, docs and security checks fail on real errors |
 | UO-0257 | Security regression tests | P0 tenant isolation before 0255, remaining coverage after 0255 | Tenant isolation, RBAC, agent identity and command authorization negative tests |
 | UO-0258 | [Production deployment](../../go-deployment/PILOT.md) | 0256 | DONE · PostgreSQL 15, least privilege, encrypted off-host backup, restore and rollback on 026 |
-| UO-0259 | [Signed releases](../releases/README.md) | 0258 | REVIEW · SemVer, six binaries, verified staging, SBOM and rollback. Offline Ed25519, reserved → installed or failed, installed-only rollback, local evidence archive |
-| UO-0260 | Skills and workflow | 0253,0255 | Implement, verify, security-review, update-docs and prepare-release skills validated |
+| UO-0259 | [Signed releases](../releases/README.md) | 0258 | DONE · SemVer, six binaries, verified staging, SBOM and rollback. Offline Ed25519, reserved → installed or failed, installed-only rollback, local evidence archive |
+| UO-0260 | [Codex workflow](CODEX.md) | 0253,0255,0256 | REVIEW · eight skills, negative fixtures, CI link checks and independent handoff |
 | UO-0261 | Baseline acceptance | all above | CI green, owner review, unresolved risks recorded, branch protection verified. ARM64 blocked until native Pi 5 smoke passes for exact release SHA |
-## Next task
+## Acceptance history
 UO-0255 was accepted and merged in [PR #4](https://github.com/artem-k-s/unifiedops/pull/4). The [Pi 5 run](https://github.com/artem-k-s/unifiedops/actions/runs/48733724604) used PostgreSQL 17.12. GitHub-hosted CI exercised the PostgreSQL 15 Compose test profile. [Test plan](../development/TEST_PLAN.md)
 
 UO-0256 merged in [PR #5](https://github.com/artem-k-s/unifiedops/pull/5). UO-0258 merged in [PR #32](https://github.com/artem-k-s/unifiedops/pull/32) after owner acceptance. [Post-merge CI](https://github.com/artem-k-s/unifiedops/actions/runs/48949397520) passed.
@@ -26,3 +26,5 @@ UO-0251 audit findings remain in [AUDIT.md](AUDIT.md). [UO-0257](UO-0257.md) was
 Inventory -> monitoring -> endpoint management -> remote access -> vulnerability management -> helpdesk -> secrets -> owner dashboard -> AI operations -> production readiness. Detailed scope and ordering require reconciliation with existing PRD.
 ## Definition of done
 Acceptance criteria met; applicable tests actually executed; security and compatibility reviewed; docs and README checked; task evidence recorded; CI green; owner acceptance. Inapplicable checks require rationale.
+
+UO-0259 accepted and merged in [#33](https://github.com/artem-k-s/unifiedops/pull/33) at c010ecc. [Post-merge CI](https://github.com/artem-k-s/unifiedops/actions/runs/49071597105) passed. ARM64 acceptance remains in #18.
