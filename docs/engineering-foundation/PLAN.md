@@ -12,7 +12,7 @@ Existing root inventory confirms README, Makefile, .gitattributes, .clinerules, 
 | UO-0257 | Security regression tests | P0 tenant isolation before 0255, remaining coverage after 0255 | Tenant isolation, RBAC, agent identity and command authorization negative tests |
 | UO-0258 | [Production deployment](../../go-deployment/PILOT.md) | 0256 | DONE · PostgreSQL 15, least privilege, encrypted off-host backup, restore and rollback on 026 |
 | UO-0259 | [Signed releases](../releases/README.md) | 0258 | DONE · SemVer, six binaries, verified staging, SBOM and rollback. Offline Ed25519, reserved → installed or failed, installed-only rollback, local evidence archive |
-| UO-0260 | [Codex workflow](CODEX.md) | 0253,0255,0256 | REVIEW · eight skills, negative fixtures, CI link checks and independent handoff |
+| UO-0260 | [Codex workflow](CODEX.md) | 0253,0255,0256 | **DONE** · owner accepted, [PR #34](https://github.com/artem-k-s/unifiedops/pull/34) merged as 680a9f6; [post-merge CI](https://github.com/artem-k-s/unifiedops/actions/runs/49073643900) 5/5; [Issue #17](https://github.com/artem-k-s/unifiedops/issues/17) closed |
 | UO-0261 | Baseline acceptance | all above | CI green, owner review, unresolved risks recorded, branch protection verified. ARM64 blocked until native Pi 5 smoke passes for exact release SHA |
 ## Acceptance history
 UO-0255 was accepted and merged in [PR #4](https://github.com/artem-k-s/unifiedops/pull/4). The [Pi 5 run](https://github.com/artem-k-s/unifiedops/actions/runs/48733724604) used PostgreSQL 17.12. GitHub-hosted CI exercised the PostgreSQL 15 Compose test profile. [Test plan](../development/TEST_PLAN.md)
@@ -22,6 +22,12 @@ UO-0256 merged in [PR #5](https://github.com/artem-k-s/unifiedops/pull/5). UO-02
 The UO-0257 P0 tenant isolation package was merged in [PR #3](https://github.com/artem-k-s/unifiedops/pull/3). The package scopes organization changes, membership, and associated Settings user flows to the session tenant. [Audit](AUDIT.md) · [Security status](../../memory-bank/SECURITY.md#uo-0257-tenant-isolation)
 
 UO-0251 audit findings remain in [AUDIT.md](AUDIT.md). [UO-0257](UO-0257.md) was accepted and merged in [PR #31](https://github.com/artem-k-s/unifiedops/pull/31) with migration 026. [UO-0258](https://github.com/artem-k-s/unifiedops/issues/15) is complete. Operational checks remain in [UO-0261](https://github.com/artem-k-s/unifiedops/issues/18) and [PILOT-11](https://github.com/artem-k-s/unifiedops/issues/29).
+## Active product work and coordination (2026-12-14)
+- **PILOT-01 · [Issue #19](https://github.com/artem-k-s/unifiedops/issues/19):** Security Discovery ACCEPTED; [architecture and owner decisions](https://github.com/artem-k-s/unifiedops/issues/19#issuecomment-7703838810) APPROVED. **PILOT-01.1 Audit Foundation authorized**, implementation/tests pending. This substage must not edit migrations, existing audit writers, middleware, API/RBAC, deployment, PLAN or Memory Bank.
+- **PILOT-02 · [Issue #20](https://github.com/artem-k-s/unifiedops/issues/20):** READY; independent inventory work may proceed only within owned paths. Docker trust-boundary changes need separate approval.
+- **Migration/ownership registry:** [026–029, sequencing, PR #12 conflict and sole shared-doc editor](../database/MIGRATION_REGISTRY.md). **Shared PLAN and Memory Bank writer: UnifiedOps | 00 — Управление проектом**, via reviewed documentation PR. Product sessions provide evidence and do not edit shared files.
+- **UO-0261 · [Issue #18](https://github.com/artem-k-s/unifiedops/issues/18):** pending; release/deployment gates remain in force.
+
 ## Product roadmap after foundation
 Inventory -> monitoring -> endpoint management -> remote access -> vulnerability management -> helpdesk -> secrets -> owner dashboard -> AI operations -> production readiness. Detailed scope and ordering require reconciliation with existing PRD.
 ## Definition of done
