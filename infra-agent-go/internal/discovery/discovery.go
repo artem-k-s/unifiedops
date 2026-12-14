@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-
 	"runtime"
 	"strings"
 )
@@ -68,12 +67,12 @@ func discoverLinuxServices(ctx context.Context) ([]Service, error) {
 	if len(units) == 0 {
 		return nil, ctx.Err()
 	}
-	// A single query avoids spawning one subprocess per service.
+	// Fetch the common case in one query. Templates do not establish instance state.
 	data, err = commandOutput(ctx, "systemctl", "list-unit-files", "--type=service", "--no-pager", "--no-legend", "--full")
 	if err != nil {
 		return nil, err
 	}
-	enabled := make(map[string]bool)
+	states := make(map[string]string)
 	for line := range strings.SplitSeq(string(data), "\n") {
 		if len(line) > maxFieldBytes*4 {
 			return nil, errIncomplete
@@ -82,10 +81,16 @@ func discoverLinuxServices(ctx context.Context) ([]Service, error) {
 		if len(fields) == 0 {
 			continue
 		}
-		if len(fields) < 2 || !strings.HasSuffix(fields[0], ".service") || len(enabled) >= maxItems || !validFields(fields[0]) {
+		if len(fields) < 2 || !strings.HasSuffix(fields[0], ".service") || len(states) >= maxItems || !validFields(fields[0], fields[1]) {
 			return nil, errIncomplete
 		}
-		enabled[fields[0]] = fields[1] == "enabled"
+		if _, duplicate := states[fields[0]]; duplicate {
+			return nil, errIncomplete
+		}
+		states[fields[0]] = fields[1]
+	}
+	if err := resolveUnitStates(ctx, units, states); err != nil {
+		return nil, err
 	}
 	services := make([]Service, 0, len(units))
 	for _, unit := range units {
@@ -93,11 +98,9 @@ func discoverLinuxServices(ctx context.Context) ([]Service, error) {
 		if !ok || strings.TrimSpace(name) == "" || unit.Active == "" || unit.Sub == "" || !validFields(name, unit.Description, unit.Active, unit.Sub) {
 			return nil, errIncomplete
 		}
-		active, known := enabled[unit.Unit]
+		active, known := unitEnabled(states[unit.Unit])
 		if !known {
-			if prefix, _, instance := strings.Cut(name, "@"); instance {
-				active = enabled[prefix+"@.service"]
-			}
+			return nil, errIncomplete
 		}
 		services = append(services, Service{Name: name, DisplayName: unit.Description, Description: unit.Description,
 			Status: mapLinuxStatus(unit.Active, unit.Sub), Enabled: active, ServiceType: "systemd"})
@@ -174,4 +177,75 @@ func mapWindowsStatus(status int) string {
 	default:
 		return "unknown"
 	}
+}
+
+// Enabled describes explicit enablement, including runtime-only enablement.
+// An unknown state cannot be represented by the existing protobuf bool.
+func unitEnabled(state string) (enabled, known bool) {
+	switch state {
+	case "enabled", "enabled-runtime":
+		return true, true
+	case "disabled", "static", "masked", "masked-runtime", "indirect", "generated", "transient", "linked", "linked-runtime":
+		return false, true
+	default:
+		return false, false
+	}
+}
+
+// Resolve missing entries (especially template instances) by exact unit ID.
+// Bound the fallback so malformed output cannot induce unbounded process fan-out.
+func resolveUnitStates(ctx context.Context, units []linuxUnit, states map[string]string) error {
+	const batchSize = 128
+	var missing []string
+	for _, u := range units {
+		if !strings.HasSuffix(u.Unit, ".service") || !validFields(u.Unit) || strings.ContainsAny(u.Unit, "*?[]\n\r") {
+			return errIncomplete
+		}
+		if _, ok := states[u.Unit]; !ok {
+			if len(missing) >= batchSize*16 {
+				return errIncomplete
+			}
+			missing = append(missing, u.Unit)
+		}
+	}
+	for len(missing) > 0 {
+		n := min(len(missing), batchSize)
+		batch := missing[:n]
+		missing = missing[n:]
+		args := append([]string{"show", "--no-pager", "--property=Id,UnitFileState", "--"}, batch...)
+		data, err := commandOutput(ctx, "systemctl", args...)
+		if err != nil {
+			return err
+		}
+		pending := make(map[string]bool, n)
+		for _, name := range batch {
+			pending[name] = true
+		}
+		for block := range strings.SplitSeq(strings.TrimSpace(string(data)), "\n\n") {
+			var id, state string
+			for line := range strings.SplitSeq(block, "\n") {
+				key, value, ok := strings.Cut(line, "=")
+				if !ok || value == "" || !validFields(value) {
+					return errIncomplete
+				}
+				switch {
+				case key == "Id" && id == "":
+					id = value
+				case key == "UnitFileState" && state == "":
+					state = value
+				default:
+					return errIncomplete
+				}
+			}
+			if !pending[id] || state == "" {
+				return errIncomplete
+			}
+			delete(pending, id)
+			states[id] = state
+		}
+		if len(pending) != 0 {
+			return errIncomplete
+		}
+	}
+	return nil
 }

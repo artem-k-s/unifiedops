@@ -51,7 +51,7 @@ func commandOutput(ctx context.Context, name string, args ...string) ([]byte, er
 	output := limitedOutput{cancel: cancel}
 	cmd.Stdout = &output
 	cmd.WaitDelay = 250 * time.Millisecond
-	err := cmd.Run()
+	err := runCollector(ctx, cmd)
 	if output.exceeded {
 		return nil, errIncomplete
 	}
