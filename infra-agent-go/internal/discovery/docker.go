@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"path/filepath"
 	"runtime"
+	"strings"
+	"unicode/utf8"
 )
 
 const maxDockerResponseBytes = 2 << 20
@@ -72,7 +74,25 @@ func DiscoverDocker(ctx context.Context, socket string) (DockerInventory, error)
 			return DockerInventory{}, err
 		}
 	}
-	if inventory.Engine.Version == "" {
+	engine := inventory.Engine
+	if !validFields(engine.Version, engine.APIVersion, engine.OS, engine.Arch) {
+		return DockerInventory{}, errIncomplete
+	}
+	for _, c := range inventory.Containers {
+		if strings.TrimSpace(c.ID) == "" ||
+			!validFields(c.ID, c.ImageID, c.ImageReference, c.State) ||
+			len(c.Names) > maxItems || !validFields(c.Names...) {
+			return DockerInventory{}, errIncomplete
+		}
+	}
+	for _, image := range inventory.Images {
+		if strings.TrimSpace(image.ID) == "" || image.Size < 0 || !validFields(image.ID) ||
+			len(image.RepoTags)+len(image.RepoDigests) > maxItems ||
+			!validFields(image.RepoTags...) || !validFields(image.RepoDigests...) {
+			return DockerInventory{}, errIncomplete
+		}
+	}
+	if strings.TrimSpace(engine.Version) == "" {
 		return DockerInventory{}, fmt.Errorf("Docker engine did not report a version")
 	}
 	return inventory, nil
@@ -98,8 +118,19 @@ func readDockerJSON(ctx context.Context, client *http.Client, path string, desti
 	if len(body) > maxDockerResponseBytes {
 		return fmt.Errorf("Docker endpoint %s exceeded the inventory response limit", path)
 	}
-	if err := json.Unmarshal(body, destination); err != nil {
-		return fmt.Errorf("decode Docker endpoint %s: %w", path, err)
+	if !utf8.Valid(body) {
+		return errIncomplete
 	}
-	return nil
+	switch out := destination.(type) {
+	case *[]DockerContainer:
+		*out, err = decodeList[DockerContainer](ctx, body)
+	case *[]DockerImage:
+		*out, err = decodeList[DockerImage](ctx, body)
+	default:
+		err = json.Unmarshal(body, destination)
+	}
+	if err != nil {
+		return errIncomplete
+	}
+	return ctx.Err()
 }

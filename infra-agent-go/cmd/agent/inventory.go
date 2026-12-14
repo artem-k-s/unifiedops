@@ -58,6 +58,9 @@ func inventorySnapshot(ctx context.Context, agentID string, sources inventorySou
 		collectors.Go(func() { report.SnmpInventory = collectSNMPInventory(ctx, sources.snmp) })
 	}
 	collectors.Wait()
+	if err := fitInventory(report); err != nil {
+		return nil, err
+	}
 	return report, nil
 }
 
@@ -66,7 +69,7 @@ func collectServiceInventory(ctx context.Context) *agentv1.ServiceInventory {
 	defer cancel()
 	services, err := discovery.DiscoverServices(ctx)
 	if err != nil {
-		log.Printf("Service inventory unavailable: %v", err)
+		log.Print("Service inventory unavailable")
 		return nil
 	}
 
@@ -77,6 +80,9 @@ func collectServiceInventory(ctx context.Context) *agentv1.ServiceInventory {
 			Type: service.ServiceType, Enabled: service.Enabled,
 		})
 	}
+	if ctx.Err() != nil {
+		return nil
+	}
 	return inventory
 }
 
@@ -85,7 +91,7 @@ func collectPackageInventory(ctx context.Context) *agentv1.PackageInventory {
 	defer cancel()
 	packages, err := discovery.DiscoverPackages(ctx)
 	if err != nil {
-		log.Printf("Package inventory unavailable: %v", err)
+		log.Print("Package inventory unavailable")
 		return nil
 	}
 
@@ -95,13 +101,16 @@ func collectPackageInventory(ctx context.Context) *agentv1.PackageInventory {
 			Name: pkg.Name, Version: pkg.Version, Architecture: pkg.Architecture, Source: pkg.Source,
 		})
 	}
+	if ctx.Err() != nil {
+		return nil
+	}
 	return inventory
 }
 
 func collectNetworkInventory(ctx context.Context) *agentv1.NetworkInventory {
 	interfaces, err := discovery.DiscoverNetworkInterfaces(ctx)
 	if err != nil {
-		log.Printf("Network interface inventory unavailable: %v", err)
+		log.Print("Network interface inventory unavailable")
 		return nil
 	}
 	inventory := &agentv1.NetworkInventory{Interfaces: make([]*agentv1.LocalNetworkInterface, 0, len(interfaces))}
@@ -110,6 +119,9 @@ func collectNetworkInventory(ctx context.Context) *agentv1.NetworkInventory {
 			Name: adapter.Name, HardwareAddress: adapter.HardwareAddress, Mtu: int32(adapter.MTU),
 			Up: adapter.Up, Addresses: adapter.Addresses,
 		})
+	}
+	if ctx.Err() != nil {
+		return nil
 	}
 	return inventory
 }

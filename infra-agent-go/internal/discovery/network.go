@@ -22,6 +22,10 @@ func DiscoverNetworkInterfaces(ctx context.Context) ([]Interface, error) {
 	if err != nil {
 		return nil, err
 	}
+	if len(adapters) > maxItems {
+		return nil, errIncomplete
+	}
+	total := 0
 	interfaces := make([]Interface, 0, len(adapters))
 	for _, adapter := range adapters {
 		if err := ctx.Err(); err != nil {
@@ -33,6 +37,10 @@ func DiscoverNetworkInterfaces(ctx context.Context) ([]Interface, error) {
 		addrs, err := adapter.Addrs()
 		if err != nil {
 			return nil, fmt.Errorf("read interface addresses: %w", err)
+		}
+		total += len(addrs)
+		if total > maxItems || !validFields(adapter.Name) {
+			return nil, errIncomplete
 		}
 		interfaces = append(interfaces, Interface{
 			Name: adapter.Name, HardwareAddress: adapter.HardwareAddr.String(), MTU: adapter.MTU,
