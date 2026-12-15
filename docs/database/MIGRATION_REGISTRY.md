@@ -1,6 +1,6 @@
 # Migration registry and concurrent ownership — 2026-12-14
 
-Scope: coordination record, **not** a schema change, migration approval, merge approval or deployment approval. Source revision: `main` `680a9f65c6709774570b79e04aa09ad6e42bbd30`.
+Scope: coordination record, **not** a schema change, migration approval, merge approval or deployment approval. Reviewed main: `81052342c6f5a949569e5491d5e2b698e192c4b5` (2026-12-15).
 
 ## Migration number allocation
 
@@ -45,8 +45,8 @@ PR #12 must be deliberately rebased or recreated on current main by its owner, w
 ## Status snapshot
 
 - **UO-0260 DONE:** owner accepted, PR [#34](https://github.com/artem-k-s/unifiedops/pull/34) merged as `680a9f65c6709774570b79e04aa09ad6e42bbd30`, [post-merge CI 49073643900](https://github.com/artem-k-s/unifiedops/actions/runs/49073643900) 5/5 successful, [Issue #17](https://github.com/artem-k-s/unifiedops/issues/17) closed completed.
-- **PILOT-01:** Security Discovery accepted and architecture approved in [owner decision](https://github.com/artem-k-s/unifiedops/issues/19#issuecomment-7703838810). **PILOT-01.1 LOCAL REVIEW (reported)**: local commit `80bdbcea4b323a7fc820a0eb08ceb971a074da09`, six new `control-plane-go/internal/audit/**` files (+590), 93% reported coverage, local unit/race/vet and independent QA APPROVE **per supplied session handoff**; SHA not found in GitHub and remote branch not published. **No exact-head GitHub CI, no owner acceptance, no merge.** Later stages not authorized.
-- **PILOT-02:** **A/B CI REVIEW** — [Draft PR #36](https://github.com/artem-k-s/unifiedops/pull/36), `423492c72cd7b35a954ffc8a956a68cb9126fef2`, 20 changed files; [exact-head CI 49325842568](https://github.com/artem-k-s/unifiedops/actions/runs/49325842568) **5/5 successful** (checked). Native Windows/systemd/real Docker and architecture/security review remain; C/D stages not authorized. Docker trust-boundary design is not approved merely by this PR.
+- **PILOT-01:** Security Discovery accepted and architecture approved in [owner decision](https://github.com/artem-k-s/unifiedops/issues/19#issuecomment-7703838810). **PILOT-01.1 DONE**: owner accepted [PR #37](https://github.com/artem-k-s/unifiedops/pull/37), HEAD `80bdbce`, merged into `81052342c6f5a949569e5491d5e2b698e192c4b5`; [post-merge CI 49602668425](https://github.com/artem-k-s/unifiedops/actions/runs/49602668425) 5/5. QA-01 Medium persistence mapping/round-trip, QA-02 Low negative reason_code, QA-03 Low JSON contract remain open. PILOT-01.2 architecture preparation only; implementation and migration 027 require separate approval.
+- **PILOT-02:** **A/B-R1 REVIEW**: [Draft PR #36](https://github.com/artem-k-s/unifiedops/pull/36), HEAD `30125a22e7816f8b7f6b8dc5a68202d6d76aeb78`, [CI 49331059090](https://github.com/artem-k-s/unifiedops/actions/runs/49331059090) success. Independent acceptance of corrections and native evidence pending; C/D, merge and automatic rebase not authorized.
 - **UO-0261:** **QA BLOCKED (reported)**, pending independent baseline acceptance: `main` branch `protected=false` verified, incomplete privileged-operation audit, ARM64 release SHA mismatch, open PILOT-01, real NAS/DR/RPO-RTO/signed-pair evidence and owner sign-off pending. Baseline reported QA tests (60 PASS, 1 SKIP, independent enrollment PASS) do not clear operational gates.
 - **PR #12:** open, non-mergeable, old conflicting migration 026; must be dealt with separately.
 - **Production deployment and public releases:** prohibited.
