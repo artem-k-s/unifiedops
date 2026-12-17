@@ -88,6 +88,18 @@ psql aidevops_legacy -c "INSERT INTO agents (tenant_id, organization_id, hostnam
     SELECT retire_agent_key(tenant_id, organization_id, id, enrollment_public_key_sha256, NULL)
     FROM agents WHERE hostname='rotation-smoke';
     DELETE FROM agents WHERE hostname='rotation-smoke';"
+# The previous snapshot already contains revocation data. Never replay 027.
+migration027=go-deployment/configs/migrations/027_audit_persistence.sql
+psql aidevops_legacy -f - <"$migration027"
+if psql aidevops_legacy -f - <"$migration027" >"$work_dir/replay.log" 2>&1; then
+    echo 'Repeated migration accepted' >&2
+    exit 1
+fi
+grep -q 'Expected PostgreSQL 15 schema 026' "$work_dir/replay.log"
+psql aidevops_legacy -c "INSERT INTO audit_events(schema_version,event_id,occurred_at,correlation_id,
+    operation_id,actor_type,target_type,action,result,reason_code,source,metadata)
+    VALUES (1,gen_random_uuid(),now(),gen_random_uuid(),gen_random_uuid(),'unknown',
+        'session','auth.login','denied','invalid_credentials','web','{\"method\":\"password\"}')"
 archive="$work_dir/upgrade.pgdump"
 bash go-deployment/ops/postgres-snapshot.sh backup aidevops_legacy "$archive"
 bash go-deployment/ops/postgres-snapshot.sh restore aidevops_recovery "$archive"
@@ -107,18 +119,42 @@ schema_query="SELECT table_name || '.' || column_name || ':' || data_type
     ORDER BY table_name, ordinal_position"
 for database in aidevops aidevops_legacy aidevops_recovery; do
     expect_sql "$database" f "SELECT has_function_privilege('public','public.retire_agent_key(uuid,uuid,uuid,text,text)','EXECUTE')"
+    expect_sql "$database" t "SELECT to_regprocedure('public.cleanup_old_audit_logs(integer)') IS NULL
+        AND NOT EXISTS (SELECT FROM pg_constraint WHERE contype='f'
+            AND conrelid IN ('audit_log'::regclass,'audit_events'::regclass))"
+    # Restore omits ACLs. Reapply the same runtime policy before comparing grants.
+    psql "$database" -f - <go-deployment/ops/pilot-role.sql
+    {
+        "${compose[@]}" exec -T postgres pg_dump -U aidevops -s -d "$database" \
+            -t public.audit_log -t public.audit_events -t public.audit_outbox |
+            sed -E '/^\\(un)?restrict /d'
+        psql "$database" -Atc "SELECT pg_get_functiondef(oid),pg_get_userbyid(proowner),proacl
+            FROM pg_proc WHERE oid='public.enqueue_audit_event()'::regprocedure"
+    } >"$work_dir/$database.audit"
+    if [[ $database == aidevops_legacy ]]; then
+        diff -u "$work_dir/aidevops.audit" "$work_dir/$database.audit"
+    fi
     psql "$database" -Atc "$schema_query" | sort > "$work_dir/$database.schema"
     grep -q '^trivy_host_scans\.' "$work_dir/$database.schema"
 done
+# PG15 reparses varchar IN lists with element casts instead of a single
+# array cast on restore. Normalize only those casts, retaining every value.
+for database in aidevops aidevops_recovery; do
+    sed -E "/CHECK /{s/\(ARRAY(\[[^]]*\])\)::text\[\]/ARRAY\1/g;s/\(('[^']*'::character varying)\)::text/\1/g;}" \
+        "$work_dir/$database.audit" >"$work_dir/$database.normalized"
+done
+diff -u "$work_dir/aidevops.normalized" "$work_dir/aidevops_recovery.normalized"
 diff -u "$work_dir/aidevops.schema" "$work_dir/aidevops_legacy.schema"
 diff -u "$work_dir/aidevops_legacy.schema" "$work_dir/aidevops_recovery.schema"
 expect_sql aidevops_recovery 1 "SELECT count(*) FROM organizations WHERE slug = 'upgrade-smoke'"
+expect_sql aidevops_recovery 1 "SELECT count(*) FROM audit_events JOIN audit_outbox USING(event_id)
+    WHERE actor_type='unknown' AND actor_id IS NULL AND tenant_id IS NULL AND state='pending'"
 expect_sql aidevops_recovery 0 'SELECT count(*) FROM sessions'
 expect_sql aidevops_recovery 1 "SELECT count(*) FROM revoked_agent_keys WHERE spki_sha256=repeat('a',64)"
 psql aidevops_recovery -c "INSERT INTO agents (tenant_id, organization_id, hostname, platform, enrollment_public_key_sha256)
     SELECT tenant_id, id, 'retired-retry', 'linux', repeat('a',64) FROM organizations WHERE slug='upgrade-smoke'"
 expect_sql aidevops_recovery 0 "SELECT count(*) FROM agents WHERE hostname='retired-retry'"
-printf '%s\n' 'Upgrade 012–026, snapshot, restored fixture and restart: PASS'
+printf '%s\n' 'Upgrade 012–027, snapshot, restored fixture and restart: PASS'
 
 export UNIFIEDOPS_GRAFANA_PASSWORD
 UNIFIEDOPS_GRAFANA_PASSWORD=$(openssl rand -hex 32)
