@@ -56,5 +56,26 @@ case ${1:-} in
         stopped
         db <configs/migrations/026_agent_credentials.sql
         ;;
-    *) fail 'Usage: pilot.sh compose ... | role | rotate-app | migrate-026' ;;
+    migrate-027)
+        stopped
+        migration=configs/migrations/027_audit_persistence.sql
+        [[ -s $migration ]] || fail 'Missing migration 027 in this kit'
+        db -Atqc "SELECT current_setting('server_version_num')::int / 10000 = 15
+          AND to_regclass('public.service_restart_requests') IS NOT NULL
+          AND to_regclass('public.revoked_agent_keys') IS NOT NULL
+          AND to_regprocedure('public.cleanup_old_audit_logs(integer)') IS NOT NULL
+          AND to_regclass('public.audit_events') IS NULL
+          AND to_regclass('public.audit_outbox') IS NULL" | grep -qx t ||
+            fail 'Expected PostgreSQL 15 at schema 026 (027 already applied or unexpected schema)'
+        bash ops/pilot-backup.sh backup
+        stopped
+        # Both SQL files are standalone transactions. Join at their boundary so
+        # a failed role check also rolls back the DDL. Never stream a partial script.
+        ddl=$(cat "$migration")
+        policy=$(cat ops/pilot-role.sql)
+        [[ $ddl == *$'\nCOMMIT;' && $policy == *$'\nBEGIN;\n'* && $policy == *$'\nCOMMIT;' ]] ||
+            fail 'Unexpected transaction boundaries'
+        db <<<"${ddl%COMMIT;}${policy#*$'\nBEGIN;'}"
+        ;;
+    *) fail 'Usage: pilot.sh compose ... | role | rotate-app | migrate-026 | migrate-027' ;;
 esac

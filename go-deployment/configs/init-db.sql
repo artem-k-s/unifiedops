@@ -678,9 +678,9 @@ CREATE TABLE IF NOT EXISTS audit_log (
     status VARCHAR(50),
     message TEXT,
     error_details TEXT,
-    agent_id UUID REFERENCES agents(id) ON DELETE SET NULL,
-    tenant_id UUID REFERENCES tenants(id) ON DELETE CASCADE,
-    user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+    agent_id UUID,
+    tenant_id UUID,
+    user_id UUID,
     request_id VARCHAR(100),
     duration_ms INTEGER,
     metadata JSONB,
@@ -699,16 +699,80 @@ CREATE INDEX IF NOT EXISTS idx_audit_agent ON audit_log(agent_id, timestamp DESC
 CREATE INDEX IF NOT EXISTS idx_audit_resource ON audit_log(resource_type, resource_id, timestamp DESC);
 CREATE INDEX IF NOT EXISTS idx_audit_status ON audit_log(status, timestamp DESC);
 
-CREATE OR REPLACE FUNCTION cleanup_old_audit_logs(retention_days INTEGER DEFAULT 30)
-RETURNS INTEGER LANGUAGE plpgsql AS $$
-DECLARE
-    deleted_count INTEGER;
+BEGIN;
+-- Audit v1. Keep this block identical in init-db.sql and migration 027.
+-- Identity is a historical snapshot. No live tenant/user/agent dependencies.
+CREATE TABLE public.audit_events (
+    schema_version smallint NOT NULL CHECK (schema_version = 1),
+    event_id uuid PRIMARY KEY,
+    occurred_at timestamptz NOT NULL CHECK (isfinite(occurred_at) AND occurred_at > '0001-01-01 00:00:00+00'),
+    correlation_id uuid NOT NULL,
+    operation_id uuid NOT NULL,
+    actor_type varchar(32) NOT NULL,
+    actor_id uuid,
+    tenant_id uuid,
+    organization_id uuid,
+    target_type varchar(50) NOT NULL,
+    target_id uuid,
+    action varchar(100) NOT NULL,
+    result varchar(16) NOT NULL,
+    reason_code varchar(64),
+    source varchar(32) NOT NULL CHECK (source IN ('web','rest')),
+    metadata jsonb NOT NULL CHECK (jsonb_typeof(metadata)='object' AND octet_length(metadata::text)<=256),
+    request_id varchar(100),
+    persisted_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+    CONSTRAINT audit_v4_ids CHECK (
+        event_id::text ~ '^.{14}4...-[89ab]' AND correlation_id::text ~ '^.{14}4...-[89ab]'
+        AND operation_id::text ~ '^.{14}4...-[89ab]' AND event_id <> correlation_id
+        AND event_id <> operation_id AND correlation_id <> operation_id),
+    CONSTRAINT audit_identity CHECK (
+        NOT (ARRAY[actor_id,tenant_id,organization_id,target_id] @> ARRAY['00000000-0000-0000-0000-000000000000'::uuid])
+        AND ((actor_type='user' AND actor_id IS NOT NULL AND tenant_id IS NOT NULL AND target_id IS NOT NULL)
+          OR (actor_type='unknown' AND action='auth.login' AND result<>'success'
+              AND actor_id IS NULL AND tenant_id IS NULL AND organization_id IS NULL AND target_id IS NULL))),
+    CONSTRAINT audit_outcome CHECK (
+        (result IN ('attempt','success') AND reason_code IS NULL)
+        OR (reason_code IS NOT NULL AND (
+            (result='denied' AND (reason_code='forbidden' OR (action='auth.login' AND reason_code='invalid_credentials')))
+            OR (result IN ('failed','unknown') AND reason_code='internal_error')))),
+    CONSTRAINT audit_action CHECK (
+        (action='auth.login' AND target_type='session' AND metadata='{"method":"password"}')
+        OR (action='user.role_change' AND target_type='user'
+            AND metadata IN ('{"role":"admin"}','{"role":"operator"}','{"role":"viewer"}'))
+        OR (action='agent.approve' AND target_type='agent' AND metadata='{}'))
+);
+CREATE INDEX audit_events_tenant_time ON public.audit_events (tenant_id, occurred_at DESC, event_id);
+
+-- No delivered state or ACK until independent delivery verification exists.
+CREATE TABLE public.audit_outbox (
+    event_id uuid PRIMARY KEY REFERENCES public.audit_events(event_id) ON DELETE RESTRICT,
+    state varchar(16) NOT NULL DEFAULT 'pending' CHECK (state IN ('pending','leased','retry')),
+    attempts integer NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+    next_attempt_at timestamptz NOT NULL DEFAULT clock_timestamp() CHECK (isfinite(next_attempt_at)),
+    lease_id uuid,
+    lease_until timestamptz,
+    CHECK ((state='leased' AND lease_id IS NOT NULL AND lease_until IS NOT NULL AND isfinite(lease_until))
+        OR (state<>'leased' AND lease_id IS NULL AND lease_until IS NULL))
+);
+CREATE INDEX audit_outbox_schedule ON public.audit_outbox (state, next_attempt_at);
+
+-- Column grants suffice. The invoker can supply only event_id to the queue.
+-- A duplicate event fails with 23505; never turn a conflicting retry into success.
+CREATE FUNCTION public.enqueue_audit_event() RETURNS trigger
+LANGUAGE plpgsql SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $$
 BEGIN
-    DELETE FROM audit_log WHERE timestamp < NOW() - make_interval(days => retention_days);
-    GET DIAGNOSTICS deleted_count = ROW_COUNT;
-    RETURN deleted_count;
-END;
-$$;
+    INSERT INTO public.audit_outbox(event_id) VALUES (NEW.event_id);
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Missing mandatory audit outbox row';
+    END IF;
+    RETURN NEW;
+END $$;
+CREATE TRIGGER enqueue_audit_event AFTER INSERT ON public.audit_events
+    FOR EACH ROW EXECUTE FUNCTION public.enqueue_audit_event();
+REVOKE ALL ON public.audit_events, public.audit_outbox FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.enqueue_audit_event() FROM PUBLIC;
+-- End audit v1.
+COMMIT;
 
 -- Insert default tenant
 INSERT INTO tenants (id, name, slug, status)
