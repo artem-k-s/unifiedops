@@ -31,6 +31,14 @@ func TestLoginLimitAndRequestSize(t *testing.T) {
 	if response.Code != http.StatusTooManyRequests || response.Header().Get("Retry-After") == "" {
 		t.Fatalf("expected the same IP to share a limit across ports and receive Retry-After, got %d", response.Code)
 	}
+	spoofed := httptest.NewRequest(http.MethodPost, "/login", nil)
+	spoofed.RemoteAddr = "[2001:db8::1]:5678"
+	spoofed.Header.Set("X-Forwarded-For", "192.0.2.2")
+	response = httptest.NewRecorder()
+	router.ServeHTTP(response, spoofed)
+	if response.Code != http.StatusTooManyRequests {
+		t.Fatalf("untrusted X-Forwarded-For bypassed the login limit, got %d", response.Code)
+	}
 	if response := send("/api/v1/auth/login", "", "[2001:db8::1]:5678"); response.Code != http.StatusGone {
 		t.Fatalf("retired login route returned %d", response.Code)
 	}
