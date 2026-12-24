@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"runtime"
 	"strings"
 )
@@ -216,12 +217,46 @@ func validServiceID(id string) bool {
 	return ok && name != "" && validFields(id) && !strings.ContainsAny(id, "*?[] \t\n\r/")
 }
 
+// systemctl quotes individual Names elements and doubles backslashes.
+// Undo only that layer: a unit escape such as \x2d is part of the ID.
+func decodeUnitNames(value string) (map[string]bool, error) {
+	if !validFields(value) {
+		return nil, errIncomplete
+	}
+	names := make(map[string]bool)
+	for name := range strings.SplitSeq(value, " ") {
+		if strings.HasPrefix(name, `"`) {
+			var ok bool
+			name, ok = strings.CutSuffix(name[1:], `"`)
+			if !ok || strings.Contains(strings.ReplaceAll(name, `\\`, ""), `\`) {
+				return nil, errIncomplete
+			}
+			name = strings.ReplaceAll(name, `\\`, `\`)
+		}
+		if !validServiceID(name) || len(name) > 255 || names[name] {
+			return nil, errIncomplete
+		}
+		for _, c := range name {
+			if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || strings.ContainsRune(`:-_.@\`, c)) {
+				return nil, errIncomplete
+			}
+		}
+		names[name] = true
+	}
+	return names, nil
+}
+
 // Resolve missing entries (especially template instances) by exact unit ID.
 // Bound the fallback so malformed output cannot induce unbounded process fan-out.
 func resolveUnitStates(ctx context.Context, units []linuxUnit, states map[string]string) error {
 	const batchSize = 128
 	var missing []string
-	responded := make(map[string]bool)
+	type unitResponse struct {
+		state string
+		names map[string]bool
+	}
+	responses := make(map[string]unitResponse)
+	owners := make(map[string]string)
 	for _, u := range units {
 		if !validServiceID(u.Unit) {
 			return errIncomplete
@@ -242,10 +277,8 @@ func resolveUnitStates(ctx context.Context, units []linuxUnit, states map[string
 		if err != nil {
 			return err
 		}
-		pending := make(map[string]bool, n)
-		for _, name := range batch {
-			pending[name] = true
-		}
+		counts := make(map[string]int, n)
+		remaining := n
 		for block := range strings.SplitSeq(strings.TrimRight(string(data), "\n"), "\n\n") {
 			if err := ctx.Err(); err != nil {
 				return err
@@ -267,41 +300,42 @@ func resolveUnitStates(ctx context.Context, units []linuxUnit, states map[string
 					return errIncomplete
 				}
 			}
-			if _, known := unitEnabled(state); !known || !validServiceID(id) || responded[id] {
+			if _, known := unitEnabled(state); !known || !validServiceID(id) || remaining == 0 {
 				return errIncomplete
 			}
-			// show may return the canonical Id for an alias. Require explicit
-			// membership in Names and a unique requested alias in this batch.
-			requested := id
-			if names != "" {
-				foundID := false
-				for _, name := range strings.Fields(names) {
-					if !validServiceID(name) {
-						return errIncomplete
-					}
-					if name == id {
-						foundID = true
-					} else if !pending[id] && pending[name] && states[name] == "alias" {
-						if requested != id {
-							return errIncomplete
-						}
-						requested = name
-					}
-				}
-				if !foundID {
+			remaining--
+			if names == "" {
+				names = id
+			}
+			members, err := decodeUnitNames(names)
+			if err != nil || !members[id] {
+				return errIncomplete
+			}
+			if previous, ok := responses[id]; ok {
+				if previous.state != state || !maps.Equal(previous.names, members) {
 					return errIncomplete
 				}
+			} else {
+				for name := range members {
+					if owners[name] != "" {
+						return errIncomplete
+					}
+					owners[name] = id
+				}
+				responses[id] = unitResponse{state, members}
 			}
-			if !pending[requested] {
+			counts[id]++
+		}
+		// show emits one block per argument, even for aliases sharing an Id.
+		// Match by membership and multiplicity, independent of output order.
+		for _, name := range batch {
+			id := owners[name]
+			if counts[id] == 0 || (name != id && states[name] != "alias") {
 				return errIncomplete
 			}
-			responded[id] = true
-			delete(pending, requested)
-			states[requested] = state
-		}
-		if len(pending) != 0 {
-			return errIncomplete
+			counts[id]--
+			states[name] = responses[id].state
 		}
 	}
-	return nil
+	return ctx.Err()
 }
