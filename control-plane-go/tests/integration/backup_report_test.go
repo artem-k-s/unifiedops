@@ -89,6 +89,12 @@ func TestBackupReportStates(t *testing.T) {
 		if status, _ := env.readBackupReport(t, denied); status != http.StatusForbidden {
 			t.Fatalf("%s read backup state, status %d", denied.Username, status)
 		}
+		// The HTML page is the same surface and must be closed by the same guard.
+		page := env.MakeAuthenticatedRequest(t, http.MethodGet, "/reports/backup", denied)
+		page.Body.Close()
+		if page.StatusCode != http.StatusForbidden {
+			t.Fatalf("%s opened the backup page, status %d", denied.Username, page.StatusCode)
+		}
 	}
 
 	// 1. Not configured: the report must say so instead of showing a healthy zero.

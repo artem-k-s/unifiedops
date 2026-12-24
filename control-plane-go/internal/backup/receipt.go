@@ -173,7 +173,16 @@ func readBounded(path string) ([]byte, error) {
 	if !opened.Mode().IsRegular() || opened.Size() > maxReceiptBytes {
 		return nil, errNotRegular
 	}
-	return io.ReadAll(io.LimitReader(file, maxReceiptBytes+1))
+	// The file can still grow between Stat and the read, so the limit is enforced
+	// on the bytes actually returned rather than only on the size metadata.
+	raw, err := io.ReadAll(io.LimitReader(file, maxReceiptBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(raw) > maxReceiptBytes {
+		return nil, errNotRegular
+	}
+	return raw, nil
 }
 
 // parse reads exactly "<epoch-seconds> <archive-name>" and rejects anything else,
