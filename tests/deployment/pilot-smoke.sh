@@ -108,6 +108,9 @@ STUB
     before=$(sql aidevops "$history")
     [[ -n $before ]]
     reject pilot migrate-027
+    # 029 must refuse to run before 027: audit tables and the 027 schema are its precondition.
+    reject pilot migrate-029
+    grep -q 'Expected PostgreSQL 15 at schema 027' "$work/negative.log"
     # Deliberate role drift fails after DDL, before commit.
     sql aidevops "CREATE ROLE unifiedops_app LOGIN; GRANT pg_read_all_data TO unifiedops_app"
     PATH="$work/bin:$PATH" reject pilot migrate-027
@@ -130,6 +133,18 @@ STUB
     [[ $(sql recovery_026 "$history") == "$before" ]]
     sql recovery_026 "SELECT to_regclass('audit_events') IS NULL AND to_regclass('revoked_agent_keys') IS NOT NULL" | grep -qx t
     echo 'Upgrade 026 to 027, rollback on role drift, pre-upgrade restore and immutable history: PASS'
+    # 029 only adds nullable delivery columns and one partial index. Applied data,
+    # the audited history and the revoked-key list must be untouched by it.
+    PATH="$work/bin:$PATH" pilot migrate-029
+    sql aidevops "SELECT count(*) FROM information_schema.columns
+        WHERE table_schema='public' AND table_name='service_restart_requests'
+          AND column_name IN ('delivered_at','completed_at','outcome')" | grep -qx 3
+    sql aidevops "SELECT to_regclass('public.idx_service_restart_delivery') IS NOT NULL" | grep -qx t
+    PATH="$work/bin:$PATH" reject pilot migrate-029
+    grep -q 'Expected PostgreSQL 15 at schema 027' "$work/negative.log"
+    [[ $(sql aidevops "$history") == "$before" ]]
+    sql aidevops "SELECT count(*) FROM revoked_agent_keys WHERE spki_sha256=repeat('c',64)" | grep -qx 1
+    echo 'Upgrade 027 to 029 additive delivery columns without touching history: PASS'
     exit 0
 fi
 stack up -d --wait --build postgres
