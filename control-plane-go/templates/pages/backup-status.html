@@ -72,11 +72,11 @@
                         </li>
                         <li class="d-flex justify-content-between py-1">
                             <span>Archive present now</span>
-                            <span class="badge" :class="report && report.backup.archive_present ? 'bg-success' : 'bg-secondary'" x-text="report && report.backup.archive_present ? 'present' : 'not checked'"></span>
+                            <span class="badge" :class="archiveBadgeClass" x-text="archiveBadgeText"></span>
                         </li>
                         <li class="d-flex justify-content-between py-1">
                             <span>Integrity verified now (needs keys the platform does not hold)</span>
-                            <span class="badge bg-secondary">not verified</span>
+                            <span class="badge" :class="report && report.backup.integrity_verified_now ? 'bg-success' : 'bg-secondary'" x-text="report && report.backup.integrity_verified_now ? 'verified' : 'not verified'"></span>
                         </li>
                         <li class="d-flex justify-content-between py-1">
                             <span>Full restore into a recovery database</span>
@@ -125,6 +125,25 @@ function backupStatus() {
                 return 'text-secondary';
             }
             return this.report.backup.overdue ? 'text-danger' : 'text-success';
+        },
+        // A missing archive is "absent", not "not checked": the check ran and failed.
+        get archiveBadgeText() {
+            if (!this.report) {
+                return '';
+            }
+            if (this.report.backup.reason === 'archive_missing') {
+                return 'absent';
+            }
+            return this.report.backup.archive_present ? 'present' : 'not checked';
+        },
+        get archiveBadgeClass() {
+            if (!this.report) {
+                return 'bg-secondary';
+            }
+            if (this.report.backup.reason === 'archive_missing') {
+                return 'bg-danger';
+            }
+            return this.report.backup.archive_present ? 'bg-success' : 'bg-secondary';
         },
         missingText() {
             const reason = this.report ? this.report.backup.reason : '';

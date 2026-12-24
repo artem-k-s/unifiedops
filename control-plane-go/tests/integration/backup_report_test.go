@@ -85,7 +85,12 @@ func TestBackupReportStates(t *testing.T) {
 	org := env.CreateTestOrganization(t, tenant, "Backup Org")
 	env.AddUserToOrganization(t, orgAdmin.ID, org, "org_admin")
 	env.LoginUser(t, orgAdmin)
-	for _, denied := range []*TestUser{viewer, operator, orgAdmin} {
+	// An organization-level super_admin is still not the deployment administrator:
+	// the guard reads users.role only and must ignore user_organizations entirely.
+	orgSuper := env.CreateTestUser(t, tenant, "backup-org-super", "backup-org-super@example.test", "viewer")
+	env.AddUserToOrganization(t, orgSuper.ID, org, "super_admin")
+	env.LoginUser(t, orgSuper)
+	for _, denied := range []*TestUser{viewer, operator, orgAdmin, orgSuper} {
 		if status, _ := env.readBackupReport(t, denied); status != http.StatusForbidden {
 			t.Fatalf("%s read backup state, status %d", denied.Username, status)
 		}
@@ -163,6 +168,9 @@ func TestBackupReportStates(t *testing.T) {
 	if status != http.StatusOK || gone.Backup.Available || gone.Backup.Reason != "archive_missing" {
 		t.Fatalf("missing archive: status %d, %+v", status, gone.Backup)
 	}
+	if gone.Backup.Overdue {
+		t.Fatalf("missing archive reported as overdue as well: %+v", gone.Backup)
+	}
 	if gone.Backup.ArchivePresent {
 		t.Fatal("archive claimed present after removal")
 	}
@@ -189,8 +197,8 @@ func TestBackupReportStates(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer anonymous.Body.Close()
-	if anonymous.StatusCode == http.StatusOK {
-		t.Fatalf("anonymous request received backup state")
+	if anonymous.StatusCode != http.StatusUnauthorized && anonymous.StatusCode != http.StatusSeeOther {
+		t.Fatalf("anonymous status %d, want 401 or a login redirect", anonymous.StatusCode)
 	}
 
 	// The configured filesystem path must never be serialised into the response.

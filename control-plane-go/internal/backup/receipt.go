@@ -133,6 +133,10 @@ func Read(receiptPath, archiveDir string) Status {
 		if err != nil || !archiveInfo.Mode().IsRegular() {
 			status.Available = false
 			status.Reason = ReasonArchiveAbsent
+			// Nothing here is current any more: a missing archive must not also
+			// report an age-based alarm, or consumers see available=false with
+			// overdue=true and cannot tell what to act on.
+			status.Overdue = false
 			return status
 		}
 		size := archiveInfo.Size()
@@ -169,6 +173,12 @@ func readBounded(path string) ([]byte, error) {
 	opened, err := file.Stat()
 	if err != nil {
 		return nil, err
+	}
+	// Lstat then Open is not atomic: the path can be swapped for a symlink in
+	// between, and fstat would then describe the target. Requiring the descriptor
+	// to be the same file that Lstat saw closes that window.
+	if !os.SameFile(info, opened) {
+		return nil, errNotRegular
 	}
 	if !opened.Mode().IsRegular() || opened.Size() > maxReceiptBytes {
 		return nil, errNotRegular

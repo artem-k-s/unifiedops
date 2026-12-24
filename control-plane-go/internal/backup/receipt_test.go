@@ -104,6 +104,9 @@ func TestReadArchiveGoneOrClockSkew(t *testing.T) {
 	if status.Available || status.Reason != ReasonArchiveAbsent {
 		t.Fatalf("missing archive accepted: %+v", status)
 	}
+	if status.Overdue {
+		t.Fatalf("missing archive must not also report overdue: %+v", status)
+	}
 	if status.ArchivePresent || status.IntegrityVerifiedNow {
 		t.Fatal("archive claimed present or verified without a file")
 	}
