@@ -92,6 +92,45 @@ esac`
 			t.Errorf("accepted invalid show response %q", response)
 		}
 	}
+	const fsck = `systemd-fsck@dev-disk-by\x2duuid-1234\x2dABCD.service`
+	const quoted = `"systemd-fsck@dev-disk-by\\x2duuid-1234\\x2dABCD.service"`
+	t.Setenv("UNITS", fsck+" loaded inactive dead")
+	show := func(names string) string {
+		return "Id=" + fsck + "\nNames=" + names + "\nUnitFileState=static"
+	}
+	t.Setenv("SHOW", show(quoted))
+	if got, err := DiscoverServices(t.Context()); err != nil || len(got) != 1 || got[0].Name != strings.TrimSuffix(fsck, ".service") {
+		t.Fatalf("escaped instance: %v %v", got, err)
+	}
+	for _, bad := range []string{
+		quoted[1:], quoted[:len(quoted)-1], quoted + "extra.service", quoted + " " + quoted,
+		quoted + ` "bad\n.service"`, quoted + ` bad".service`, quoted + ` 'bad.service'`,
+		quoted + " " + strings.Repeat("x", maxFieldBytes) + ".service",
+	} {
+		t.Setenv("SHOW", show(bad))
+		if got, err := DiscoverServices(t.Context()); err == nil || got != nil {
+			t.Errorf("accepted malformed Names (%d bytes)", len(bad))
+		}
+	}
+
+	t.Setenv("UNITS", "a.service loaded active running\nb.service loaded active running")
+	t.Setenv("FILES", "a.service alias\nb.service alias")
+	both := strings.Replace(alias, "Names=", "Names=b.service ", 1)
+	reordered := strings.Replace(alias, "a.service", "a.service b.service", 1)
+	t.Setenv("SHOW", both+"\n\n"+reordered)
+	if got, err := DiscoverServices(t.Context()); err != nil || len(got) != 2 || !got[0].Enabled || !got[1].Enabled {
+		t.Fatalf("shared canonical ID: %v %v", got, err)
+	}
+	for _, response := range []string{
+		both, both + "\n\n" + both + "\n\n" + both, alias + "\n\n" + alias,
+		both + "\n\n" + strings.ReplaceAll(both, "real.service", "other.service"),
+		both + "\n\n" + strings.Replace(both, "enabled-runtime", "disabled", 1),
+	} {
+		t.Setenv("SHOW", response)
+		if got, err := DiscoverServices(t.Context()); err == nil || got != nil {
+			t.Errorf("accepted inconsistent alias responses %q", response)
+		}
+	}
 	t.Setenv("SHOW", "wait")
 	deadline, stop := context.WithTimeout(t.Context(), 200*time.Millisecond)
 	defer stop()
@@ -100,6 +139,9 @@ esac`
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
+	if err := resolveUnitStates(ctx, []linuxUnit{{Unit: fsck}}, map[string]string{}); !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled resolution: %v", err)
+	}
 	if _, err := DiscoverServices(ctx); err == nil {
 		t.Fatal("ignored cancellation")
 	}
