@@ -1,0 +1,165 @@
+package integration
+
+import (
+	"encoding/json"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strconv"
+	"testing"
+	"time"
+)
+
+type backupReportResponse struct {
+	Backup struct {
+		Configured       bool       `json:"configured"`
+		Available        bool       `json:"available"`
+		CompletedAt      *time.Time `json:"completed_at"`
+		AgeSeconds       *int64     `json:"age_seconds"`
+		Overdue          bool       `json:"overdue"`
+		OverdueAfterSecs int64      `json:"overdue_after_seconds"`
+		Archive          string     `json:"archive"`
+		ArchiveSizeBytes *int64     `json:"archive_size_bytes"`
+		IntegrityVerify  bool       `json:"integrity_verified"`
+		FullRestore      bool       `json:"full_restore_verified"`
+		Reason           string     `json:"reason"`
+		Note             string     `json:"note"`
+	} `json:"backup"`
+	Scope struct {
+		InstallationWide bool     `json:"installation_wide"`
+		PerOrganization  bool     `json:"per_organization"`
+		Covered          []string `json:"covered"`
+		NotCovered       []string `json:"not_covered"`
+	} `json:"scope"`
+}
+
+const backupArchiveName = "unifiedops-20260101T030405Z-abcdef12.pgdump.gpg"
+
+func (env *TestEnvironment) readBackupReport(t *testing.T, user *TestUser) (int, backupReportResponse) {
+	t.Helper()
+	resp := env.MakeAuthenticatedRequest(t, http.MethodGet, "/api/v1/reports/backup", user)
+	defer resp.Body.Close()
+	var report backupReportResponse
+	if resp.StatusCode == http.StatusOK {
+		if err := json.NewDecoder(resp.Body).Decode(&report); err != nil {
+			t.Fatalf("decode backup report: %v", err)
+		}
+	}
+	return resp.StatusCode, report
+}
+
+// TestBackupReportStates covers the four states a manager must be able to tell
+// apart: not configured, receipt missing, verified and current, verified but
+// overdue. None of them may look healthy when data is absent.
+func TestBackupReportStates(t *testing.T) {
+	env := SetupTestEnvironment(t)
+	defer env.Cleanup(t)
+	tenant := env.CreateTestTenant(t, "Backup Tenant")
+	viewer := env.CreateTestUser(t, tenant, "backup-viewer", "backup-viewer@example.test", "viewer")
+	admin := env.CreateTestUser(t, tenant, "backup-admin", "backup-admin@example.test", "admin")
+	env.LoginUser(t, viewer)
+	env.LoginUser(t, admin)
+
+	dir := t.TempDir()
+	archives := filepath.Join(dir, "copies")
+	if err := os.Mkdir(archives, 0700); err != nil {
+		t.Fatal(err)
+	}
+	receipt := filepath.Join(dir, "last-backup")
+
+	// 1. Not configured: the report must say so instead of showing a healthy zero.
+	t.Setenv("UNIFIEDOPS_BACKUP_RECEIPT_FILE", "")
+	t.Setenv("UNIFIEDOPS_BACKUP_ARCHIVE_DIR", "")
+	status, notConfigured := env.readBackupReport(t, viewer)
+	if status != http.StatusOK {
+		t.Fatalf("not configured status %d", status)
+	}
+	if notConfigured.Backup.Configured || notConfigured.Backup.Available || notConfigured.Backup.Reason != "not_configured" {
+		t.Fatalf("not configured: %+v", notConfigured.Backup)
+	}
+
+	// 2. Configured but the receipt is absent.
+	t.Setenv("UNIFIEDOPS_BACKUP_RECEIPT_FILE", receipt)
+	t.Setenv("UNIFIEDOPS_BACKUP_ARCHIVE_DIR", archives)
+	status, missing := env.readBackupReport(t, viewer)
+	if status != http.StatusOK || missing.Backup.Available || missing.Backup.Reason != "receipt_missing" {
+		t.Fatalf("missing receipt: status %d, %+v", status, missing.Backup)
+	}
+
+	// 3. A current, verified archive.
+	if err := os.WriteFile(filepath.Join(archives, backupArchiveName), make([]byte, 4096), 0600); err != nil {
+		t.Fatal(err)
+	}
+	stamp := time.Now().Add(-2 * time.Hour).Unix()
+	if err := os.WriteFile(receipt, []byte(itoa(stamp)+" "+backupArchiveName+"\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	status, current := env.readBackupReport(t, admin)
+	if status != http.StatusOK {
+		t.Fatalf("current status %d", status)
+	}
+	if !current.Backup.Configured || !current.Backup.Available || current.Backup.Overdue {
+		t.Fatalf("current backup: %+v", current.Backup)
+	}
+	if !current.Backup.IntegrityVerify {
+		t.Fatal("integrity verification not reported")
+	}
+	// A verified archive must never be presented as a verified site restore.
+	if current.Backup.FullRestore {
+		t.Fatal("full restore inferred from the backup receipt")
+	}
+	if current.Backup.ArchiveSizeBytes == nil || *current.Backup.ArchiveSizeBytes != 4096 {
+		t.Fatalf("archive size: %+v", current.Backup.ArchiveSizeBytes)
+	}
+	if current.Backup.OverdueAfterSecs != 90000 {
+		t.Fatalf("overdue threshold: %d", current.Backup.OverdueAfterSecs)
+	}
+	if !current.Scope.InstallationWide || current.Scope.PerOrganization {
+		t.Fatalf("scope: %+v", current.Scope)
+	}
+	if len(current.Scope.Covered) == 0 || len(current.Scope.NotCovered) == 0 {
+		t.Fatalf("coverage lists missing: %+v", current.Scope)
+	}
+
+	// 4. The archive named by the receipt disappears: no longer proof of anything.
+	if err := os.Remove(filepath.Join(archives, backupArchiveName)); err != nil {
+		t.Fatal(err)
+	}
+	status, gone := env.readBackupReport(t, viewer)
+	if status != http.StatusOK || gone.Backup.Available || gone.Backup.Reason != "archive_missing" {
+		t.Fatalf("missing archive: status %d, %+v", status, gone.Backup)
+	}
+	if gone.Backup.IntegrityVerify {
+		t.Fatal("integrity verified without an archive")
+	}
+
+	// A stale receipt is reported as overdue, not as current.
+	if err := os.WriteFile(filepath.Join(archives, backupArchiveName), make([]byte, 16), 0600); err != nil {
+		t.Fatal(err)
+	}
+	old := time.Now().Add(-30 * time.Hour).Unix()
+	if err := os.WriteFile(receipt, []byte(itoa(old)+" "+backupArchiveName+"\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	status, overdue := env.readBackupReport(t, viewer)
+	if status != http.StatusOK || !overdue.Backup.Available || !overdue.Backup.Overdue {
+		t.Fatalf("overdue backup: status %d, %+v", status, overdue.Backup)
+	}
+
+	// Anonymous callers get no installation state.
+	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	}}
+	anonymous, err := client.Get(env.Server.URL + "/api/v1/reports/backup")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer anonymous.Body.Close()
+	if anonymous.StatusCode == http.StatusOK {
+		t.Fatalf("anonymous request received backup state")
+	}
+}
+
+func itoa(v int64) string {
+	return strconv.FormatInt(v, 10)
+}
