@@ -27,9 +27,12 @@ reject_payload() (
     target=$1
     expected_message=$2
     export payload="$work/invalid.sql"
+    # The child bash runs the packaging script, so the substitution target must be
+    # exported: a shell-local variable is unbound there and set -u aborts the run.
+    export SUBSTITUTE_TARGET="$target"
     # shellcheck disable=SC2317  # Called by the child Bash process.
     git() {
-        if [[ $1 == show && $2 == *:"$target" ]]; then
+        if [[ $1 == show && $2 == *:"$SUBSTITUTE_TARGET" ]]; then
             cat "$payload"
         else
             command git "$@"
