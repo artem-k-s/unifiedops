@@ -38,13 +38,16 @@ func discoverPackages(ctx context.Context) ([]Package, error) {
 			return nil, fmt.Errorf("resolve %s: %w", query.command, err)
 		}
 		foundManager = true
-		output, err := exec.CommandContext(ctx, path, query.args...).Output()
+		output, err := commandOutput(ctx, path, query.args...)
 		if err != nil {
 			return nil, fmt.Errorf("query %s: %w", query.command, err)
 		}
 		installed, err := query.parse(string(output))
 		if err != nil {
 			return nil, err
+		}
+		if len(installed) > maxItems-len(packages) {
+			return nil, errIncomplete
 		}
 		packages = append(packages, installed...)
 	}
@@ -53,9 +56,12 @@ func discoverPackages(ctx context.Context) ([]Package, error) {
 	case err == nil:
 		defer apk.Close()
 		foundManager = true
-		installed, err := parseAPK(apk)
+		installed, err := parseAPKContext(ctx, apk)
 		if err != nil {
 			return nil, err
+		}
+		if len(installed) > maxItems-len(packages) {
+			return nil, errIncomplete
 		}
 		packages = append(packages, installed...)
 	case !errors.Is(err, os.ErrNotExist):
@@ -73,14 +79,22 @@ func parseDPKG(output string) ([]Package, error) {
 		if line == "" {
 			continue
 		}
-		fields := strings.Split(line, "\t")
-		if len(fields) != 4 {
+		fields := strings.SplitN(line, "\t", 5)
+		if len(fields) != 4 || !validFields(fields...) {
 			return nil, errors.New("unexpected dpkg-query record format")
 		}
-		if fields[0] == "installed" {
+		switch fields[0] {
+		case "not-installed", "config-files", "half-installed", "unpacked", "half-configured", "triggers-awaited", "triggers-pending":
+			continue
+		case "installed":
+			if fields[1] == "" || fields[2] == "" || fields[3] == "" || len(packages) >= maxItems {
+				return nil, errIncomplete
+			}
 			packages = append(packages, Package{
 				Name: fields[1], Version: fields[2], Architecture: fields[3], Source: "dpkg",
 			})
+		default:
+			return nil, errIncomplete
 		}
 	}
 	return packages, nil
@@ -92,16 +106,22 @@ func parseRPM(output string) ([]Package, error) {
 		if line == "" {
 			continue
 		}
-		fields := strings.Split(line, "\t")
-		if len(fields) != 4 {
+		fields := strings.SplitN(line, "\t", 5)
+		if len(fields) != 4 || !validFields(fields...) {
 			return nil, errors.New("unexpected rpm record format")
 		}
 		name, epoch, version, architecture := fields[0], fields[1], fields[2], fields[3]
 		if name == "gpg-pubkey" {
 			continue
 		}
+		if name == "" || version == "" || architecture == "" || len(packages) >= maxItems {
+			return nil, errIncomplete
+		}
 		if epoch != "" && epoch != "0" && epoch != "(none)" {
 			version = epoch + ":" + version
+			if !validFields(version) {
+				return nil, errIncomplete
+			}
 		}
 		packages = append(packages, Package{
 			Name: name, Version: version, Architecture: architecture, Source: "rpm",

@@ -17,6 +17,8 @@ import (
 )
 
 type inventorySources struct {
+	// Owned by the serial reporting loop. Only updated after collectors.Wait().
+	omissions    map[string]uint64
 	dockerSocket string
 	vmware       *discovery.VMwareCollector
 	snmp         *discovery.SNMPCollector
@@ -58,6 +60,9 @@ func inventorySnapshot(ctx context.Context, agentID string, sources inventorySou
 		collectors.Go(func() { report.SnmpInventory = collectSNMPInventory(ctx, sources.snmp) })
 	}
 	collectors.Wait()
+	if err := sources.fitInventory(report); err != nil {
+		return nil, err
+	}
 	return report, nil
 }
 
@@ -66,7 +71,6 @@ func collectServiceInventory(ctx context.Context) *agentv1.ServiceInventory {
 	defer cancel()
 	services, err := discovery.DiscoverServices(ctx)
 	if err != nil {
-		log.Printf("Service inventory unavailable: %v", err)
 		return nil
 	}
 
@@ -77,6 +81,9 @@ func collectServiceInventory(ctx context.Context) *agentv1.ServiceInventory {
 			Type: service.ServiceType, Enabled: service.Enabled,
 		})
 	}
+	if ctx.Err() != nil {
+		return nil
+	}
 	return inventory
 }
 
@@ -85,7 +92,6 @@ func collectPackageInventory(ctx context.Context) *agentv1.PackageInventory {
 	defer cancel()
 	packages, err := discovery.DiscoverPackages(ctx)
 	if err != nil {
-		log.Printf("Package inventory unavailable: %v", err)
 		return nil
 	}
 
@@ -95,13 +101,15 @@ func collectPackageInventory(ctx context.Context) *agentv1.PackageInventory {
 			Name: pkg.Name, Version: pkg.Version, Architecture: pkg.Architecture, Source: pkg.Source,
 		})
 	}
+	if ctx.Err() != nil {
+		return nil
+	}
 	return inventory
 }
 
 func collectNetworkInventory(ctx context.Context) *agentv1.NetworkInventory {
 	interfaces, err := discovery.DiscoverNetworkInterfaces(ctx)
 	if err != nil {
-		log.Printf("Network interface inventory unavailable: %v", err)
 		return nil
 	}
 	inventory := &agentv1.NetworkInventory{Interfaces: make([]*agentv1.LocalNetworkInterface, 0, len(interfaces))}
@@ -111,10 +119,14 @@ func collectNetworkInventory(ctx context.Context) *agentv1.NetworkInventory {
 			Up: adapter.Up, Addresses: adapter.Addresses,
 		})
 	}
+	if ctx.Err() != nil {
+		return nil
+	}
 	return inventory
 }
 
 func runInventory(ctx context.Context, conn *client.GRPCClient, agentID string, interval time.Duration, sources inventorySources) {
+	sources.omissions = make(map[string]uint64)
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	for {
