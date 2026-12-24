@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"runtime"
 	"strings"
 )
@@ -31,6 +32,7 @@ func DiscoverServices(ctx context.Context) ([]Service, error) {
 
 type linuxUnit struct {
 	Unit        string
+	Load        string
 	Active      string
 	Sub         string
 	Description string
@@ -50,20 +52,41 @@ func discoverLinuxServices(ctx context.Context) ([]Service, error) {
 				if len(line) > maxFieldBytes*4 {
 					return nil, errIncomplete
 				}
-				fields := strings.Fields(strings.TrimPrefix(strings.TrimSpace(line), "●"))
+				fields := strings.Fields(line)
 				if len(fields) == 0 {
 					continue
+				}
+				if fields[0] == "*" || fields[0] == "●" {
+					fields = fields[1:]
 				}
 				if len(fields) < 4 || len(units) >= maxItems {
 					return nil, errIncomplete
 				}
-				units = append(units, linuxUnit{fields[0], fields[2], fields[3], strings.Join(fields[4:], " ")})
+				units = append(units, linuxUnit{fields[0], fields[1], fields[2], fields[3], strings.Join(fields[4:], " ")})
 			}
 		}
 	}
 	if err != nil {
 		return nil, err
 	}
+	// list-units --all includes references to absent dependencies.
+	// Validate before filtering so malformed or duplicate rows cannot disappear.
+	seen := make(map[string]bool, len(units))
+	present := units[:0]
+	for _, u := range units {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		if !validServiceID(u.Unit) || seen[u.Unit] || u.Load == "" || u.Active == "" || u.Sub == "" ||
+			!validFields(u.Load, u.Active, u.Sub, u.Description) {
+			return nil, errIncomplete
+		}
+		seen[u.Unit] = true
+		if u.Load != "not-found" {
+			present = append(present, u)
+		}
+	}
+	units = present
 	if len(units) == 0 {
 		return nil, ctx.Err()
 	}
@@ -94,10 +117,7 @@ func discoverLinuxServices(ctx context.Context) ([]Service, error) {
 	}
 	services := make([]Service, 0, len(units))
 	for _, unit := range units {
-		name, ok := strings.CutSuffix(unit.Unit, ".service")
-		if !ok || strings.TrimSpace(name) == "" || unit.Active == "" || unit.Sub == "" || !validFields(name, unit.Description, unit.Active, unit.Sub) {
-			return nil, errIncomplete
-		}
+		name := strings.TrimSuffix(unit.Unit, ".service")
 		active, known := unitEnabled(states[unit.Unit])
 		if !known {
 			return nil, errIncomplete
@@ -192,16 +212,56 @@ func unitEnabled(state string) (enabled, known bool) {
 	}
 }
 
+func validServiceID(id string) bool {
+	name, ok := strings.CutSuffix(id, ".service")
+	return ok && name != "" && validFields(id) && !strings.ContainsAny(id, "*?[] \t\n\r/")
+}
+
+// systemctl quotes individual Names elements and doubles backslashes.
+// Undo only that layer: a unit escape such as \x2d is part of the ID.
+func decodeUnitNames(value string) (map[string]bool, error) {
+	if !validFields(value) {
+		return nil, errIncomplete
+	}
+	names := make(map[string]bool)
+	for name := range strings.SplitSeq(value, " ") {
+		if strings.HasPrefix(name, `"`) {
+			var ok bool
+			name, ok = strings.CutSuffix(name[1:], `"`)
+			if !ok || strings.Contains(strings.ReplaceAll(name, `\\`, ""), `\`) {
+				return nil, errIncomplete
+			}
+			name = strings.ReplaceAll(name, `\\`, `\`)
+		}
+		if !validServiceID(name) || len(name) > 255 || names[name] {
+			return nil, errIncomplete
+		}
+		for _, c := range name {
+			if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || strings.ContainsRune(`:-_.@\`, c)) {
+				return nil, errIncomplete
+			}
+		}
+		names[name] = true
+	}
+	return names, nil
+}
+
 // Resolve missing entries (especially template instances) by exact unit ID.
 // Bound the fallback so malformed output cannot induce unbounded process fan-out.
 func resolveUnitStates(ctx context.Context, units []linuxUnit, states map[string]string) error {
 	const batchSize = 128
 	var missing []string
+	type unitResponse struct {
+		state string
+		names map[string]bool
+	}
+	responses := make(map[string]unitResponse)
+	owners := make(map[string]string)
 	for _, u := range units {
-		if !strings.HasSuffix(u.Unit, ".service") || !validFields(u.Unit) || strings.ContainsAny(u.Unit, "*?[]\n\r") {
+		if !validServiceID(u.Unit) {
 			return errIncomplete
 		}
-		if _, ok := states[u.Unit]; !ok {
+		if state, ok := states[u.Unit]; !ok || state == "alias" {
 			if len(missing) >= batchSize*16 {
 				return errIncomplete
 			}
@@ -212,17 +272,18 @@ func resolveUnitStates(ctx context.Context, units []linuxUnit, states map[string
 		n := min(len(missing), batchSize)
 		batch := missing[:n]
 		missing = missing[n:]
-		args := append([]string{"show", "--no-pager", "--property=Id,UnitFileState", "--"}, batch...)
+		args := append([]string{"show", "--no-pager", "--property=Id,Names,UnitFileState", "--"}, batch...)
 		data, err := commandOutput(ctx, "systemctl", args...)
 		if err != nil {
 			return err
 		}
-		pending := make(map[string]bool, n)
-		for _, name := range batch {
-			pending[name] = true
-		}
-		for block := range strings.SplitSeq(strings.TrimSpace(string(data)), "\n\n") {
-			var id, state string
+		counts := make(map[string]int, n)
+		remaining := n
+		for block := range strings.SplitSeq(strings.TrimRight(string(data), "\n"), "\n\n") {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			var id, names, state string
 			for line := range strings.SplitSeq(block, "\n") {
 				key, value, ok := strings.Cut(line, "=")
 				if !ok || value == "" || !validFields(value) {
@@ -231,21 +292,50 @@ func resolveUnitStates(ctx context.Context, units []linuxUnit, states map[string
 				switch {
 				case key == "Id" && id == "":
 					id = value
+				case key == "Names" && names == "":
+					names = value
 				case key == "UnitFileState" && state == "":
 					state = value
 				default:
 					return errIncomplete
 				}
 			}
-			if !pending[id] || state == "" {
+			if _, known := unitEnabled(state); !known || !validServiceID(id) || remaining == 0 {
 				return errIncomplete
 			}
-			delete(pending, id)
-			states[id] = state
+			remaining--
+			if names == "" {
+				names = id
+			}
+			members, err := decodeUnitNames(names)
+			if err != nil || !members[id] {
+				return errIncomplete
+			}
+			if previous, ok := responses[id]; ok {
+				if previous.state != state || !maps.Equal(previous.names, members) {
+					return errIncomplete
+				}
+			} else {
+				for name := range members {
+					if owners[name] != "" {
+						return errIncomplete
+					}
+					owners[name] = id
+				}
+				responses[id] = unitResponse{state, members}
+			}
+			counts[id]++
 		}
-		if len(pending) != 0 {
-			return errIncomplete
+		// show emits one block per argument, even for aliases sharing an Id.
+		// Match by membership and multiplicity, independent of output order.
+		for _, name := range batch {
+			id := owners[name]
+			if counts[id] == 0 || (name != id && states[name] != "alias") {
+				return errIncomplete
+			}
+			counts[id]--
+			states[name] = responses[id].state
 		}
 	}
-	return nil
+	return ctx.Err()
 }
