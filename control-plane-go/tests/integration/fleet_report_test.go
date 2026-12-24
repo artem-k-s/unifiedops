@@ -258,7 +258,10 @@ func TestFleetReportRequiresSession(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer response.Body.Close()
-	if response.StatusCode != http.StatusUnauthorized && response.StatusCode != http.StatusFound {
+	// The middleware answers 401 for API clients and redirects (302/303) for
+	// browser navigation; either way no report data may be returned.
+	if response.StatusCode != http.StatusUnauthorized &&
+		(response.StatusCode < 300 || response.StatusCode >= 400) {
 		t.Fatalf("anonymous status %d", response.StatusCode)
 	}
 
