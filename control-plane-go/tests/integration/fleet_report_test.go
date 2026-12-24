@@ -21,6 +21,7 @@ type fleetReportResponse struct {
 		Online       int  `json:"online"`
 		Offline      int  `json:"offline"`
 		Pending      int  `json:"pending"`
+		Other        int  `json:"other"`
 		Servers      int  `json:"servers"`
 		Workstations int  `json:"workstations"`
 		Undetermined int  `json:"undetermined"`
@@ -165,6 +166,10 @@ func TestFleetReportScopeAndEmptyStates(t *testing.T) {
 	}
 	if all.Devices.Total != 3 || all.Devices.Online != 1 || all.Devices.Offline != 1 || all.Devices.Pending != 1 {
 		t.Fatalf("devices: %+v", all.Devices)
+	}
+	// States must account for every device, with no silent remainder.
+	if sum := all.Devices.Online + all.Devices.Offline + all.Devices.Pending + all.Devices.Other; sum != all.Devices.Total {
+		t.Fatalf("device states do not add up: %+v", all.Devices)
 	}
 	if all.Devices.Servers != 2 || all.Devices.Workstations != 1 || all.Devices.Undetermined != 0 {
 		t.Fatalf("device classes: %+v", all.Devices)

@@ -2,6 +2,7 @@ package database
 
 import (
 	"context"
+	"fmt"
 	"time"
 )
 
@@ -43,6 +44,7 @@ type FleetDevices struct {
 	Online       int  `json:"online"`
 	Offline      int  `json:"offline"`
 	Pending      int  `json:"pending"`
+	Other        int  `json:"other"`
 	Servers      int  `json:"servers"`
 	Workstations int  `json:"workstations"`
 	Undetermined int  `json:"undetermined"`
@@ -105,6 +107,7 @@ const fleetDeviceQuery = `
 		count(*) FILTER (WHERE status = 'active'
 			AND (last_heartbeat IS NULL OR last_heartbeat < statement_timestamp() - interval '2 minutes')),
 		count(*) FILTER (WHERE status = 'pending'),
+		count(*) FILTER (WHERE status NOT IN ('active', 'pending')),
 		count(*) FILTER (WHERE lower(coalesce(os_name, '')) LIKE '%server%'
 			OR lower(coalesce(platform, '')) = 'linux'),
 		count(*) FILTER (WHERE lower(coalesce(platform, '')) = 'windows'
@@ -210,11 +213,16 @@ func (db *Database) GetFleetReport(ctx context.Context, tenantID string, organiz
 	var servers, workstations int
 	if err := db.Pool.QueryRow(ctx, fleetDeviceQuery, organizationID, tenantID, viewerID).Scan(
 		&report.Devices.Total, &report.Devices.Online, &report.Devices.Offline, &report.Devices.Pending,
-		&servers, &workstations,
+		&report.Devices.Other, &servers, &workstations,
 		&report.Inventory.Fresh, &report.Inventory.Stale, &report.Inventory.Missing,
 		&report.Inventory.NewestAt,
 	); err != nil {
 		return FleetReport{}, err
+	}
+	// Every device must land in exactly one state bucket; a silent remainder would
+	// make the manager summary add up to less than the total.
+	if sum := report.Devices.Online + report.Devices.Offline + report.Devices.Pending + report.Devices.Other; sum != report.Devices.Total {
+		return FleetReport{}, fmt.Errorf("fleet report: device states sum to %d, total is %d", sum, report.Devices.Total)
 	}
 	report.Devices.Servers = servers
 	report.Devices.Workstations = workstations

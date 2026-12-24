@@ -72,6 +72,10 @@
                                 <tr><td>Servers</td><td class="text-end" x-text="report ? report.devices.servers : 0"></td></tr>
                                 <tr><td>Workstations</td><td class="text-end" x-text="report ? report.devices.workstations : 0"></td></tr>
                                 <tr><td>Undetermined</td><td class="text-end" x-text="report ? report.devices.undetermined : 0"></td></tr>
+                                <tr x-show="report && report.devices.other > 0">
+                                    <td>Other state</td>
+                                    <td class="text-end text-warning" x-text="report ? report.devices.other : 0"></td>
+                                </tr>
                             </tbody>
                         </table>
                         <a class="btn btn-sm btn-outline-primary mt-3" href="/agents">Open devices</a>
