@@ -73,7 +73,7 @@ psql aidevops_legacy -c "INSERT INTO organizations (tenant_id, name, slug)
 expect_sql aidevops_legacy t "SELECT to_regclass('public.trivy_host_scans') IS NULL"
 psql aidevops_legacy -c "INSERT INTO api_keys (tenant_id, organization_id, key, name)
     SELECT tenant_id, id, gen_random_uuid()::text, 'legacy-no-expiry' FROM organizations WHERE slug='upgrade-smoke'"
-for migration in go-deployment/configs/migrations/0{13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,29}_*.sql; do
+for migration in go-deployment/configs/migrations/0{13,14,15,16,17,18,19,20,21,22,23,24,25,26}_*.sql; do
     psql aidevops_legacy -f - < "$migration" > "$work_dir/migration.log" 2>&1 || {
         cat "$work_dir/migration.log" >&2
         exit 1
@@ -96,6 +96,12 @@ if psql aidevops_legacy -f - <"$migration027" >"$work_dir/replay.log" 2>&1; then
     exit 1
 fi
 grep -q 'Expected PostgreSQL 15 schema 026' "$work_dir/replay.log"
+psql aidevops_legacy -f - <go-deployment/configs/migrations/029_service_restart_delivery.sql \
+    >>"$work_dir/migration.log" 2>&1 || {
+    cat "$work_dir/migration.log" >&2
+    exit 1
+}
+printf 'Applied %s\n' '029_service_restart_delivery.sql'
 psql aidevops_legacy -c "INSERT INTO audit_events(schema_version,event_id,occurred_at,correlation_id,
     operation_id,actor_type,target_type,action,result,reason_code,source,metadata)
     VALUES (1,gen_random_uuid(),now(),gen_random_uuid(),gen_random_uuid(),'unknown',
@@ -154,7 +160,7 @@ expect_sql aidevops_recovery 1 "SELECT count(*) FROM revoked_agent_keys WHERE sp
 psql aidevops_recovery -c "INSERT INTO agents (tenant_id, organization_id, hostname, platform, enrollment_public_key_sha256)
     SELECT tenant_id, id, 'retired-retry', 'linux', repeat('a',64) FROM organizations WHERE slug='upgrade-smoke'"
 expect_sql aidevops_recovery 0 "SELECT count(*) FROM agents WHERE hostname='retired-retry'"
-printf '%s\n' 'Upgrade 012–027, snapshot, restored fixture and restart: PASS'
+printf '%s\n' 'Upgrade 012–029, snapshot, restored fixture and restart: PASS'
 
 export UNIFIEDOPS_GRAFANA_PASSWORD
 UNIFIEDOPS_GRAFANA_PASSWORD=$(openssl rand -hex 32)
