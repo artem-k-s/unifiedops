@@ -24,24 +24,79 @@ func TestServiceEnumeration(t *testing.T) {
 	script := `#!/bin/sh
 case "$1" in
 list-units) printf '%s\n' "$UNITS";;
-list-unit-files) echo "a.service enabled enabled";;
+list-unit-files) printf '%s\n' "$FILES";;
+show) if [ "$SHOW" = wait ]; then exec /bin/sleep 5; fi
+      printf '%s\n' "$SHOW";;
 *) exit 1;;
 esac`
 	if err := os.WriteFile(filepath.Join(dir, "systemctl"), []byte(script), 0700); err != nil {
 		t.Fatal(err)
 	}
+	t.Setenv("FILES", "a.service enabled enabled")
 	for _, bad := range []string{"null", "a.service loaded active running A\nbroken", `[{"unit":"a.service"},{}]`} {
 		t.Setenv("UNITS", bad)
 		if got, err := DiscoverServices(t.Context()); err == nil || got != nil {
 			t.Errorf("accepted incomplete list: %d", len(got))
 		}
 	}
-	for _, good := range []string{`[{"unit":"a.service","active":"active","sub":"running"}]`, "a.service loaded active running A"} {
+	for _, good := range []string{`[{"unit":"a.service","load":"loaded","active":"active","sub":"running"}]`, "a.service loaded active running A"} {
 		t.Setenv("UNITS", good)
 		got, err := DiscoverServices(t.Context())
 		if err != nil || len(got) != 1 || !got[0].Enabled {
 			t.Errorf("complete list: %v %v", got, err)
 		}
+	}
+	for _, units := range []string{
+		`[{"unit":"auditd.service","load":"not-found","active":"inactive","sub":"dead"},{"unit":"a.service","load":"loaded","active":"active","sub":"running"}]`,
+		"* connman.service not-found inactive dead\n● NetworkManager.service not-found inactive dead\n* a.service loaded active running",
+	} {
+		t.Setenv("UNITS", units)
+		got, err := DiscoverServices(t.Context())
+		if err != nil || len(got) != 1 || got[0].Name != "a" || !got[0].Enabled {
+			t.Fatalf("mixed inventory: %v %v", got, err)
+		}
+	}
+	t.Setenv("UNITS", "● missing.service not-found inactive dead")
+	if got, err := DiscoverServices(t.Context()); err != nil || len(got) != 0 {
+		t.Fatalf("only absent units: %v %v", got, err)
+	}
+	for _, bad := range []string{
+		`[{"unit":"a.service","active":"active","sub":"running"}]`,
+		"* invalid not-found inactive dead", "● bad.service not-found inactive",
+		"a.service loaded active running\na.service not-found inactive dead",
+	} {
+		t.Setenv("UNITS", bad)
+		if got, err := DiscoverServices(t.Context()); err == nil || got != nil {
+			t.Errorf("accepted malformed units %q", bad)
+		}
+	}
+
+	t.Setenv("UNITS", "a.service loaded active running\nworker@one.service loaded inactive dead")
+	t.Setenv("FILES", "a.service alias\nworker@.service enabled")
+	const alias = "Id=real.service\nNames=real.service a.service\nUnitFileState=enabled-runtime"
+	const instance = "Id=worker@one.service\nUnitFileState=disabled"
+	t.Setenv("SHOW", instance+"\n\n"+alias)
+	got, err := DiscoverServices(t.Context())
+	if err != nil || len(got) != 2 || !got[0].Enabled || got[1].Enabled {
+		t.Fatalf("alias and instance: %v %v", got, err)
+	}
+	for _, response := range []string{
+		"", instance, alias + "\n\n" + alias, alias + "\nUnitFileState=disabled",
+		"Id=real.service\nUnitFileState=enabled",
+		"Id=real.service\nNames=real.service other.service\nUnitFileState=enabled",
+		"Id=a.service\nUnitFileState=", "Id=a.service\nUnitFileState=alias",
+		"Id=a.service\nUnitFileState=unknown", alias + "\nNames=a.service",
+	} {
+		t.Setenv("SHOW", instance+"\n\n"+response)
+		if got, err := DiscoverServices(t.Context()); err == nil || got != nil {
+			t.Errorf("accepted invalid show response %q", response)
+		}
+	}
+	t.Setenv("SHOW", "wait")
+	deadline, stop := context.WithTimeout(t.Context(), 200*time.Millisecond)
+	defer stop()
+	if got, err := DiscoverServices(deadline); !errors.Is(err, context.DeadlineExceeded) || got != nil {
+		t.Fatalf("show deadline: %v %v", got, err)
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
