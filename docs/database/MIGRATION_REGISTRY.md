@@ -10,13 +10,15 @@ Scope: coordination record, **not** a schema change, migration approval, merge a
 | 026 | MERGED · IMMUTABLE | UO-0257 | `026_agent_credentials.sql`; existing SPKI revocation and key expiry |
 | 027 | MERGED · IMMUTABLE | PILOT-01 / Security | `027_audit_persistence.sql`; audit v1 (`audit_events`, `audit_outbox`), forward-only after 026 |
 | 028 | RESERVED · CONDITIONAL | PILOT-02 / Product | Inventory schema **only if** existing schema is insufficient |
-| 029 | RESERVED · BLOCKED | PR #12 / Service Restart Delivery | Rename obsolete `026_service_restart_delivery.sql` to `029_service_restart_delivery.sql` in a separately approved rebased PR |
+| 029 | IN PROGRESS | PR #12 / Service Restart Delivery | Renamed `026_service_restart_delivery.sql` → `029_service_restart_delivery.sql`; branch `work/pr12-rebase-029` rebased onto main `cb1f91a`, conflicts resolved 2026-12-24 |
 
 `027_audit_persistence.sql` is merged into main (see Status snapshot) and is forward-only with pinned bytes; do not edit it after application. Numbers 028 and 029 remain reserved and no file with those numbers exists in reviewed main. Do not edit the merged 026 migration, reuse the number, or silently change its historical application semantics.
 
 ## Confirmed PR #12 conflict
 
-[PR #12](https://github.com/artem-k-s/unifiedops/pull/12) is open, based on an outdated commit and reported non-mergeable. It adds `026_service_restart_delivery.sql`, colliding with merged `026_agent_credentials.sql`; also changes `go-deployment/configs/init-db.sql`, `tests/deployment/postgres15-smoke.sh`, API/protobuf, Control Plane and Agent paths. Its historical green CI is **not** evidence for current main.
+[PR #12](https://github.com/artem-k-s/unifiedops/pull/12) is open, based on an outdated commit and reported non-mergeable. It adds `026_service_restart_delivery.sql` (renamed to `029_service_restart_delivery.sql`), colliding with merged `026_agent_credentials.sql`; also changes `go-deployment/configs/init-db.sql`, `tests/deployment/postgres15-smoke.sh`, API/protobuf, Control Plane and Agent paths. Its historical green CI is **not** evidence for current main.
+
+**2026-12-24 Rebase in progress:** Branch `work/pr12-rebase-029` created from main `cb1f91a`. Migration file renamed 026→029. All four merge conflicts resolved (README.md, init-db.sql, postgres15-smoke.sh, enrollment_test.go). Draft PR pending CI verification.
 
 PR #12 must be deliberately rebased or recreated on current main by its owner, with duplicate 026 eliminated, 029 considered only when sequencing is resolved, and all affected contracts/security tests rerun. No automatic merge or trust-boundary change is authorized.
 

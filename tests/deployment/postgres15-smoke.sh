@@ -73,7 +73,7 @@ psql aidevops_legacy -c "INSERT INTO organizations (tenant_id, name, slug)
 expect_sql aidevops_legacy t "SELECT to_regclass('public.trivy_host_scans') IS NULL"
 psql aidevops_legacy -c "INSERT INTO api_keys (tenant_id, organization_id, key, name)
     SELECT tenant_id, id, gen_random_uuid()::text, 'legacy-no-expiry' FROM organizations WHERE slug='upgrade-smoke'"
-for migration in go-deployment/configs/migrations/0{13,14,15,16,17,18,19,20,21,22,23,24,25,26}_*.sql; do
+for migration in go-deployment/configs/migrations/0{13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,29}_*.sql; do
     psql aidevops_legacy -f - < "$migration" > "$work_dir/migration.log" 2>&1 || {
         cat "$work_dir/migration.log" >&2
         exit 1
