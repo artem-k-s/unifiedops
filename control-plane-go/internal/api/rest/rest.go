@@ -86,6 +86,9 @@ func (api *API) RegisterRoutes(r chi.Router) {
 		r.Get("/security/images", api.webImageSecurity)
 		r.Get("/security/fixes", api.webTrivyFixes)
 		r.Get("/reports/fleet", api.webFleetReport)
+		// One backup protects the whole installation, so only a deployment
+		// administrator may read it; a tenant user must not see platform state.
+		r.With(api.authService.RequireRole(auth.RoleAdmin)).Get("/reports/backup", api.webBackupReport)
 		r.With(api.requireAgentRead).Get("/agents/{id}", api.webAgentDetail)
 		r.With(api.requireAgentRead).Get("/agents/{id}/inventory", api.webAgentInventory)
 		r.Get("/metrics", api.webMetrics)
@@ -173,6 +176,7 @@ func (api *API) RegisterRoutes(r chi.Router) {
 			// Agents (all authenticated users can view)
 			r.Get("/agents", api.listAgents)
 			r.Get("/reports/fleet", api.getFleetReport)
+			r.With(api.authService.RequireRole(auth.RoleAdmin)).Get("/reports/backup", api.getBackupReport)
 			r.Get("/assets", api.listAssets)
 			r.Get("/assets/{assetId}", api.getAssetDetail)
 			r.Get("/assets/{assetId}/software", api.getImageSoftware)

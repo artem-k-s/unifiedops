@@ -1,0 +1,205 @@
+{{define "content"}}
+<div x-data="backupStatus()" x-init="load()">
+    <div class="alert alert-danger" x-show="error" x-text="error"></div>
+
+    <div class="row mb-4">
+        <div class="col-md-3">
+            <div class="stat-card">
+                <h6>Status</h6>
+                <div class="value" :class="badgeClass" x-text="headline"></div>
+                <div class="label" x-text="report && report.backup.overdue ? 'Older than ' + hours(report.backup.overdue_after_seconds) + ' h' : 'Last verified backup'"></div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="stat-card">
+                <h6>Last backup</h6>
+                <div class="value" x-text="report && report.backup.completed_at ? formatTime(report.backup.completed_at) : '—'"></div>
+                <div class="label" x-text="report && report.backup.age_seconds !== undefined && report.backup.age_seconds !== null ? age(report.backup.age_seconds) : 'No receipt'"></div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="stat-card">
+                <h6>Archive</h6>
+                <div class="value" style="font-size: 0.9rem;" x-text="report && report.backup.archive ? report.backup.archive : '—'"></div>
+                <div class="label" x-text="report && report.backup.archive_size_bytes ? bytes(report.backup.archive_size_bytes) : 'Not reported'"></div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="stat-card">
+                <h6>Restore proof</h6>
+                <div class="value" :class="report && report.backup.full_restore_verified ? 'text-success' : 'text-warning'" x-text="report && report.backup.full_restore_verified ? 'Confirmed' : 'Not confirmed'"></div>
+                <div class="label">Full site restore is a separate acceptance item</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="alert alert-secondary" x-show="report && !report.backup.configured">
+        Backup reporting is not configured on this installation. This is missing data, not a healthy state.
+        Set <code>UNIFIEDOPS_BACKUP_RECEIPT_FILE</code> to the receipt written by the backup procedure.
+    </div>
+
+    <div class="alert alert-warning" x-show="report && report.backup.configured && !report.backup.available" x-text="missingText()"></div>
+
+    <div class="alert alert-danger" x-show="report && report.backup.available && report.backup.overdue">
+        The last verified backup is older than 25 hours. Treat the installation as unprotected until a new backup is verified.
+    </div>
+
+    <div class="row">
+        <div class="col-lg-7 mb-3">
+            <div class="card h-100">
+                <div class="card-body">
+                    <h5 class="card-title">What is protected</h5>
+                    <div class="text-muted small mb-2">A backup protects the whole installation, not an individual organization, so there is no per-organization breakdown.</div>
+                    <ul class="mb-0">
+                        <template x-for="item in (report && report.scope.covered ? report.scope.covered : [])" :key="item">
+                            <li><i class="fas fa-check text-success"></i> <span x-text="item"></span></li>
+                        </template>
+                        <template x-for="item in (report && report.scope.not_covered ? report.scope.not_covered : [])" :key="item">
+                            <li><i class="fas fa-minus text-muted"></i> <span class="text-muted" x-text="item"></span></li>
+                        </template>
+                    </ul>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-5 mb-3">
+            <div class="card h-100">
+                <div class="card-body">
+                    <h5 class="card-title">Integrity and restore</h5>
+                    <ul class="list-unstyled mb-0">
+                        <li class="d-flex justify-content-between py-1">
+                            <span>Backup procedure verified the archive when written</span>
+                            <span class="badge" :class="report && report.backup.backup_verified_by_procedure ? 'bg-success' : 'bg-secondary'" x-text="report && report.backup.backup_verified_by_procedure ? 'recorded' : 'no receipt'"></span>
+                        </li>
+                        <li class="d-flex justify-content-between py-1">
+                            <span>Archive present now</span>
+                            <span class="badge" :class="archiveBadgeClass" x-text="archiveBadgeText"></span>
+                        </li>
+                        <li class="d-flex justify-content-between py-1">
+                            <span>Integrity verified now (needs keys the platform does not hold)</span>
+                            <span class="badge" :class="report && report.backup.integrity_verified_now ? 'bg-success' : 'bg-secondary'" x-text="report && report.backup.integrity_verified_now ? 'verified' : 'not verified'"></span>
+                        </li>
+                        <li class="d-flex justify-content-between py-1">
+                            <span>Full restore into a recovery database</span>
+                            <span class="badge" :class="report && report.backup.full_restore_verified ? 'bg-success' : 'bg-warning text-dark'" x-text="report && report.backup.full_restore_verified ? 'confirmed' : 'not confirmed'"></span>
+                        </li>
+                    </ul>
+                    <div class="text-muted small mt-3" x-text="report ? report.backup.note : ''"></div>
+                    <a class="btn btn-sm btn-outline-secondary mt-3" href="/reports/fleet">Back to fleet report</a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+function backupStatus() {
+    return {
+        report: null,
+        error: '',
+        async load() {
+            this.error = '';
+            try {
+                const res = await fetch('/api/v1/reports/backup');
+                if (!res.ok) {
+                    this.report = null;
+                    this.error = 'Failed to load the backup report.';
+                    return;
+                }
+                this.report = await res.json();
+            } catch (e) {
+                this.report = null;
+                this.error = 'Failed to load the backup report.';
+            }
+        },
+        get headline() {
+            if (!this.report) {
+                return 'Loading…';
+            }
+            if (!this.report.backup.configured || !this.report.backup.available) {
+                return 'No data';
+            }
+            return this.report.backup.overdue ? 'Overdue' : 'Current';
+        },
+        get badgeClass() {
+            if (!this.report || !this.report.backup.available) {
+                return 'text-secondary';
+            }
+            return this.report.backup.overdue ? 'text-danger' : 'text-success';
+        },
+        // A missing archive is "absent", not "not checked": the check ran and failed.
+        get archiveBadgeText() {
+            if (!this.report) {
+                return '';
+            }
+            if (this.report.backup.reason === 'archive_missing') {
+                return 'absent';
+            }
+            return this.report.backup.archive_present ? 'present' : 'not checked';
+        },
+        get archiveBadgeClass() {
+            if (!this.report) {
+                return 'bg-secondary';
+            }
+            if (this.report.backup.reason === 'archive_missing') {
+                return 'bg-danger';
+            }
+            return this.report.backup.archive_present ? 'bg-success' : 'bg-secondary';
+        },
+        missingText() {
+            const reason = this.report ? this.report.backup.reason : '';
+            switch (reason) {
+                case 'receipt_missing':
+                    return 'No backup receipt found at the configured path. Nothing proves a backup exists.';
+                case 'archive_missing':
+                    return 'The receipt names an archive that is not present in the archive directory. Treat as unprotected.';
+                case 'clock_skew':
+                    return 'The receipt timestamp is in the future: the clocks disagree and the backup age cannot be trusted.';
+                case 'receipt_invalid':
+                    return 'The backup receipt is malformed and cannot be trusted.';
+                case 'receipt_unreadable':
+                    return 'The backup receipt cannot be read with expected permissions.';
+                default:
+                    return 'No backup data available.';
+            }
+        },
+        hours(seconds) {
+            return Math.round((seconds || 0) / 3600);
+        },
+        age(seconds) {
+            const value = Number(seconds);
+            if (!isFinite(value) || value < 0) {
+                return '';
+            }
+            if (value < 3600) {
+                return Math.round(value / 60) + ' min ago';
+            }
+            if (value < 172800) {
+                return Math.round(value / 3600) + ' h ago';
+            }
+            return Math.round(value / 86400) + ' days ago';
+        },
+        bytes(value) {
+            const size = Number(value);
+            if (!isFinite(size) || size <= 0) {
+                return '';
+            }
+            const units = ['B', 'KiB', 'MiB', 'GiB'];
+            let index = 0;
+            let sizeValue = size;
+            while (sizeValue >= 1024 && index < units.length - 1) {
+                sizeValue /= 1024;
+                index++;
+            }
+            return sizeValue.toFixed(index === 0 ? 0 : 1) + ' ' + units[index];
+        },
+        formatTime(value) {
+            if (!value) {
+                return '';
+            }
+            const date = new Date(value);
+            return isNaN(date) ? '' : date.toISOString().replace('T', ' ').replace('.000Z', ' UTC');
+        }
+    };
+}
+</script>
+{{end}}
