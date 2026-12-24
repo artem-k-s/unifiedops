@@ -2,6 +2,12 @@
 
 Актуальные статусы функций на 7 декабря 2026 года приведены в [карте возможностей](../docs/FEATURES.md). Ниже — результаты по датам и исходный аудит.
 
+## Персистентность аудита (027) · DONE · 2026-12-24
+
+- **IMPLEMENTED** — миграция `027_audit_persistence.sql` переводит журнал на неизменяемый снимок audit v1: таблицы `audit_events` и `audit_outbox` с триггером `enqueue_audit_event`, снятие трёх внешних ключей `audit_log` и удаление `cleanup_old_audit_logs()`. Повторное применение отклоняется, свежая схема в `init-db.sql` содержит тот же блок. Влито в main через [PR #64](https://github.com/artem-k-s/unifiedops/pull/64), [CI 51617318033](https://github.com/artem-k-s/unifiedops/actions/runs/51617318033) зелёный. [Схема](../docs/database/schema.md#audit_events-и-audit_outbox) · [Порядок обновления](../go-deployment/README.md#персистентность-аудита-027) · [ADR-0008](decisions/ADR-0008-audit-persistence.md)
+- **VERIFIED** — на PostgreSQL 15: обновление legacy → `013…026` → `027`, отказ повтора, идентичность схемы свежей установки и обновления, неизменяемость событий при удалении агента/пользователя/tenant, очередь `pending`, пять негативных ограничений, колоночные права роли без `SELECT`/`UPDATE`.
+- **OPEN** — писатель и API чтения аудита в пакет не входят; QA-01…03 остаются на следующей подстадии.
+
 ## UO-0259 · DONE · 2026-12-13
 
 Владелец принял [#33](https://github.com/artem-k-s/unifiedops/pull/33). main c010ecc, [CI 5/5](https://github.com/artem-k-s/unifiedops/actions/runs/49071597105). Допуск ARM64 остаётся в [#18](https://github.com/artem-k-s/unifiedops/issues/18).
