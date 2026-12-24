@@ -1,79 +1,204 @@
 # PILOT-01.3 — Audit writer, read API and access model
 
-Статус: **архитектурное предложение для согласования владельцем. Реализация не начата и до согласования запрещена.**
-База: `main cb1f91a`, миграция `027` (audit v1: `audit_events`, `audit_outbox`, триггер `enqueue_audit_event`), пакет `control-plane-go/internal/audit` (PILOT-01.1) и его чистое отображение `EventRow` (PR #63).
-Границы: `027` не изменяется; `026` не изменяется; номер `028` остаётся пропущенным, `029` принадлежит PR #62, поэтому новая миграция — **`030`**, и её нельзя создавать до приёмки и слияния PR #62.
+Статус: **архитектурное предложение, переработанное по результатам независимого Review. Реализация не начата и до согласования запрещена.**
+Ревизия 2 (2026-12-24): закрыты все десять замечаний Review; решения владельца зафиксированы как принятые.
+
+База: `main cb1f91a`, миграция `027` (audit v1), пакет `control-plane-go/internal/audit` (PILOT-01.1) и его проекция `EventRow` (PR #63).
+Номер `028` пропущен, `029` принадлежит PR #62, поэтому новая миграция — **`030`**, и она не создаётся, пока PR #62 не принят и не слит.
+
+## 0. Решения владельца, принятые как ограничения дизайна
+
+| Решение | Следствие для дизайна |
+| --- | --- |
+| Отдельная роль `auditor` | новая глобальная роль только на чтение; добавляется в `auth` и в проверки |
+| `operator`/`viewer` без доступа к аудиту по умолчанию | аудит не читается этими ролями; отказ не «смягчается» позже без нового решения |
+| Хеш-цепочка отложена, требование внешнего неизменяемого архива сохраняется | в MVP нет `prev_hash`; неизменяемость обеспечивается правами, триггерами и внешней копией; остаточный риск фиксируется явно |
+| Retention ≥ 90 суток, автоматическое удаление выключено | нет фоновой задачи удаления; есть только owner-функция с полом 90 суток |
+| Backfill запрещён, legacy-история сохраняется | `audit_log` остаётся читаемой историей, `audit_events` начинается с даты cutover |
+| Окно чтения по умолчанию 7 суток, максимум 90 | диапазон ограничен и в API, и в SQL |
 
 ## 1. Цель и не-цели
 
-Цель: привилегированные действия становятся неизменяемым, читаемым аудитом с корректной областью видимости.
+Цель: привилегированные действия становятся неизменяемым, читаемым аудитом с корректной областью видимости и без потери событий при сбоях.
 
-Не входит в подстадию: SIEM/PagerDuty-доставка из `audit_outbox`, шифрование полей, полнотекстовый поиск по свободному тексту, экспорт во внешние системы, удаление исторического `audit_log`.
+Не входит: доставка из `audit_outbox` во внешние системы, шифрование полей, свободный текстовый поиск, экспорт, удаление исторического `audit_log`.
 
-## 2. Ключевые ограничения, которые определяют дизайн
+## 2. Ограничения, определяющие дизайн
 
-1. `audit_events` — append-only; `unifiedops_app` имеет только колоночный `INSERT` (027), без `SELECT`/`UPDATE`/`DELETE`.
-2. `audit_action` CHECK в 027 разрешает ровно три действия (`auth.login`, `user.role_change`, `agent.approve`) и фиксирует допустимый `metadata` для каждого.
-3. Существующий аудит живёт в `audit_log`: **12 рабочих `INSERT INTO audit_log`** (`internal/database/agent_management.go` ×2, `bootstrap_admin.go`, `queries.go:506`, `service_restart.go` ×2, `trivy.go`, `trivy_exceptions.go` ×2, `trivy_host.go`, `trivy_sbom.go`, `internal/api/grpc/service_restart.go:238`) плюс один в тесте.
-4. RBAC сегодня: глобальные роли `admin`/`operator`/`viewer` (`internal/auth/auth.go`), роли в организации `user_organizations.role` (по умолчанию `org_user`), область чтения задаёт `readViewerID`/`readOrganization` (`internal/api/rest/read_access.go`).
-5. `audit.Input` уже запрещает маршалинг невалидированного ввода: идентичность нельзя взять из тела запроса.
+1. `audit_events` append-only; `unifiedops_app` имеет только колоночный `INSERT`, без `SELECT`/`UPDATE`/`DELETE` (027).
+2. `audit_action` CHECK из 027 разрешает три действия и фиксирует `metadata` для каждого.
+3. Действующий аудит пишется в `audit_log`: **12 рабочих `INSERT`** (`internal/database/agent_management.go` ×2, `bootstrap_admin.go`, `queries.go:506`, `service_restart.go` ×2, `trivy.go`, `trivy_exceptions.go` ×2, `trivy_host.go`, `trivy_sbom.go`) плюс `internal/api/grpc/service_restart.go:238` и один тестовый.
+4. RBAC: глобальные роли `admin`/`operator`/`viewer`, роли организаций в `user_organizations.role`, область чтения — `readViewerID`/`readOrganization`.
+5. `audit.Input` запрещает маршалинг невалидированного ввода: идентичность нельзя взять из тела запроса.
 
-## 3. Модель записи (writer)
+## 3. Модель записи
 
-### 3.1 Обязательный контракт
+### 3.1 Контракт
 
 ```go
 // internal/audit/writer.go
-type Writer struct{ /* без состояния: только валидация и SQL-плейсхолдеры */ }
+type Writer struct{}
 
-// Append пишет событие В ТРАНЗАКЦИИ ВЫЗЫВАЮЩЕГО.
-// Возвращает ошибку, если событие недопустимо или БД отказала.
-func (w Writer) Append(ctx context.Context, tx pgx.Tx, e Event) error
+// Append пишет событие В ТРАНЗАКЦИИ ВЫЗЫВАЮЩЕГО. Возвращает ErrConflict только
+// для конфликтующего повтора; повтор идентичного события считается успехом.
+func (w Writer) Append(ctx context.Context, tx pgx.Tx, e Event, requestID string) error
 ```
 
-Правила:
+- `Append` принимает `pgx.Tx`, а не пул: отдельная транзакция допускает «действие без аудита».
+- Запрещены `defer`-запись после коммита, goroutine, канал и «best effort».
+- `request_id` заполняет writer (идентификатор запроса, не операции); `EventRow` его не заполняет.
+- Значения полей — только перечисления пакета; `metadata` — только разрешённые значения.
 
-- **Один транзакционный контекст.** `Append` принимает `pgx.Tx`, а не пул. Отдельная транзакция для аудита недопустима: она допускает «действие без аудита» и «аудит без действия».
-- **Никакой записи в отложенном режиме.** Запрещены `defer`-запись после коммита, goroutine, канал, «best effort» лог. Аудит пишется до коммита действия.
-- **Идемпотентность по `event_id`.** Повторная вставка того же `event_id` даёт `23505`; writer различает «повтор того же события» (считать успехом) и «конфликт» (ошибка) сравнением уже сохранённой строки по `correlation_id`, `operation_id`, `action`, `result`.
-- **`request_id` заполняет writer** из контекста запроса (существующая семантика: идентификатор запроса, не операции); `EventRow` намеренно его не заполняет.
-- **Никаких свободных строк.** `action`, `result`, `reason_code`, `source` — только перечисления пакета; `metadata` — только перечисленные значения (`Metadata.validFor`).
+### 3.2 Идемпотентность без продолжения aborted transaction
 
-### 3.2 Разрешение идентичности
+**Проблема.** После `23505` транзакция PostgreSQL переходит в состояние `aborted`: любая следующая команда возвращает `25P02`, поэтому «поймать 23505 и затем выполнить SELECT» невозможно без отката к точке сохранения. Обычный `BEGIN … INSERT … ROLLBACK` внутри чужой транзакции тоже недопустим.
 
-| Источник | actor_type | Как получается |
+**Принятое решение — одна атомарная инструкция, без обработки `23505`:**
+
+```sql
+INSERT INTO public.audit_events (
+    schema_version, event_id, occurred_at, correlation_id, operation_id,
+    actor_type, actor_id, tenant_id, organization_id, target_type, target_id,
+    action, result, reason_code, source, metadata, request_id)
+VALUES (...)
+ON CONFLICT (event_id) DO NOTHING
+RETURNING encode(public.audit_event_digest(event_id), 'hex') AS stored_digest
+```
+
+- Если строка вставлена — `RETURNING` возвращает дайджест вставленного события: повтор не требуется.
+- Если строка уже была — `RETURNING` пуст; **`23505` не возникает**, поэтому транзакция остаётся рабочей и последующие команды допустимы. Это и есть требование Review №1: идемпотентность без продолжения aborted transaction.
+- Дополнительно на всякий случай `SAVEPOINT` не используется: он без нужды усложняет вложенность.
+
+**Путь повтора:**
+
+1. `ON CONFLICT DO NOTHING RETURNING` не вернул строку.
+2. Writer читает сохранённый дайджест через `public.audit_event_digest($1)` (§3.3) — это не широкий `SELECT`, а функция с фиксированным контрактом.
+3. Если дайджест совпадает с дайджестом нового события — повтор идентичного события, `Append` возвращает `nil` (идемпотентный успех).
+4. Если не совпадает — `ErrConflict`; вызывающий обязан откатить транзакцию и вернуть `Internal`. Конфликтующий повтор никогда не превращается в успех.
+
+Так закрыто Review №1 и одновременно №3: сравнение идёт по **полному значимому содержимому**, а не по `event_id`.
+
+### 3.3 Проверка идемпотентности без широкого SELECT
+
+Приложению `SELECT` не выдаётся. Вместо этого миграция `030` добавляет функцию:
+
+```sql
+CREATE FUNCTION public.audit_event_digest(p_event_id uuid)
+RETURNS bytea
+LANGUAGE sql STABLE SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $$
+    SELECT sha256(convert_to(concat_ws(E'\x1f',
+        e.schema_version::text, e.event_id::text, e.occurred_at::text,
+        e.correlation_id::text, e.operation_id::text,
+        e.actor_type, coalesce(e.actor_id::text, ''), coalesce(e.tenant_id::text, ''),
+        coalesce(e.organization_id::text, ''), e.target_type, coalesce(e.target_id::text, ''),
+        e.action, e.result, coalesce(e.reason_code, ''), e.source, e.metadata::text,
+        coalesce(e.request_id, '')), 'UTF8'))
+    FROM public.audit_events e
+    WHERE e.event_id = p_event_id;
+$$;
+REVOKE ALL ON FUNCTION public.audit_event_digest(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.audit_event_digest(uuid) TO unifiedops_app;
+```
+
+- `SECURITY DEFINER` с **фиксированным `search_path = pg_catalog, pg_temp`** (Review №9), иначе вызывающий может подменить объекты через свой `search_path`.
+- Права минимальны: одна функция, один аргумент, стабильный результат; `PUBLIC` лишён `EXECUTE`.
+- Функция возвращает **только** производное значение. Прямого доступа к строкам у приложения нет, утечки полей нет.
+- Дайджест покрывает все 16 полей контракта плюс `request_id`; разделитель `0x1f` исключает склейку значений. `metadata` участвует своим каноническим `text`.
+- Функция помечена `STABLE` и читает одну строку по первичному ключу; стоимость — один index lookup.
+
+### 3.4 Разрешение идентичности
+
+| Источник | actor_type | Правило |
 | --- | --- | --- |
-| Веб/REST сессия | `user` | `auth.GetUserFromContext`; `tenant_id` из сессии; `organization_id` — только если действие ограничено организацией и проверено `readOrganization` |
-| gRPC-агент | `agent` | mTLS + `enrollmentIdentity`; `tenant_id`/`organization_id` из проверенной записи агента |
-| До входа | `unknown` | только `auth.login` с `result != success` |
-| Фоновый процесс/миграция | `service` | новая ветка в `valid()`, `actor_id` = NULL, `tenant_id` = NULL, `target_type` = `maintenance` |
+| Веб/REST сессия | `user` | `auth.GetUserFromContext`; `tenant_id` из сессии; `organization_id` только при проверенной организации |
+| gRPC-агент | `agent` | mTLS + `enrollmentIdentity`; tenant/org из проверенной записи агента |
+| До входа | `unknown` | только `auth.login`, `result != success`, все ID NULL |
+| Фоновый процесс/обслуживание | `service` | `actor_id`/`tenant_id` NULL, `target_type = 'maintenance'`; требует расширения CHECK в `030` |
 
-Ветка `service` требует расширения CHECK миграцией `030`; до неё фоновые действия пишутся как есть в `audit_log`.
+### 3.5 Разделение аудита успеха и аудита отказа
+
+Review №10 выполняется двумя независимыми путями:
+
+**A. Аутентификация (включая неуспешную).** Событие `auth.login` пишется всегда:
+- `attempt` — до проверки пароля, если запрос дошёл до обработчика;
+- `denied` + `reason_code='invalid_credentials'` — при неверной паре;
+- `denied` + `reason_code='forbidden'` — при запрете по политике (заблокирован, лимит);
+- `success` — только после установления сессии.
+
+Неуспешная аутентификация не атрибутируется пользователю: `actor_type='unknown'`, все идентификаторы NULL. Попытка «привязать» введённый логин к `actor_id` запрещена — иначе аудит сам создаёт утечку и ложное обвинение.
+
+**B. Авторизованные действия.** Пишутся и успех, и отказ:
+- отказ в доступе к существующему ресурсу — `denied` + `forbidden`, с `target_id`;
+- отказ из-за отсутствия ресурса в области видимости — **событие не пишется**, чтобы не подтверждать существование чужих объектов (совпадает с `404` в API);
+- сбой выполнения — `failed` + `internal_error`.
+
+Разделение важно для отчётности: успешные действия — это «что произошло», отказы аутентификации — «кто пытался». Смешение делает журнал непригодным для разбора инцидентов.
 
 ## 4. Политика ошибок
 
-Классификация действий:
+- **Fail-closed** для всех привилегированных действий: вход (включая успешный), смена роли, утверждение агента, перезапуск службы, импорт Trivy, ключи API, исключения Trivy, организации и членство. Ошибка аудита → транзакция откатывается, действие не происходит, клиент получает `500`.
+- Запрещены `_ = tx.Exec(...)`, «лог и продолжай», запись после коммита.
+- Ошибка аудита не маскируется под отказ авторизации: `Internal` и `PermissionDenied` различаются.
+- **Атомарность (Review №6).** Гарантия обеспечивается тем, что `Append` выполняется на том же `pgx.Tx`, что и изменение. Проверяется тестом, который ломает вставку аудита внутри транзакции (например, `BEFORE INSERT` триггером, возвращающим исключение) и затем проверяет: строки действия нет, события нет, ответ `500`. Второй тест ломает изменение действия после успешной вставки аудита и ожидает отката обоих.
 
-- **Fail-closed (обязательно):** `auth.login` (включая успешный вход), смена роли, утверждение агента, доставка/отчёт перезапуска службы, импорт Trivy, выдача и отзыв API-ключа, управление исключениями Trivy, изменение организаций и членства.
-  При ошибке аудита: транзакция откатывается, действие не происходит, клиент получает `500`/`Internal`, в журнал пишется ошибка **без параметров запроса**.
-- **Fail-closed с явным отказом:** если отказ в доступе сам является наблюдаемым событием (`denied`), запись обязательна; невозможность записать отказ превращает отказ в `500`.
-- **Best-effort:** не применяется ни к одному текущему действию. Если позже появится телеметрия, для неё нужен отдельный тип события с иным контрактом — не ослабление этого.
+## 5. Неизменяемость и её совместимость с retention
 
-Обязательные свойства:
+Слои:
 
-- Нет «проглатывания» ошибки: запрещены `_ = tx.Exec(...)` и «лог и продолжай» для аудита.
-- Нет частичной записи: событие и его outbox-строка вставляются одним триггером в одной транзакции.
-- Ошибка аудита никогда не маскируется под отказ авторизации: коды различаются (`Internal` vs `PermissionDenied`), чтобы не создавать ложную картину атак.
+1. **Права.** `REVOKE UPDATE, DELETE, TRUNCATE ON audit_events, audit_outbox FROM PUBLIC`; приложению — только колоночный `INSERT`.
+2. **Триггер неизменяемости (030).** `BEFORE UPDATE OR DELETE ON audit_events` поднимает исключение, **кроме** случая, когда сессия помечена процедурой retention.
 
-## 5. Защита от подмены, удаления и изменения
+Review №4: триггер и retention не должны противоречить друг другу. Принятое решение — не отключать триггер и не выдавать `DELETE` приложению, а разрешить удаление только внутри owner-функции:
 
-Слои (все обязательны):
+```sql
+CREATE FUNCTION public.prune_audit_events(p_before timestamptz, p_limit integer DEFAULT 1000)
+RETURNS integer
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE floor_time timestamptz := statement_timestamp() - interval '90 days'; removed integer;
+BEGIN
+    IF p_before > floor_time THEN
+        RAISE EXCEPTION 'retention floor is 90 days';
+    END IF;
+    IF p_limit IS NULL OR p_limit < 1 OR p_limit > 5000 THEN
+        RAISE EXCEPTION 'retention batch must be between 1 and 5000';
+    END IF;
+    PERFORM set_config('unifiedops.audit_retention', 'on', true);   -- true = local to this transaction
+    WITH doomed AS (
+        SELECT event_id FROM public.audit_events
+        WHERE occurred_at < least(p_before, floor_time)
+        ORDER BY occurred_at LIMIT p_limit FOR UPDATE
+    )
+    DELETE FROM public.audit_events e USING doomed d WHERE e.event_id = d.event_id;
+    GET DIAGNOSTICS removed = ROW_COUNT;
+    PERFORM set_config('unifiedops.audit_retention', 'off', true);
+    -- Само удаление тоже остаётся наблюдаемым: пишем событие обслуживания.
+    INSERT INTO public.audit_events (schema_version, event_id, occurred_at, correlation_id, operation_id,
+        actor_type, target_type, action, result, source, metadata)
+    VALUES (1, gen_random_uuid(), statement_timestamp(), gen_random_uuid(), gen_random_uuid(),
+        'service', 'maintenance', 'maintenance.retention', 'success', 'rest',
+        jsonb_build_object('removed', removed));
+    RETURN removed;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.prune_audit_events(timestamptz, integer) FROM PUBLIC;
+```
 
-1. **Права:** `REVOKE UPDATE, DELETE, TRUNCATE ON audit_events, audit_outbox FROM PUBLIC` (уже в 027 для `PUBLIC`), приложению — только `INSERT` в перечисленные колонки; read-путь получает **отдельную роль только на `SELECT`**.
-2. **Триггеры неизменяемости (миграция 030):** `BEFORE UPDATE OR DELETE ON audit_events` → `RAISE EXCEPTION`; то же для `audit_outbox` по `DELETE` при `state='pending'`. Защищает от ошибки приложения с широкими правами, но **не** от суперпользователя — это явно записывается в модель угроз.
-3. **Отсутствие внешних ключей** на `users`/`organizations` уже обеспечено (027): удаление субъекта не удаляет историю.
-4. **Резервное копирование** остаётся единственной защитой от потери тома; вне-хостовое хранение — существующая процедура пилота.
-5. **Хеш-цепочка (`prev_hash`/`entry_hash`, Ed25519/`digest`) — отдельная подстадия.** В MVP не входит: усложняет writer, требует ключей и порядка записи. Предложение: принять явное решение владельца, что доказательство неизменяемости на этом этапе обеспечивается правами, триггерами и внешними копиями.
+Триггер проверяет только локальный флаг:
+
+```sql
+IF current_setting('unifiedops.audit_retention', true) = 'on' AND TG_OP = 'DELETE' THEN
+    RETURN OLD;   -- разрешено только внутри owner-функции
+END IF;
+RAISE EXCEPTION 'audit_events is append-only' USING ERRCODE = '42501';
+```
+
+Свойства решения: `PUBLIC` не имеет `EXECUTE`; флаг выставляется только внутри функции и только на её транзакцию; пол 90 суток проверяется в SQL; пакет ограничен; удаление фиксируется событием `maintenance.retention`. Автоматического вызова нет — только вручную владельцем, как решил владелец.
+
+Остаточный риск фиксируется явно: владелец БД или суперпользователь может отключить триггер и изменить историю. Компенсация — внешний неизменяемый архив (обязательное требование владельца); хеш-цепочка **отложена** и в MVP не реализуется.
 
 ## 6. Read API
 
@@ -81,137 +206,124 @@ func (w Writer) Append(ctx context.Context, tx pgx.Tx, e Event) error
 
 | Метод | Путь | Назначение |
 | --- | --- | --- |
-| `GET` | `/api/audit/events` | список с фильтрами и keyset-пагинацией |
-| `GET` | `/api/audit/events/{event_id}` | детальная карточка события |
-| `GET` | `/audit` | HTML-страница списка |
+| `GET` | `/api/v1/audit/events` | список с фильтрами и keyset-пагинацией |
+| `GET` | `/api/v1/audit/events/{event_id}` | карточка события |
+| `GET` | `/audit` | HTML-список |
 | `GET` | `/audit/{event_id}` | HTML-карточка |
 
-Фильтры: `from`, `to` (RFC3339, обязательный диапазон по умолчанию — 7 суток), `action`, `result`, `reason_code`, `actor_type`, `actor_id`, `target_type`, `target_id`, `organization_id`, `correlation_id`, `request_id`, `cursor`.
+Фильтры: `from`, `to`, `action`, `result`, `reason_code`, `actor_type`, `actor_id`, `target_type`, `target_id`, `organization_id`, `correlation_id`, `request_id`, `cursor`.
 
-### 6.2 Пагинация и лимиты
+### 6.2 Ограничение диапазона (Review №8)
 
-- Keyset по `(occurred_at DESC, event_id DESC)`, курсор — непрозрачная base64-пара; `OFFSET` не используется.
-- `limit` по умолчанию 50, максимум 200; большее значение → `400`, не «обрезаем молча».
-- Ответ содержит `next_cursor`, `has_more`.
-- Таймаут запроса 5 с; используется существующий индекс `audit_events_tenant_time`; при фильтре по организации/действию — новый индекс (см. §10).
-- Ответ никогда не содержит `metadata` с потенциальными секретами по дизайну (там только перечисления), но дополнительно ограничен 256 байтами CHECK из 027.
+- `from` по умолчанию — `now() - 7 дней`; `to` по умолчанию — `now()`.
+- **Максимальный диапазон одного запроса — 90 суток.** `to - from > 90 days` → `400` с явным сообщением, а не «молча обрезаем».
+- `from > to` → `400`; значение старше 90 суток принимается, если весь диапазон укладывается в лимит.
+- `limit` по умолчанию 50, максимум 200; больше → `400`.
+- Keyset по `(occurred_at DESC, event_id DESC)`, курсор — непрозрачный base64; `OFFSET` не используется.
+- Таймаут запроса 5 с. Никакой параметр запроса не может расширить область видимости.
 
-### 6.3 Область видимости (tenant isolation и organization RBAC)
+### 6.3 Область видимости
 
-Правило №1: **фильтр по `tenant_id` ставится в SQL всегда**, первым условием, из значения сессии — не из параметров запроса. Пост-фильтрация в Go запрещена.
+Правило №1: фильтр по `tenant_id` из сессии ставится в SQL **всегда и первым**. Пост-фильтрация в Go запрещена.
 
-| Роль | Область чтения аудита |
+| Роль | Что видит |
 | --- | --- |
-| `admin` (глобальный администратор tenant) | все события своего tenant, включая `organization_id IS NULL` |
-| `auditor` (**новая** глобальная роль, только чтение) | все события своего tenant, только чтение; не может писать/подтверждать/менять |
-| `operator`/`viewer` | не имеют доступа к аудиту (по умолчанию), кроме собственных событий? — **предложение: нет доступа**, чтобы не расширять видимость чужих действий |
-| администратор организации (`user_organizations.role = 'org_admin'` + глобальная роль не ниже `operator`) | только события, где `organization_id` входит в его организации; события с `organization_id IS NULL` **не видны** |
-| все остальные | `404` (не `403`) — чтобы не подтверждать существование события в другом tenant |
+| `admin` | все события своего tenant, включая `organization_id IS NULL` |
+| `auditor` (новая, только чтение) | все события своего tenant, включая `organization_id IS NULL`, **и только `actor_type='service'` с `tenant_id IS NULL`** (см. ниже) |
+| администратор организации (`user_organizations.role='org_admin'` и глобальная роль не ниже `operator`) | только события своих организаций; события с `organization_id IS NULL` **не видны** |
+| `operator`, `viewer` | доступа нет |
+| все остальные | `404` |
 
-Требования:
+**События с `tenant_id IS NULL` (Review №5).** Это события обслуживания (`actor_type='service'`), у которых нет владельца-tenant. Они:
 
-- `org_admin` не может читать аудит другой организации того же tenant.
-- `auditor` не может повысить себе роль, не может одобрять агентов, не может выполнять перезапуск служб.
-- Неизвестная/пустая роль → отказ (deny-by-default).
-- Никакой кэш ответов аудита не используется между сессиями разных tenant.
+- видны **только** роли `auditor` при доступе к аудиту «всех tenant» через отдельно авторизованный экран, и только при явном разрешении в конфигурации (`AUDIT_GLOBAL_SERVICE_EVENTS=true`);
+- **никогда** не видны администратору или администратору организации;
+- в обычном списке tenant-аудита не появляются даже у `auditor`, если флаг выключен.
 
-## 7. Интеграция с `audit_log` и план перехода
+SQL-условие для этого пути отдельное и не смешивается с основным: `(tenant_id = $tenant)` **или** (`$globalAuditor AND actor_type = 'service' AND tenant_id IS NULL`). Ветка `$globalAuditor` передаётся только когда роль `auditor` **и** флаг включён, и вычисляется на сервере, а не из параметров запроса.
 
-Принцип: **одна истина на момент времени, без двойной записи.** Двойная запись создаёт два расходящихся журнала и удваивает окно отказа.
+Дополнительно: `auditor` не может писать, подтверждать, менять роли и перезапускать службы — маршруты записи закрыты `RequireWrite`/`RequireAdmin`, а `auditor` не входит ни в одну из этих групп.
 
-Этапы:
+## 7. Интеграция с `audit_log` и переход
 
-1. **Стадия 1 (эта подстадия):** writer + read API + RBAC. Новые действия пишутся только в `audit_events`. Существующие 12 call sites остаются на `audit_log` и переносятся по одному модулю в отдельных PR.
-2. **Стадия 2:** перенос по модулям в порядке риска: `auth.login` → `user.role_change` → `agent.approve` → `agent_key` → Trivy (4 call site) → service restart (2 call site). Каждый перенос — отдельный PR с негативными тестами; после переноса модуля старая ветка кода удаляется.
-3. **Стадия 3:** `audit_log` переводится в режим «только чтение истории»: существующие REST-страницы читают её без изменений, новые записи прекращены. Отдельным решением — окно доступности истории и дата отключения чтения.
-4. **Backfill истории не выполняется.** Требование ADR-0008 «не фабриковать историческую идентичность» прямо запрещает превращать старые строки в `audit_events` с придуманным `actor_type`/`target_id`. Дата начала audit v1 фиксируется в ADR-0009; граница явно показывается в UI («audit v1 с <дата>»).
-5. **Все действия, выявленные как неаудируемые** (включая находку #64: `auditServiceRestart` пишет в `audit_log`), переносятся на writer в стадии 2; #64 закрывается там.
+Принцип: одна истина на момент времени, без двойной записи.
 
-## 8. Миграция 030 (проект)
+1. **Стадия 1 (эта подстадия):** writer + read API + RBAC. Новые действия — только в `audit_events`.
+2. **Стадия 2:** перенос 12 call sites по модулям (login → role_change → agent.approve → agent_key → Trivy ×4 → service restart ×2), каждый — отдельный PR с негативными тестами. Здесь же закрывается **#64** (`auditServiceRestart`).
+3. **Стадия 3:** `audit_log` — только чтение истории; дата отключения чтения — отдельное решение.
+4. **Backfill запрещён** (решение владельца, ADR-0008): идентичность не фабрикуется. Граница audit v1 (дата cutover) показывается в UI.
+5. **Учёт миграции 029 (Review №7).** `029` добавляет аддитивные колонки `service_restart_requests` и не входит в пилотный архив (см. `MIGRATION_REGISTRY.md`). Для `030` это означает: порядок применения — `013–026` → `027` → `029` → `030`; `030` не должен зависеть от колонок `029`; проверка свежей схемы и схемы после обновления выполняется тем же сравнением в `postgres15-smoke.sh`, куда добавляется `030`. Пока `029` не упакована, `030` также не упаковывается — оба номера получают один и тот же согласованный upgrade path.
 
-Файл `go-deployment/configs/migrations/030_audit_events_actions.sql`, forward-only, идемпотентных повторов не допускает (проверка предусловий по образцу 027).
+## 8. Миграция 030
 
-Содержание:
+Файл `go-deployment/configs/migrations/030_audit_events_actions.sql`, forward-only, с проверкой предусловий по образцу 027 (схема 027 применена, `audit_events` существует, повтор отклоняется).
 
-1. Расширение `audit_action` CHECK: новые действия (`service.restart`, `agent_key.rotate`, `agent_key.revoke`, `trivy.import`, `trivy.exception.create`, `trivy.exception.revoke`, `organization.change`, `maintenance.retention`) и допустимый `metadata` для каждого.
-2. Ветка `actor_type='service'` в `audit_identity` CHECK (`actor_id`/`tenant_id`/`target_id` NULL, `target_type='maintenance'`).
-3. Триггеры неизменяемости (§5.2).
-4. Индексы: `(tenant_id, organization_id, occurred_at DESC, event_id)` и `(tenant_id, action, occurred_at DESC, event_id)`.
-5. Роль чтения и гранты: `unifiedops_audit_reader` с `SELECT` только на `audit_events`; приложению — без `SELECT`.
-6. Функция `prune_audit_events(before timestamptz)` — `SECURITY DEFINER`, только для владельца, с жёстким полом (не удаляет события моложе 90 суток) и записью `maintenance.retention` в сам журнал.
-7. Тот же блок добавлен в `init-db.sql` (свежая схема обязана совпадать; равенство проверяет `postgres15-smoke.sh`).
-8. Реестр: `030 | AUDIT V1 READ/WRITE` в `docs/database/MIGRATION_REGISTRY.md`.
+1. Расширение `audit_action` CHECK: `service.restart`, `agent_key.rotate`, `agent_key.revoke`, `trivy.import`, `trivy.exception.create`, `trivy.exception.revoke`, `organization.change`, `maintenance.retention` и допустимый `metadata` для каждого.
+2. Ветка `actor_type='service'` в `audit_identity` CHECK (все ID NULL, `target_type='maintenance'`).
+3. Триггеры неизменяемости и флаг retention (§5).
+4. `audit_event_digest(uuid)` (§3.3) и `prune_audit_events(timestamptz, integer)` (§5): `SECURITY DEFINER`, фиксированный `search_path`, `REVOKE ALL … FROM PUBLIC`, точечные `GRANT`.
+5. Индексы: `(tenant_id, organization_id, occurred_at DESC, event_id)` и `(tenant_id, action, occurred_at DESC, event_id)`.
+6. Роль чтения `unifiedops_audit_reader` с `SELECT` только на `audit_events`; приложению `SELECT` не выдаётся.
+7. Тот же блок в `init-db.sql` (паритет свежей схемы).
+8. Реестр: `030 | AUDIT V1 READ/WRITE`.
 
-`028` остаётся пропущенным, `029` не переиспользуется.
+Все функции — с `SET search_path = pg_catalog, pg_temp`; ни одна не наследует `search_path` вызывающего.
 
 ## 9. Тесты и критерии приёмки
 
-### 9.1 Негативные (обязательны)
+### 9.1 Негативные
 
-1. Чтение аудита другого tenant → `404`, в ответе нет ни одного поля события.
-2. `org_admin` читает событие другой организации того же tenant → `404`.
-3. `auditor` пытается выполнить `POST`/`PUT` любого изменяющего маршрута → `403`, и это не создаёт события `success`.
-4. Приложение (`unifiedops_app`) не может `SELECT` из `audit_events` → ошибка прав.
-5. `UPDATE`/`DELETE` строки `audit_events` → исключение триггера; ни одна строка не изменена.
-6. Отказ в доступе без возможности записать аудит → `500`, действие не выполнено, состояние БД не изменено.
-7. `limit=201` → `400`; некорректный `cursor` → `400`; перевёрнутый диапазон `from > to` → `400`.
-8. Попытка передать `tenant_id`/`organization_id` в query и получить чужие данные → параметр игнорируется либо `400`, но никогда не расширяет область.
-9. Повторная вставка того же `event_id` с иным содержимым → ошибка, а не «успех».
-10. `metadata` с неразрешённым ключом/значением для действия → отказ валидации до SQL.
+1. Чтение аудита другого tenant → `404`, ни одного поля события в ответе.
+2. `org_admin` читает событие другой организации → `404`.
+3. `auditor` на изменяющем маршруте → `403`, событие `success` не создаётся.
+4. `operator`/`viewer` на чтении аудита → `404`.
+5. События `tenant_id IS NULL` не видны `admin` и `org_admin`; видны только `auditor` при включённом флаге.
+6. Приложение без `SELECT` не читает `audit_events` напрямую; `audit_event_digest` вызывается, но не возвращает полей.
+7. `UPDATE`/`DELETE` строки → исключение триггера; строки не изменены; `DELETE` проходит только через `prune_audit_events`.
+8. `prune_audit_events(now() - interval '30 days')` → исключение (пол 90 суток).
+9. `limit=201` → `400`; `to - from > 90 суток` → `400`; `from > to` → `400`; битый курсор → `400`.
+10. `tenant_id`/`organization_id` в query не расширяют область видимости.
+11. Повтор `event_id` с другим содержимым → `ErrConflict`, транзакция откатывается; **повтор идентичного события → успех без `23505`**: транзакция остаётся рабочей, следующий оператор в той же транзакции выполняется.
+12. `metadata` с неразрешённым ключом для действия → отказ до SQL.
 
 ### 9.2 Интеграционные (PostgreSQL 15)
 
-1. Успешное действие + событие в одной транзакции: оба видны после коммита.
-2. Принудительный сбой аудита (например, отключённый триггер/битая строка) → действие откатывается, строка действия отсутствует, событие отсутствует.
-3. Outbox: после вставки события ровно одна строка `pending`; её удаление запрещено триггером.
-4. Keyset-пагинация: 3 страницы по 2 записи дают полный набор без пересечений и пропусков, порядок устойчив при одинаковом `occurred_at`.
-5. Retention: `prune_audit_events(now() - interval '30 days')` не удаляет ничего (пол 90 суток); `prune_audit_events(now() - interval '200 days')` удаляет только старые и пишет `maintenance.retention`.
-6. Свежая схема и схема после `013…026 → 027 → 030` совпадают по колонкам, триггерам и правам.
-7. Откат `030` не требуется (аддитивная), но приложение предыдущей версии обязано продолжать работать — проверяется прогоном прежних тестов на новой схеме.
+1. Действие + событие в одной транзакции: оба видны после коммита.
+2. Ошибка аудита → действие откатывается, обе строки отсутствуют, ответ `500`.
+3. Ошибка изменения действия после успешной вставки аудита → откат обоих.
+4. `ON CONFLICT DO NOTHING` на повторном `event_id`: `RETURNING` пуст, `23505` не возникает, транзакция не aborted, последующий `SELECT 1` в той же транзакции выполняется.
+5. Дайджест: идентичное событие → совпадение; изменённое хотя бы в одном из 17 полей (16 + `request_id`) → различие. Проверяется по каждому полю.
+6. Outbox: ровно одна строка `pending` на событие; удаление `pending` запрещено.
+7. Keyset-пагинация: 3 страницы по 2 записи, без пересечений и пропусков, устойчива при равном `occurred_at`.
+8. Retention: пол 90 суток, лимит партии, событие `maintenance.retention` создаётся; после удаления `audit_events` непуст.
+9. Паритет схемы: свежая и обновлённая (`013…026 → 027 → 029 → 030`) схемы совпадают по колонкам, триггерам и правам.
+10. Приложение предыдущей версии продолжает работать на новой схеме.
 
-### 9.3 Критерии приёмки подстадии
+### 9.3 Критерии приёмки
 
-- [ ] Writer вызывается только внутри транзакции действия; в коде нет ни одного «best effort» пути аудита.
-- [ ] Все 9 негативных сценариев §9.1 автоматизированы и падают при регрессии.
-- [ ] Все 7 интеграционных сценариев §9.2 зелёные на PostgreSQL 15 в hosted CI.
-- [ ] `027` и `026` не изменены (побайтово), `028` не создан, `029` не тронут.
-- [ ] Read API: tenant isolation и organization RBAC проверены негативно, а не только положительно.
-- [ ] Страница `/audit` показывает границу audit v1 и не смешивает с `audit_log`.
+- [ ] Ни одного «best effort» пути аудита; все вызовы внутри транзакции действия.
+- [ ] Все 12 негативных и 10 интеграционных сценариев автоматизированы и падают при регрессии.
+- [ ] Идемпотентность работает без `23505` и без aborted transaction (тест 9.2.4).
+- [ ] Проверка повтора не даёт приложению `SELECT` (тест 9.1.6) и сравнивает полный дайджест.
+- [ ] События с `tenant_id IS NULL` видны только авторизованному `auditor` при включённом флаге.
+- [ ] `026`, `027` не изменены; `028` не создан; `029` не тронут; `030` применяется после `029`.
 - [ ] `#64` закрыт переносом `auditServiceRestart` на writer.
-- [ ] ADR-0009 (writer/RBAC/retention) и обновления `docs/database/schema.md`, `go-deployment/README.md`, `MIGRATION_REGISTRY.md`.
+- [ ] ADR-0009 (writer, RBAC, retention, отложенная хеш-цепочка и внешний архив).
 - [ ] Независимые Security Review и Review архитектуры; merge — только по решению владельца.
 
 ## 10. Файлы, зависимости, миграции
 
-Новые:
+Новые: `internal/audit/writer.go(+_test)`, `internal/audit/query.go(+_test)`, `internal/database/audit_events.go`, `internal/api/rest/handlers_audit.go`, `handlers_audit_web.go`, `templates/pages/audit.html`, `audit-detail.html`, `tests/integration/audit_events_test.go`, `go-deployment/configs/migrations/030_audit_events_actions.sql`, `memory-bank/decisions/ADR-0009-audit-writer-and-read-api.md`.
 
-- `control-plane-go/internal/audit/writer.go`, `writer_test.go`
-- `control-plane-go/internal/audit/query.go` (модель чтения, фильтры), `query_test.go`
-- `control-plane-go/internal/database/audit_events.go` (SQL чтения и вставки)
-- `control-plane-go/internal/api/rest/handlers_audit.go`, `handlers_audit_web.go`
-- `control-plane-go/templates/pages/audit.html`, `audit-detail.html`
-- `control-plane-go/tests/integration/audit_events_test.go`
-- `go-deployment/configs/migrations/030_audit_events_actions.sql`
-- `memory-bank/decisions/ADR-0009-audit-writer-and-read-api.md`
+Изменяемые: `internal/auth/auth.go` (роль `auditor`, deny-by-default), `internal/api/rest/rest.go` (маршруты), `internal/api/rest/read_access.go` (область аудита), `go-deployment/configs/init-db.sql`, `go-deployment/README.md`, `docs/database/schema.md`, `docs/database/MIGRATION_REGISTRY.md`; позже — 12 call sites `audit_log`.
 
-Изменяемые:
+Зависимости: новых внешних модулей нет.
 
-- `control-plane-go/internal/auth/auth.go` — роль `auditor`, deny-by-default
-- `control-plane-go/internal/api/rest/rest.go` — маршруты и `RequireRole`
-- `control-plane-go/internal/api/rest/read_access.go` — общий помощник области аудита
-- `go-deployment/configs/init-db.sql` — паритет схемы и прав
-- `go-deployment/README.md`, `docs/database/schema.md`, `docs/database/MIGRATION_REGISTRY.md`
-- Позже (стадия 2): 12 call sites `audit_log`
+Порядок: `030` — только после приёмки и слияния PR #62.
 
-Зависимости: новых внешних модулей нет. Используются существующие `pgx/v5`, `chi/v5`, `html/template`, `internal/audit`.
+## 11. Открытые вопросы (не блокируют согласование архитектуры)
 
-Порядок: `030` создаётся **только после** приёмки и слияния PR #62 (он занимает `029`), иначе появятся два конкурирующих представления о следующем номере.
-
-## 11. Риски и открытые вопросы для владельца
-
-1. **Роль `auditor`** — новая глобальная роль; нужно подтвердить, что она не пересекается с планами SSO/MFA (#52).
-2. **Отсутствие доступа `operator`/`viewer` к аудиту** — может оказаться слишком строгим для эксплуатации; альтернатива — доступ только к собственным событиям.
-3. **Хеш-цепочка** — откладывается; требуется явное принятие остаточного риска «суперпользователь/владелец тома может изменить историю».
-4. **Retention-пол 90 суток** и отсутствие удаления в MVP — подтвердить.
-5. **Backfill запрещён** — подтвердить, что разрыв между `audit_log` и `audit_events` допустим и будет отображён в UI.
-6. **Порог чтения по умолчанию 7 суток** — уточнить по требованиям эксплуатации и размеру журнала.
+1. Роль `auditor` и SSO/MFA (#52): подтвердить, что `auditor` не появится в IdP-маппинге без отдельного решения.
+2. Флаг `AUDIT_GLOBAL_SERVICE_EVENTS` — подтвердить имя и значение по умолчанию (`false`).
+3. Дата cutover audit v1 для отображения границы в UI.
+4. Размер партии retention (по умолчанию 1000) — уточнить по объёму журнала.
