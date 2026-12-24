@@ -111,6 +111,22 @@ func TestReadArchiveGoneOrClockSkew(t *testing.T) {
 	}
 }
 
+func TestReadRejectsSymlinkedReceipt(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(dir, "elsewhere")
+	stamp := stampOf(time.Now().Add(-time.Hour).Unix())
+	if err := os.WriteFile(target, []byte(stamp+" "+archiveName+"\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(dir, "last-backup")
+	if err := os.Symlink(target, link); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	if status := Read(link, ""); status.Available || status.Reason != ReasonUnreadable {
+		t.Fatalf("symlinked receipt accepted: %+v", status)
+	}
+}
+
 func TestReadRejectsOversizedReceipt(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "last-backup")

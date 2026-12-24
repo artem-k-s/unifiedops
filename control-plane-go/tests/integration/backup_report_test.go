@@ -51,13 +51,18 @@ func (env *TestEnvironment) readBackupReport(t *testing.T, user *TestUser) (int,
 // TestBackupReportStates covers the four states a manager must be able to tell
 // apart: not configured, receipt missing, verified and current, verified but
 // overdue. None of them may look healthy when data is absent.
+//
+// Access is admin-only on purpose: one backup protects the whole installation, so
+// the report describes platform state that a tenant viewer must not see.
 func TestBackupReportStates(t *testing.T) {
 	env := SetupTestEnvironment(t)
 	defer env.Cleanup(t)
 	tenant := env.CreateTestTenant(t, "Backup Tenant")
 	viewer := env.CreateTestUser(t, tenant, "backup-viewer", "backup-viewer@example.test", "viewer")
+	operator := env.CreateTestUser(t, tenant, "backup-operator", "backup-operator@example.test", "operator")
 	admin := env.CreateTestUser(t, tenant, "backup-admin", "backup-admin@example.test", "admin")
 	env.LoginUser(t, viewer)
+	env.LoginUser(t, operator)
 	env.LoginUser(t, admin)
 
 	dir := t.TempDir()
@@ -67,10 +72,19 @@ func TestBackupReportStates(t *testing.T) {
 	}
 	receipt := filepath.Join(dir, "last-backup")
 
+	// 0. Only a deployment administrator may read installation-wide backup state.
+	t.Setenv("UNIFIEDOPS_BACKUP_RECEIPT_FILE", receipt)
+	t.Setenv("UNIFIEDOPS_BACKUP_ARCHIVE_DIR", archives)
+	for _, denied := range []*TestUser{viewer, operator} {
+		if status, _ := env.readBackupReport(t, denied); status != http.StatusForbidden {
+			t.Fatalf("%s read backup state, status %d", denied.Username, status)
+		}
+	}
+
 	// 1. Not configured: the report must say so instead of showing a healthy zero.
 	t.Setenv("UNIFIEDOPS_BACKUP_RECEIPT_FILE", "")
 	t.Setenv("UNIFIEDOPS_BACKUP_ARCHIVE_DIR", "")
-	status, notConfigured := env.readBackupReport(t, viewer)
+	status, notConfigured := env.readBackupReport(t, admin)
 	if status != http.StatusOK {
 		t.Fatalf("not configured status %d", status)
 	}
@@ -81,7 +95,7 @@ func TestBackupReportStates(t *testing.T) {
 	// 2. Configured but the receipt is absent.
 	t.Setenv("UNIFIEDOPS_BACKUP_RECEIPT_FILE", receipt)
 	t.Setenv("UNIFIEDOPS_BACKUP_ARCHIVE_DIR", archives)
-	status, missing := env.readBackupReport(t, viewer)
+	status, missing := env.readBackupReport(t, admin)
 	if status != http.StatusOK || missing.Backup.Available || missing.Backup.Reason != "receipt_missing" {
 		t.Fatalf("missing receipt: status %d, %+v", status, missing.Backup)
 	}
@@ -125,7 +139,7 @@ func TestBackupReportStates(t *testing.T) {
 	if err := os.Remove(filepath.Join(archives, backupArchiveName)); err != nil {
 		t.Fatal(err)
 	}
-	status, gone := env.readBackupReport(t, viewer)
+	status, gone := env.readBackupReport(t, admin)
 	if status != http.StatusOK || gone.Backup.Available || gone.Backup.Reason != "archive_missing" {
 		t.Fatalf("missing archive: status %d, %+v", status, gone.Backup)
 	}
@@ -141,7 +155,7 @@ func TestBackupReportStates(t *testing.T) {
 	if err := os.WriteFile(receipt, []byte(itoa(old)+" "+backupArchiveName+"\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	status, overdue := env.readBackupReport(t, viewer)
+	status, overdue := env.readBackupReport(t, admin)
 	if status != http.StatusOK || !overdue.Backup.Available || !overdue.Backup.Overdue {
 		t.Fatalf("overdue backup: status %d, %+v", status, overdue.Backup)
 	}

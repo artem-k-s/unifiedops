@@ -11,6 +11,7 @@ package backup
 
 import (
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -79,18 +80,18 @@ func Read(receiptPath, archiveDir string) Status {
 		return status
 	}
 	status.Configured = true
-	info, err := os.Stat(receiptPath)
-	if errors.Is(err, os.ErrNotExist) {
-		status.Reason = ReasonMissing
-		return status
-	}
-	if err != nil || !info.Mode().IsRegular() || info.Size() > maxReceiptBytes {
-		status.Reason = ReasonUnreadable
-		return status
-	}
-	raw, err := os.ReadFile(receiptPath)
+	raw, err := readBounded(receiptPath)
 	if err != nil {
-		status.Reason = ReasonUnreadable
+		switch {
+		case errors.Is(err, os.ErrNotExist):
+			status.Reason = ReasonMissing
+		case errors.Is(err, errNotRegular):
+			// A symlink or device would let the configured path resolve outside the
+			// operator-controlled directory, so it is refused rather than followed.
+			status.Reason = ReasonUnreadable
+		default:
+			status.Reason = ReasonUnreadable
+		}
 		return status
 	}
 	stamp, name, ok := parse(string(raw))
@@ -114,7 +115,7 @@ func Read(receiptPath, archiveDir string) Status {
 	status.Overdue = age > OverdueAfter
 
 	if archiveDir != "" {
-		archiveInfo, err := os.Stat(filepath.Join(archiveDir, name))
+		archiveInfo, err := os.Lstat(filepath.Join(archiveDir, name))
 		if err != nil || !archiveInfo.Mode().IsRegular() {
 			status.Available = false
 			status.Reason = ReasonArchiveAbsent
@@ -125,6 +126,38 @@ func Read(receiptPath, archiveDir string) Status {
 		status.IntegrityVerified = true
 	}
 	return status
+}
+
+var errNotRegular = errors.New("backup: not a regular file")
+
+// readBounded reads a small regular file without following a symlink or a device
+// node that the configured path could point at. The size is bounded twice: from
+// Lstat before opening and from the opened descriptor, so a file that grows
+// between the two cannot be read past the limit.
+func readBounded(path string) ([]byte, error) {
+	info, err := os.Lstat(path)
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, errNotRegular
+	}
+	if info.Size() > maxReceiptBytes {
+		return nil, errNotRegular
+	}
+	file, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+	opened, err := file.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if !opened.Mode().IsRegular() || opened.Size() > maxReceiptBytes {
+		return nil, errNotRegular
+	}
+	return io.ReadAll(io.LimitReader(file, maxReceiptBytes+1))
 }
 
 // parse reads exactly "<epoch-seconds> <archive-name>" and rejects anything else,
