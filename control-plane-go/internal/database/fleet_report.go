@@ -21,13 +21,13 @@ const FleetTrendDays = 7
 // Trivy data. Every counter is derived from stored rows; a zero value with
 // Available=false means "no data", never "healthy".
 type FleetReport struct {
-	GeneratedAt    time.Time            `json:"generated_at"`
-	Days           int                  `json:"days"`
-	Scope          FleetScope           `json:"scope"`
-	Devices        FleetDevices         `json:"devices"`
-	Inventory      FleetInventory       `json:"inventory"`
+	GeneratedAt     time.Time            `json:"generated_at"`
+	Days            int                  `json:"days"`
+	Scope           FleetScope           `json:"scope"`
+	Devices         FleetDevices         `json:"devices"`
+	Inventory       FleetInventory       `json:"inventory"`
 	Vulnerabilities FleetVulnerabilities `json:"vulnerabilities"`
-	Trend          FleetTrend           `json:"trend"`
+	Trend           FleetTrend           `json:"trend"`
 }
 
 type FleetScope struct {
@@ -45,17 +45,17 @@ type FleetDevices struct {
 	Pending      int  `json:"pending"`
 	Servers      int  `json:"servers"`
 	Workstations int  `json:"workstations"`
-	Undetermined int    `json:"undetermined"`
+	Undetermined int  `json:"undetermined"`
 	Available    bool `json:"available"`
 }
 
 type FleetInventory struct {
-	Fresh         int        `json:"fresh"`
-	Stale         int        `json:"stale"`
-	Missing       int        `json:"missing"`
-	NewestAt      *time.Time `json:"newest_at,omitempty"`
-	FreshPercent  int        `json:"fresh_percent"`
-	Available     bool       `json:"available"`
+	Fresh        int        `json:"fresh"`
+	Stale        int        `json:"stale"`
+	Missing      int        `json:"missing"`
+	NewestAt     *time.Time `json:"newest_at,omitempty"`
+	FreshPercent int        `json:"fresh_percent"`
+	Available    bool       `json:"available"`
 }
 
 type FleetVulnerabilities struct {

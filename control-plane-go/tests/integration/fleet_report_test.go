@@ -49,7 +49,7 @@ type fleetReportResponse struct {
 		ScanDataPresent bool `json:"scan_data_present"`
 	} `json:"vulnerabilities"`
 	Trend struct {
-		Days      []struct {
+		Days []struct {
 			Day      string `json:"day"`
 			Enrolled int    `json:"enrolled"`
 			Scans    int    `json:"scans"`
