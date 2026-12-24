@@ -236,91 +236,136 @@ func TestEventRowSchemaParity(t *testing.T) {
 	}
 }
 
-// QA-01: a stored row must round-trip back to the original event contract.
+// QA-01: the projection must preserve every one of the sixteen contract fields,
+// including the nullable identity columns and reason_code. This is an in-memory
+// mapping check: nothing is written to PostgreSQL here, and it must not be read
+// as proof that persistence works. Actual persistence is exercised only by the
+// PostgreSQL integration tests once an approved writer exists.
 func TestEventRowRoundTrip(t *testing.T) {
 	ctx, _ := NewCorrelation(context.Background())
 	op, _ := NewOperation()
 	now := time.Date(2026, 1, 2, 3, 4, 5, 0, time.FixedZone("west", -7*3600))
-	e, err := newEvent(ctx, op, loginInput(), now)
-	if err != nil {
-		t.Fatal(err)
-	}
-	row, err := e.EventRow()
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, err = json.Marshal(row)
-	if err != nil {
-		t.Fatal(err)
-	}
-	// Rebuild the wire event from the row as a writer would.
-	restored := struct {
-		SchemaVersion  int             `json:"schema_version"`
-		EventID        string          `json:"event_id"`
-		OccurredAt     time.Time       `json:"occurred_at"`
-		CorrelationID  string          `json:"correlation_id"`
-		OperationID    string          `json:"operation_id"`
-		ActorType      string          `json:"actor_type"`
-		ActorID        *string         `json:"actor_id"`
-		TenantID       *string         `json:"tenant_id"`
-		OrganizationID *string         `json:"organization_id"`
-		TargetType     string          `json:"target_type"`
-		TargetID       *string         `json:"target_id"`
-		Action         string          `json:"action"`
-		Result         string          `json:"result"`
-		ReasonCode     *string         `json:"reason_code"`
-		Source         string          `json:"source"`
-		Metadata       json.RawMessage `json:"metadata"`
-	}{}
-	encoded, err := json.Marshal(row)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := json.Unmarshal(encoded, &restored); err != nil {
-		t.Fatal(err)
-	}
-	original, err := json.Marshal(e)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var want map[string]json.RawMessage
-	if err := json.Unmarshal(original, &want); err != nil {
-		t.Fatal(err)
-	}
-	for _, field := range []string{"schema_version", "event_id", "correlation_id", "operation_id", "actor_type", "target_type", "action", "result", "source"} {
-		var stored any
-		switch field {
-		case "schema_version":
-			stored = restored.SchemaVersion
-		case "event_id":
-			stored = restored.EventID
-		case "correlation_id":
-			stored = restored.CorrelationID
-		case "operation_id":
-			stored = restored.OperationID
-		case "actor_type":
-			stored = restored.ActorType
-		case "target_type":
-			stored = restored.TargetType
-		case "action":
-			stored = restored.Action
-		case "result":
-			stored = restored.Result
-		case "source":
-			stored = restored.Source
+
+	// restore rebuilds the wire event from a mapped row exactly as a writer would:
+	// a NULL column becomes the empty string the event contract uses.
+	restore := func(row Row) map[string]json.RawMessage {
+		t.Helper()
+		text := func(value *string) string {
+			if value == nil {
+				return ""
+			}
+			return *value
 		}
-		storedJSON, err := json.Marshal(stored)
+		rebuilt := map[string]any{
+			"schema_version":  row.SchemaVersion,
+			"event_id":        row.EventID,
+			"occurred_at":     row.OccurredAt,
+			"correlation_id":  row.CorrelationID,
+			"operation_id":    row.OperationID,
+			"actor_type":      row.ActorType,
+			"actor_id":        text(row.ActorID),
+			"tenant_id":       text(row.TenantID),
+			"organization_id": text(row.OrganizationID),
+			"target_type":     row.TargetType,
+			"target_id":       text(row.TargetID),
+			"action":          row.Action,
+			"result":          row.Result,
+			"reason_code":     text(row.ReasonCode),
+			"source":          row.Source,
+			"metadata":        json.RawMessage(row.Metadata),
+		}
+		encoded, err := json.Marshal(rebuilt)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if string(storedJSON) != string(want[field]) {
-			t.Fatalf("round trip changed %s: %s != %s", field, storedJSON, want[field])
+		var fields map[string]json.RawMessage
+		if err := json.Unmarshal(encoded, &fields); err != nil {
+			t.Fatal(err)
+		}
+		return fields
+	}
+	compare := func(name string, event Event, row Row) {
+		t.Helper()
+		original, err := json.Marshal(event)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var want map[string]json.RawMessage
+		if err := json.Unmarshal(original, &want); err != nil {
+			t.Fatal(err)
+		}
+		got := restore(row)
+		// Every contract field must survive, including the ones a writer could
+		// silently drop: nullable identity and reason_code.
+		fields := []string{
+			"schema_version", "event_id", "occurred_at", "correlation_id", "operation_id",
+			"actor_type", "actor_id", "tenant_id", "organization_id", "target_type",
+			"target_id", "action", "result", "reason_code", "source", "metadata",
+		}
+		if len(want) != len(fields) {
+			t.Fatalf("%s: event contract has %d fields, expected %d", name, len(want), len(fields))
+		}
+		for _, field := range fields {
+			expected, ok := want[field]
+			if !ok {
+				t.Fatalf("%s: event lost field %s", name, field)
+			}
+			if string(got[field]) != string(expected) {
+				t.Fatalf("%s: field %s changed: %s != %s", name, field, got[field], expected)
+			}
 		}
 	}
-	if !restored.OccurredAt.Equal(now) || restored.OccurredAt.Location() != time.UTC {
-		t.Fatal("round trip changed occurred_at")
+
+	// A full user identity: all four identity columns non-null, no reason_code.
+	success, err := newEvent(ctx, op, loginInput(), now)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if string(restored.Metadata) != string(want["metadata"]) {
-		t.Fatal("round trip changed metadata")
+	successRow, err := success.EventRow()
+	if err != nil {
+		t.Fatal(err)
+	}
+	compare("success login", success, successRow)
+	if successRow.ActorID == nil || successRow.TenantID == nil || successRow.TargetID == nil ||
+		successRow.OrganizationID != nil || successRow.ReasonCode != nil {
+		t.Fatalf("nullable columns mapped incorrectly: %+v", successRow)
+	}
+
+	// Unknown identity before login: every identity column plus target_id is NULL,
+	// and the reason_code is mandatory.
+	anonymousInput := Input{ActorType: "unknown", TargetType: "session", Action: Login,
+		Result: Denied, ReasonCode: "invalid_credentials", Source: "web", Metadata: Metadata{Method: "password"}}
+	anonymous, err := newEvent(ctx, op, anonymousInput, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	anonymousRow, err := anonymous.EventRow()
+	if err != nil {
+		t.Fatal(err)
+	}
+	compare("unknown identity", anonymous, anonymousRow)
+	if anonymousRow.ActorID != nil || anonymousRow.TenantID != nil ||
+		anonymousRow.OrganizationID != nil || anonymousRow.TargetID != nil {
+		t.Fatalf("unknown identity produced a value: %+v", anonymousRow)
+	}
+	if anonymousRow.ReasonCode == nil || *anonymousRow.ReasonCode != "invalid_credentials" {
+		t.Fatalf("reason_code lost: %+v", anonymousRow.ReasonCode)
+	}
+
+	// A service failure keeps its reason_code and a fully populated identity.
+	failedInput := loginInput()
+	failedInput.Result = Failed
+	failedInput.ReasonCode = "internal_error"
+	failed, err := newEvent(ctx, op, failedInput, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	failedRow, err := failed.EventRow()
+	if err != nil {
+		t.Fatal(err)
+	}
+	compare("failed result", failed, failedRow)
+	if failedRow.ReasonCode == nil || *failedRow.ReasonCode != "internal_error" {
+		t.Fatalf("failed reason_code lost: %+v", failedRow.ReasonCode)
 	}
 }
