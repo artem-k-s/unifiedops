@@ -91,7 +91,7 @@ case ${1:-} in
           AND NOT EXISTS (SELECT FROM information_schema.columns
               WHERE table_schema = 'public' AND table_name = 'service_restart_requests'
                 AND column_name = 'delivered_at')" | grep -qx t ||
-            fail 'Migration 029 is already applied or service_restart_requests is missing'
+            fail 'Migration 029 is already applied, service_restart_requests is missing, or this is not PostgreSQL 15'
         bash ops/pilot-backup.sh backup
         stopped
         db <"$migration"
