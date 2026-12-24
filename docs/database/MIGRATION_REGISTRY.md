@@ -10,9 +10,11 @@ Scope: coordination record, **not** a schema change, migration approval, merge a
 | 026 | MERGED · IMMUTABLE | UO-0257 | `026_agent_credentials.sql`; existing SPKI revocation and key expiry |
 | 027 | MERGED · IMMUTABLE | PILOT-01 / Security | `027_audit_persistence.sql`; audit v1 (`audit_events`, `audit_outbox`), forward-only after 026 |
 | 028 | RESERVED · CONDITIONAL | PILOT-02 / Product | Inventory schema **only if** existing schema is insufficient |
-| 029 | IN PROGRESS | PR #12 / Service Restart Delivery | Renamed `026_service_restart_delivery.sql` → `029_service_restart_delivery.sql`; branch `work/pr12-rebase-029` rebased onto main `cb1f91a`, conflicts resolved 2026-12-24 |
+| 029 | PACKAGING APPROVED · PENDING APPLY | PR #12 / Service Restart Delivery | Renamed `026_service_restart_delivery.sql` → `029_service_restart_delivery.sql`; owner chose packaging option A — include in the signed pilot kit with a pinned hash, keep published artifacts untouched; implementation awaits the final go-ahead |
+| 030 | RESERVED · AUDIT | PILOT-01.3 / Security | Audit v1 writer and read API: action CHECK extension, `actor_type='service'`, immutability trigger plus retention function, read role. No file exists |
+| 031 | RESERVED · MONITORING | PILOT-03 / Product | Host metrics samples and alert state: raw 7 days, hourly rollups 90 days, rules and alert lifecycle. No file exists |
 
-`027_audit_persistence.sql` is merged into main (see Status snapshot) and is forward-only with pinned bytes; do not edit it after application. Numbers 028 and 029 remain reserved and no file with those numbers exists in reviewed main. Do not edit the merged 026 migration, reuse the number, or silently change its historical application semantics.
+`027_audit_persistence.sql` is merged into main (see Status snapshot) and is forward-only with pinned bytes; do not edit it after application. `028` stays unused and is skipped, not faked with a no-op file. `029` exists only on its review branch. `030` is reserved for the audit writer (PILOT-01.3) and `031` for monitoring (PILOT-03); neither file may be created before the owner approves the stage. Do not edit the merged `026`/`027` bytes, reuse a number, or silently change historical application semantics.
 
 ## Confirmed PR #12 conflict
 
