@@ -8,11 +8,11 @@ Scope: coordination record, **not** a schema change, migration approval, merge a
 | --- | --- | --- | --- |
 | 025 | MERGED | Historical | `025_service_restart_requests.sql` |
 | 026 | MERGED · IMMUTABLE | UO-0257 | `026_agent_credentials.sql`; existing SPKI revocation and key expiry |
-| 027 | RESERVED · CONDITIONAL | PILOT-01 / Security | Audit schema **only if** later PILOT-01 stage demonstrates need; PILOT-01.1 has **no DB changes** |
+| 027 | MERGED · IMMUTABLE | PILOT-01 / Security | `027_audit_persistence.sql`; audit v1 (`audit_events`, `audit_outbox`), forward-only after 026 |
 | 028 | RESERVED · CONDITIONAL | PILOT-02 / Product | Inventory schema **only if** existing schema is insufficient |
 | 029 | RESERVED · BLOCKED | PR #12 / Service Restart Delivery | Rename obsolete `026_service_restart_delivery.sql` to `029_service_restart_delivery.sql` in a separately approved rebased PR |
 
-Reserved does not mean implemented. No file named 027, 028 or 029 exists in reviewed main. Do not edit the merged 026 migration, reuse the number, or silently change its historical application semantics.
+`027_audit_persistence.sql` is merged into main (see Status snapshot) and is forward-only with pinned bytes; do not edit it after application. Numbers 028 and 029 remain reserved and no file with those numbers exists in reviewed main. Do not edit the merged 026 migration, reuse the number, or silently change its historical application semantics.
 
 ## Confirmed PR #12 conflict
 
@@ -24,7 +24,7 @@ PR #12 must be deliberately rebased or recreated on current main by its owner, w
 
 1. Existing deployed schema 025 upgrades using the already accepted `pilot.sh migrate-026` procedure after a verified backup and with Control Plane stopped. Preserve the revoked-key list and the existing 026 migration bytes.
 2. Current fresh install uses `init-db.sql`; migration files are for upgrading older schemas. Fresh and upgrade schemas must be compared before accepting *any* new numbered migration.
-3. `tests/deployment/postgres15-smoke.sh` explicitly applies migration files 013–026 in numeric order. `go-deployment/ops/pilot.sh` supports only the explicit `migrate-026` maintenance path. **There is not yet a general 027–029 production migrator.**
+3. `tests/deployment/postgres15-smoke.sh` explicitly applies migration files 013–027 in numeric order. `go-deployment/ops/pilot.sh` supports the explicit `migrate-026` and `migrate-027` maintenance paths. **There is not yet a general 028–029 production migrator.**
 4. If 027 or 028 is needed, implement as a separately reviewed, forward-only SQL change, with its corresponding fresh-schema change, backup/restore, PostgreSQL 15 upgrade regression, least-privilege checks, and applicable release compatibility documentation.
 5. The 029 proposal is **not deployable or merge-ready** until 027/028 allocations have been resolved and the migration execution path can safely handle the resulting ordered sequence. If a reserved number remains unused, document how it is skipped or reassign numbers in a *separate owner decision before any file is merged/applied*. Do not insert speculative no-op migrations or execute 029 out of order.
 6. No migration is part of authorized PILOT-01.1 Audit Foundation; only a new `internal/audit` package and focused unit/negative/race/vet tests may be implemented under that authorization.
@@ -45,7 +45,7 @@ PR #12 must be deliberately rebased or recreated on current main by its owner, w
 ## Status snapshot
 
 - **UO-0260 DONE:** owner accepted, PR [#34](https://github.com/artem-k-s/unifiedops/pull/34) merged as `680a9f65c6709774570b79e04aa09ad6e42bbd30`, [post-merge CI 49073643900](https://github.com/artem-k-s/unifiedops/actions/runs/49073643900) 5/5 successful, [Issue #17](https://github.com/artem-k-s/unifiedops/issues/17) closed completed.
-- **PILOT-01:** Security Discovery accepted and architecture approved in [owner decision](https://github.com/artem-k-s/unifiedops/issues/19#issuecomment-7703838810). **PILOT-01.1 DONE**: owner accepted [PR #37](https://github.com/artem-k-s/unifiedops/pull/37), HEAD `80bdbce`, merged into `81052342c6f5a949569e5491d5e2b698e192c4b5`; [post-merge CI 49602668425](https://github.com/artem-k-s/unifiedops/actions/runs/49602668425) 5/5. QA-01 Medium persistence mapping/round-trip, QA-02 Low negative reason_code, QA-03 Low JSON contract remain open. PILOT-01.2 architecture preparation only; implementation and migration 027 require separate approval.
+- **PILOT-01:** Security Discovery accepted and architecture approved in [owner decision](https://github.com/artem-k-s/unifiedops/issues/19#issuecomment-7703838810). **PILOT-01.1 DONE**: owner accepted [PR #37](https://github.com/artem-k-s/unifiedops/pull/37), HEAD `80bdbce`, merged into `81052342c6f5a949569e5491d5e2b698e192c4b5`; [post-merge CI 49602668425](https://github.com/artem-k-s/unifiedops/actions/runs/49602668425) 5/5. QA-01 Medium persistence mapping/round-trip, QA-02 Low negative reason_code, QA-03 Low JSON contract remain open. **PILOT-01.2 DONE**: owner approved migration 027; merged via [PR #64](https://github.com/artem-k-s/unifiedops/pull/64) into main `8d98425` (schema `5abc471`), [CI 51617318033](https://github.com/artem-k-s/unifiedops/actions/runs/51617318033) green. Writer and audit read API are out of scope for 027.
 - **PILOT-02:** **A/B-R1 REVIEW**: [Draft PR #36](https://github.com/artem-k-s/unifiedops/pull/36), HEAD `30125a22e7816f8b7f6b8dc5a68202d6d76aeb78`, [CI 49331059090](https://github.com/artem-k-s/unifiedops/actions/runs/49331059090) success. Independent acceptance of corrections and native evidence pending; C/D, merge and automatic rebase not authorized.
 - **UO-0261:** **QA BLOCKED (reported)**, pending independent baseline acceptance: `main` branch `protected=false` verified, incomplete privileged-operation audit, ARM64 release SHA mismatch, open PILOT-01, real NAS/DR/RPO-RTO/signed-pair evidence and owner sign-off pending. Baseline reported QA tests (60 PASS, 1 SKIP, independent enrollment PASS) do not clear operational gates.
 - **PR #12:** open, non-mergeable, old conflicting migration 026; must be dealt with separately.
