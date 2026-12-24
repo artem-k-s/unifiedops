@@ -6,7 +6,7 @@ work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 bash go-deployment/ops/pilot-archive.sh >"$work/kit.tar.gz" || fail 'packaging the kit failed'
 tar -tzf "$work/kit.tar.gz" >"$work/list" || fail 'kit is not a readable tarball'
-if grep -E '(^|/)(\.env[^/]*|bin|testdata|infra-agent)(/|$)|\.(pem|key|exe|pgdump|gpg)$' "$work/list"; then fail 'kit contains a forbidden path'; fi
+if grep -E '(^|/)(\.env[^/]*|bin|testdata|infra-agent|infra-agent-go)(/|$)|\.(pem|key|exe|pgdump|gpg|crt|p12|pfx|tar|tgz)$' "$work/list"; then fail 'kit contains a forbidden path'; fi
 tar -xzf "$work/kit.tar.gz" -C "$work" || fail 'kit cannot be extracted'
 repo=$PWD
 cd "$work/unifiedops"
