@@ -2,10 +2,12 @@ package integration
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 )
@@ -20,7 +22,9 @@ type backupReportResponse struct {
 		OverdueAfterSecs int64      `json:"overdue_after_seconds"`
 		Archive          string     `json:"archive"`
 		ArchiveSizeBytes *int64     `json:"archive_size_bytes"`
-		IntegrityVerify  bool       `json:"integrity_verified"`
+		ArchivePresent   bool       `json:"archive_present"`
+		BackupVerifyProc bool       `json:"backup_verified_by_procedure"`
+		IntegrityNow     bool       `json:"integrity_verified_now"`
 		FullRestore      bool       `json:"full_restore_verified"`
 		Reason           string     `json:"reason"`
 		Note             string     `json:"note"`
@@ -72,10 +76,16 @@ func TestBackupReportStates(t *testing.T) {
 	}
 	receipt := filepath.Join(dir, "last-backup")
 
-	// 0. Only a deployment administrator may read installation-wide backup state.
+	// 0. Only a global administrator may read installation-wide backup state.
+	// "admin" means the global users.role, not the organization role: a user whose
+	// only elevated role is organization administrator must still be refused.
 	t.Setenv("UNIFIEDOPS_BACKUP_RECEIPT_FILE", receipt)
 	t.Setenv("UNIFIEDOPS_BACKUP_ARCHIVE_DIR", archives)
-	for _, denied := range []*TestUser{viewer, operator} {
+	orgAdmin := env.CreateTestUser(t, tenant, "backup-org-admin", "backup-org-admin@example.test", "viewer")
+	org := env.CreateTestOrganization(t, tenant, "Backup Org")
+	env.AddUserToOrganization(t, orgAdmin.ID, org, "org_admin")
+	env.LoginUser(t, orgAdmin)
+	for _, denied := range []*TestUser{viewer, operator, orgAdmin} {
 		if status, _ := env.readBackupReport(t, denied); status != http.StatusForbidden {
 			t.Fatalf("%s read backup state, status %d", denied.Username, status)
 		}
@@ -115,8 +125,12 @@ func TestBackupReportStates(t *testing.T) {
 	if !current.Backup.Configured || !current.Backup.Available || current.Backup.Overdue {
 		t.Fatalf("current backup: %+v", current.Backup)
 	}
-	if !current.Backup.IntegrityVerify {
-		t.Fatal("integrity verification not reported")
+	if !current.Backup.BackupVerifyProc || !current.Backup.ArchivePresent {
+		t.Fatalf("receipt or archive presence not reported: %+v", current.Backup)
+	}
+	// Archive presence must never be presented as a current integrity check.
+	if current.Backup.IntegrityNow {
+		t.Fatal("current integrity claimed without key material")
 	}
 	// A verified archive must never be presented as a verified site restore.
 	if current.Backup.FullRestore {
@@ -143,8 +157,8 @@ func TestBackupReportStates(t *testing.T) {
 	if status != http.StatusOK || gone.Backup.Available || gone.Backup.Reason != "archive_missing" {
 		t.Fatalf("missing archive: status %d, %+v", status, gone.Backup)
 	}
-	if gone.Backup.IntegrityVerify {
-		t.Fatal("integrity verified without an archive")
+	if gone.Backup.ArchivePresent {
+		t.Fatal("archive claimed present after removal")
 	}
 
 	// A stale receipt is reported as overdue, not as current.
@@ -171,6 +185,19 @@ func TestBackupReportStates(t *testing.T) {
 	defer anonymous.Body.Close()
 	if anonymous.StatusCode == http.StatusOK {
 		t.Fatalf("anonymous request received backup state")
+	}
+
+	// The configured filesystem path must never be serialised into the response.
+	raw := env.MakeAuthenticatedRequest(t, http.MethodGet, "/api/v1/reports/backup", admin)
+	defer raw.Body.Close()
+	body, err := io.ReadAll(raw.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, forbidden := range []string{"receipt_path", receipt, archives} {
+		if strings.Contains(string(body), forbidden) {
+			t.Fatalf("response leaked %q", forbidden)
+		}
 	}
 }
 

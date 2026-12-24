@@ -41,19 +41,27 @@ const (
 // Status is the reported state of the last backup. Every absent field is backed
 // by a Reason so a caller never has to guess.
 type Status struct {
-	Configured       bool       `json:"configured"`
-	Available        bool       `json:"available"`
-	ReceiptPath      string     `json:"receipt_path,omitempty"`
+	Configured bool `json:"configured"`
+	Available  bool `json:"available"`
+	// ReceiptPath is intentionally not serialised: the configured filesystem path
+	// is deployment detail and must never reach an API client.
+	ReceiptPath      string     `json:"-"`
 	CompletedAt      *time.Time `json:"completed_at,omitempty"`
 	AgeSeconds       *int64     `json:"age_seconds,omitempty"`
 	Overdue          bool       `json:"overdue"`
 	OverdueAfterSecs int64      `json:"overdue_after_seconds"`
 	Archive          string     `json:"archive,omitempty"`
 	ArchiveSizeBytes *int64     `json:"archive_size_bytes,omitempty"`
-	// IntegrityVerified is true only when the archive named by the receipt is
-	// still present and the receipt itself is valid. It reports the automated
-	// decrypt+restore check performed by the backup procedure.
-	IntegrityVerified bool `json:"integrity_verified"`
+	// ArchivePresent only says the file named by the receipt exists right now.
+	// It is not integrity verification.
+	ArchivePresent bool `json:"archive_present"`
+	// BackupVerifiedByProcedure is what the receipt actually proves: the backup
+	// procedure decrypted this archive and restored it into a throwaway
+	// PostgreSQL at the recorded time.
+	BackupVerifiedByProcedure bool `json:"backup_verified_by_procedure"`
+	// IntegrityVerifiedNow stays false: the Control Plane has no key material and
+	// therefore cannot re-verify the archive. Presence or size are not proof.
+	IntegrityVerifiedNow bool `json:"integrity_verified_now"`
 	// FullRestoreVerified reports an operator-confirmed restore into a separate
 	// recovery database. The backup procedure does not record one, so it stays
 	// false until a separate acceptance document says otherwise.
@@ -63,9 +71,11 @@ type Status struct {
 }
 
 const statusNote = "Backups cover the whole installation (one PostgreSQL domain database for all " +
-	"organizations); there is no per-organization backup. Integrity is the automated decrypt plus " +
-	"restore into a throwaway PostgreSQL that the backup procedure performs. A full restore into a " +
-	"recovery database and measured RPO/RTO are separate acceptance items."
+	"organizations); there is no per-organization backup. A valid receipt proves the backup procedure " +
+	"decrypted and restored the archive into a throwaway PostgreSQL at that time; it is not proof of the " +
+	"archive's state right now. The Control Plane holds no key material, so current integrity is reported " +
+	"as unverified, and a full restore into a recovery database with measured RPO/RTO is a separate " +
+	"acceptance item."
 
 // Read interprets the receipt file. archiveDir is optional: when empty the
 // archive presence and size are not checked and IntegrityVerified stays false.
@@ -113,6 +123,10 @@ func Read(receiptPath, archiveDir string) Status {
 	status.AgeSeconds = &seconds
 	status.Archive = name
 	status.Overdue = age > OverdueAfter
+	// A valid receipt is the procedure's own record that it verified this archive
+	// when it was written. That is a historical fact, not a statement about now.
+	status.BackupVerifiedByProcedure = true
+	status.IntegrityVerifiedNow = false
 
 	if archiveDir != "" {
 		archiveInfo, err := os.Lstat(filepath.Join(archiveDir, name))
@@ -123,7 +137,9 @@ func Read(receiptPath, archiveDir string) Status {
 		}
 		size := archiveInfo.Size()
 		status.ArchiveSizeBytes = &size
-		status.IntegrityVerified = true
+		// Existence and size are all the Control Plane can observe without keys;
+		// they are reported as presence, never as a fresh integrity check.
+		status.ArchivePresent = true
 	}
 	return status
 }

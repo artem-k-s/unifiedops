@@ -39,8 +39,12 @@ func TestReadFreshBackup(t *testing.T) {
 	if status.Archive != archiveName || status.ArchiveSizeBytes == nil || *status.ArchiveSizeBytes != 2048 {
 		t.Fatalf("archive not reported: %+v", status)
 	}
-	if !status.IntegrityVerified {
-		t.Fatal("integrity verification not reported")
+	if !status.BackupVerifiedByProcedure || !status.ArchivePresent {
+		t.Fatalf("receipt or archive presence not reported: %+v", status)
+	}
+	// Presence is not a fresh integrity check: the Control Plane holds no keys.
+	if status.IntegrityVerifiedNow {
+		t.Fatal("current integrity must not be claimed without key material")
 	}
 	// A verified archive is not a verified site restore.
 	if status.FullRestoreVerified {
@@ -100,8 +104,8 @@ func TestReadArchiveGoneOrClockSkew(t *testing.T) {
 	if status.Available || status.Reason != ReasonArchiveAbsent {
 		t.Fatalf("missing archive accepted: %+v", status)
 	}
-	if status.IntegrityVerified {
-		t.Fatal("integrity verified without an archive")
+	if status.ArchivePresent || status.IntegrityVerifiedNow {
+		t.Fatal("archive claimed present or verified without a file")
 	}
 
 	skewPath, _ := writeReceipt(t, stampOf(time.Now().Add(2*time.Hour).Unix())+" "+archiveName)
