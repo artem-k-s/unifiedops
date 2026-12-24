@@ -18,10 +18,16 @@ sql() { stack exec -T postgres psql -X -U aidevops -d "$1" -v ON_ERROR_STOP=1 -A
 reject() { if "$@" >"$work/negative.log" 2>&1; then echo "Unexpected success: $1" >&2; exit 1; fi; }
 cleanup() {
     local rc=$?
-    docker compose --env-file /dev/null -p "$COMPOSE_PROJECT_NAME" -f go-deployment/docker-compose.production.yml down --volumes || rc=1
+    local down=0
+    docker compose --env-file /dev/null -p "$COMPOSE_PROJECT_NAME" -f go-deployment/docker-compose.production.yml down --volumes || down=$?
     docker image rm "$COMPOSE_PROJECT_NAME-rollback:previous" >/dev/null 2>&1 || true
     rm -rf -- "$work"
-    exit "$rc"
+    # Never hide which side failed: the body status and the teardown status differ.
+    if (( rc != 0 || down != 0 )); then
+        echo "pilot-smoke teardown: body=$rc down=$down" >&2
+    fi
+    (( rc != 0 )) && exit "$rc"
+    exit "$down"
 }
 trap cleanup EXIT
 mkdir "$PILOT_DIR" "$BACKUP_DIR"
