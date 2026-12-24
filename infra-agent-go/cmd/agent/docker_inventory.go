@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"log"
 	"strings"
 	"time"
 
@@ -18,7 +17,6 @@ func collectDockerInventory(ctx context.Context, socket string) *agentv1.DockerI
 	defer cancel()
 	snapshot, err := discovery.DiscoverDocker(ctx, socket)
 	if err != nil {
-		log.Printf("Docker inventory unavailable: %v", err)
 		return nil
 	}
 	inventory := &agentv1.DockerInventory{
@@ -46,7 +44,9 @@ func collectDockerInventory(ctx context.Context, socket string) *agentv1.DockerI
 		})
 	}
 	if proto.Size(inventory) > maxDockerSnapshotBytes {
-		log.Print("Docker inventory unavailable: snapshot exceeds the size limit")
+		return nil
+	}
+	if ctx.Err() != nil {
 		return nil
 	}
 	return inventory

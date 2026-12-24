@@ -2,6 +2,7 @@ package discovery
 
 import (
 	"bufio"
+	"context"
 	"errors"
 	"io"
 )
@@ -9,6 +10,10 @@ import (
 const maxAPKDatabaseBytes = 64 << 20
 
 func parseAPK(database io.Reader) ([]Package, error) {
+	return parseAPKContext(context.Background(), database)
+}
+
+func parseAPKContext(ctx context.Context, database io.Reader) ([]Package, error) {
 	limited := &io.LimitedReader{R: database, N: maxAPKDatabaseBytes + 1}
 	records := bufio.NewScanner(limited)
 	records.Buffer(make([]byte, 4096), 1<<20)
@@ -22,12 +27,18 @@ func parseAPK(database io.Reader) ([]Package, error) {
 		if current.Name == "" || current.Version == "" {
 			return errors.New("incomplete apk package database record")
 		}
+		if len(packages) >= maxItems || !validFields(current.Name, current.Version, current.Architecture) {
+			return errIncomplete
+		}
 		current.Source = "apk"
 		packages = append(packages, current)
 		current, hasRecord = Package{}, false
 		return nil
 	}
 	for records.Scan() {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		line := records.Text()
 		if line == "" {
 			if err := add(); err != nil {

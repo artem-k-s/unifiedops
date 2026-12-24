@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -13,10 +14,15 @@ func TestDockerInventoryQueries(t *testing.T) {
 	tests := []struct {
 		name      string
 		imageCode int
+		body      string
 		wantError bool
 	}{
 		{name: "complete snapshot", imageCode: http.StatusOK},
 		{name: "failed image query", imageCode: http.StatusForbidden, wantError: true},
+		{name: "null list", imageCode: 200, body: "null", wantError: true},
+		{name: "missing ID", imageCode: 200, body: `[{"Id":"x"},{}]`, wantError: true},
+		{name: "truncated", imageCode: 200, body: `[{"Id":"x"}`, wantError: true},
+		{name: "oversized", imageCode: 200, body: strings.Repeat(" ", maxDockerResponseBytes) + "[]", wantError: true},
 		{name: "redirect", imageCode: http.StatusMovedPermanently, wantError: true},
 	}
 	for _, tc := range tests {
@@ -43,6 +49,10 @@ func TestDockerInventoryQueries(t *testing.T) {
 						return
 					}
 					w.WriteHeader(tc.imageCode)
+					if tc.body != "" {
+						_, _ = fmt.Fprint(w, tc.body)
+						return
+					}
 					_, _ = fmt.Fprint(w, `[{"Id":"sha256:example","RepoTags":["example:latest"],"RepoDigests":["example@sha256:manifest"],"Size":123}]`)
 				default:
 					t.Errorf("unexpected request %q", r.URL.RequestURI())
