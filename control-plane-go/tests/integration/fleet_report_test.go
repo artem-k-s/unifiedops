@@ -122,7 +122,10 @@ func TestFleetReportScopeAndEmptyStates(t *testing.T) {
 		VALUES ($1, $2, $3, now() - interval '3 days', now() - interval '3 days', '{}')`,
 		westAgent, tenant, west)
 
-	// One visible host asset with a scanned critical finding, plus an unscanned host.
+	// One visible host asset with a scanned critical finding. Existing graph rows
+	// created by the fixtures are removed first so the host counters are exact.
+	exec(`DELETE FROM inventory_assets WHERE agent_id = ANY(ARRAY[$1,$2,$3]::uuid[])`,
+		eastAgent, westAgent, pendingAgent)
 	var eastAsset, externalAsset string
 	if err := env.DB.Pool.QueryRow(ctx, `
 		INSERT INTO inventory_assets (agent_id, tenant_id, organization_id, provider, kind, identity_hash,
@@ -173,8 +176,11 @@ func TestFleetReportScopeAndEmptyStates(t *testing.T) {
 		t.Fatalf("fresh percent %d", all.Inventory.FreshPercent)
 	}
 	// Only the tenant host is visible: the external critical finding must be absent.
-	if all.Vulnerabilities.Critical != 1 || all.Vulnerabilities.High != 1 || all.Vulnerabilities.HostsSeen != 1 {
+	if all.Vulnerabilities.Critical != 1 || all.Vulnerabilities.High != 1 {
 		t.Fatalf("vulnerabilities: %+v", all.Vulnerabilities)
+	}
+	if all.Vulnerabilities.HostsSeen != 1 || all.Vulnerabilities.HostsUnscanned != 0 {
+		t.Fatalf("host scan coverage: %+v", all.Vulnerabilities)
 	}
 	if !all.Vulnerabilities.ScanDataPresent {
 		t.Fatal("scan data not detected")
@@ -241,7 +247,13 @@ func TestFleetReportRequiresSession(t *testing.T) {
 	env := SetupTestEnvironment(t)
 	defer env.Cleanup(t)
 
-	response, err := http.Get(env.Server.URL + "/api/v1/reports/fleet")
+	// An anonymous request must not receive report data. Redirects are not
+	// followed here, so a login redirect is visible instead of being resolved to
+	// a template lookup that depends on the working directory.
+	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	}}
+	response, err := client.Get(env.Server.URL + "/api/v1/reports/fleet")
 	if err != nil {
 		t.Fatal(err)
 	}
