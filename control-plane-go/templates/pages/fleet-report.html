@@ -1,0 +1,242 @@
+{{define "content"}}
+<div x-data="fleetReport()" x-init="init()">
+    <div class="row mb-3 align-items-end">
+        <div class="col-md-4">
+            <label class="form-label" for="fleet-organization">Organization</label>
+            <select class="form-select" id="fleet-organization" x-model="organization" @change="load()">
+                <option value="">All organizations</option>
+                <template x-for="org in organizations" :key="org.id">
+                    <option :value="org.id" x-text="org.name"></option>
+                </template>
+            </select>
+        </div>
+        <div class="col-md-8 text-md-end">
+            <div class="text-muted small" x-show="report">
+                <span x-text="report ? 'Generated ' + formatTime(report.generated_at) : ''"></span>
+                <span x-show="report && report.scope.all_organizations"> · all organizations</span>
+                <a class="btn btn-sm btn-outline-secondary ms-2" href="#" @click.prevent="load()">Refresh</a>
+            </div>
+        </div>
+    </div>
+
+    <div class="alert alert-danger" x-show="error" x-text="error"></div>
+
+    <div x-show="!report && !error" class="text-muted">Loading…</div>
+
+    <div x-show="report">
+        <!-- Devices and availability -->
+        <div class="row mb-4">
+            <div class="col-md-3">
+                <div class="stat-card">
+                    <h6>Devices</h6>
+                    <div class="value" x-text="report ? report.devices.total : 0"></div>
+                    <div class="label">Enrolled in scope</div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="stat-card">
+                    <h6>Online</h6>
+                    <div class="value text-success" x-text="report ? report.devices.online : 0"></div>
+                    <div class="label" x-text="report ? 'Heartbeat within ' + Math.round(report.scope.heartbeat_window_seconds / 60) + ' min' : ''"></div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="stat-card">
+                    <h6>Offline</h6>
+                    <div class="value" :class="report && report.devices.offline > 0 ? 'text-danger' : ''" x-text="report ? report.devices.offline : 0"></div>
+                    <div class="label">No recent heartbeat</div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="stat-card">
+                    <h6>Awaiting approval</h6>
+                    <div class="value text-warning" x-text="report ? report.devices.pending : 0"></div>
+                    <div class="label">Registered, not approved</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="alert alert-secondary" x-show="report && !report.devices.available">
+            No devices in this scope yet. Counts above are empty, not healthy.
+        </div>
+
+        <div class="row mb-4">
+            <!-- Device classes -->
+            <div class="col-lg-6 mb-3">
+                <div class="card h-100">
+                    <div class="card-body">
+                        <h5 class="card-title">Device classes</h5>
+                        <p class="text-muted small mb-2">Derived from the reported OS name. Linux hosts count as servers by convention; anything unclear is reported as undetermined.</p>
+                        <table class="table table-sm mb-0">
+                            <tbody>
+                                <tr><td>Servers</td><td class="text-end" x-text="report ? report.devices.servers : 0"></td></tr>
+                                <tr><td>Workstations</td><td class="text-end" x-text="report ? report.devices.workstations : 0"></td></tr>
+                                <tr><td>Undetermined</td><td class="text-end" x-text="report ? report.devices.undetermined : 0"></td></tr>
+                                <tr x-show="report && report.devices.other > 0">
+                                    <td>Other state</td>
+                                    <td class="text-end text-warning" x-text="report ? report.devices.other : 0"></td>
+                                </tr>
+                            </tbody>
+                        </table>
+                        <a class="btn btn-sm btn-outline-primary mt-3" href="/agents">Open devices</a>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Inventory freshness -->
+            <div class="col-lg-6 mb-3">
+                <div class="card h-100">
+                    <div class="card-body">
+                        <h5 class="card-title">Inventory currency</h5>
+                        <p class="text-muted small mb-2" x-text="report ? 'A snapshot is current if collected within ' + report.scope.freshness_hours + ' hours.' : ''"></p>
+                        <table class="table table-sm mb-0">
+                            <tbody>
+                                <tr><td>Current</td><td class="text-end text-success" x-text="report ? report.inventory.fresh : 0"></td></tr>
+                                <tr><td>Outdated</td><td class="text-end text-warning" x-text="report ? report.inventory.stale : 0"></td></tr>
+                                <tr><td>Never collected</td><td class="text-end text-danger" x-text="report ? report.inventory.missing : 0"></td></tr>
+                                <tr x-show="report && report.inventory.newest_at"><td>Newest snapshot</td><td class="text-end" x-text="report && report.inventory.newest_at ? formatTime(report.inventory.newest_at) : ''"></td></tr>
+                            </tbody>
+                        </table>
+                        <div class="text-muted small mt-2" x-show="report && report.inventory.available" x-text="report ? report.inventory.fresh_percent + '% of devices have a current snapshot' : ''"></div>
+                        <div class="text-muted small mt-2" x-show="report && !report.inventory.available">No inventory data yet.</div>
+                        <a class="btn btn-sm btn-outline-primary mt-3" href="/assets">Open assets</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Risks -->
+        <div class="row mb-4">
+            <div class="col-lg-7 mb-3">
+                <div class="card h-100">
+                    <div class="card-body">
+                        <h5 class="card-title">Known vulnerabilities</h5>
+                        <div class="text-muted small mb-2">From existing Trivy imports. Excepted findings are excluded from severities and counted separately.</div>
+                        <div x-show="report && !report.vulnerabilities.scan_data_present" class="alert alert-secondary mb-0">
+                            No Trivy scans imported for this scope yet. This is missing data, not a clean result.
+                        </div>
+                        <div x-show="report && report.vulnerabilities.scan_data_present">
+                            <div class="row text-center mt-2">
+                                <div class="col"><div class="value text-danger" x-text="report ? report.vulnerabilities.critical : 0"></div><div class="label">Critical</div></div>
+                                <div class="col"><div class="value text-warning" x-text="report ? report.vulnerabilities.high : 0"></div><div class="label">High</div></div>
+                                <div class="col"><div class="value" x-text="report ? report.vulnerabilities.medium : 0"></div><div class="label">Medium</div></div>
+                                <div class="col"><div class="value" x-text="report ? report.vulnerabilities.low : 0"></div><div class="label">Low</div></div>
+                                <div class="col"><div class="value" x-text="report ? report.vulnerabilities.unknown : 0"></div><div class="label">Unknown</div></div>
+                            </div>
+                            <div class="text-muted small mt-3">
+                                <span x-text="report ? report.vulnerabilities.excepted + ' findings under active exception · ' + report.vulnerabilities.host_scans + ' host scans · ' + report.vulnerabilities.image_scans + ' image scans' : ''"></span>
+                            </div>
+                        </div>
+                        <a class="btn btn-sm btn-outline-primary mt-3" href="/security/images">Open image security</a>
+                        <a class="btn btn-sm btn-outline-secondary mt-3" href="/security/fixes">Planning fixes</a>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-lg-5 mb-3">
+                <div class="card h-100">
+                    <div class="card-body">
+                        <h5 class="card-title">Critical risks</h5>
+                        <div class="text-muted small mb-2">Combination of exposure, missing data and known critical findings.</div>
+                        <ul class="list-unstyled mb-0">
+                            <li class="d-flex justify-content-between py-1">
+                                <span>Critical findings</span>
+                                <span class="badge" :class="report && report.vulnerabilities.critical > 0 ? 'bg-danger' : 'bg-secondary'" x-text="report ? report.vulnerabilities.critical : 0"></span>
+                            </li>
+                            <li class="d-flex justify-content-between py-1">
+                                <span>Devices offline</span>
+                                <span class="badge" :class="report && report.devices.offline > 0 ? 'bg-warning text-dark' : 'bg-secondary'" x-text="report ? report.devices.offline : 0"></span>
+                            </li>
+                            <li class="d-flex justify-content-between py-1">
+                                <span>Devices without inventory</span>
+                                <span class="badge" :class="report && report.inventory.missing > 0 ? 'bg-warning text-dark' : 'bg-secondary'" x-text="report ? report.inventory.missing : 0"></span>
+                            </li>
+                            <li class="d-flex justify-content-between py-1">
+                                <span>Hosts never scanned</span>
+                                <span class="badge" :class="report && report.vulnerabilities.hosts_unscanned > 0 ? 'bg-warning text-dark' : 'bg-secondary'" x-text="report ? report.vulnerabilities.hosts_unscanned : 0"></span>
+                            </li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Trend -->
+        <div class="card mb-4">
+            <div class="card-body">
+                <h5 class="card-title">Last 7 days</h5>
+                <div x-show="report && !report.trend.available" class="text-muted small">
+                    No recorded enrolments or scan imports in the last 7 days, so no trend is shown.
+                </div>
+                <div x-show="report && report.trend.available" class="table-responsive">
+                    <table class="table table-sm mb-0">
+                        <thead>
+                            <tr><th>Day</th><th class="text-end">New devices</th><th class="text-end">Trivy imports</th></tr>
+                        </thead>
+                        <tbody>
+                            <template x-for="point in (report ? report.trend.days : [])" :key="point.day">
+                                <tr>
+                                    <td x-text="point.day"></td>
+                                    <td class="text-end" x-text="point.enrolled"></td>
+                                    <td class="text-end" x-text="point.scans"></td>
+                                </tr>
+                            </template>
+                        </tbody>
+                    </table>
+                    <div class="text-muted small mt-2">Only stored history is shown: device enrolment timestamps and Trivy import timestamps.</div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+function fleetReport() {
+    return {
+        organization: '',
+        organizations: [],
+        report: null,
+        error: '',
+        async init() {
+            try {
+                const res = await fetch('/api/v1/organizations');
+                if (res.ok) {
+                    const data = await res.json();
+                    this.organizations = Array.isArray(data) ? data : (data.organizations || []);
+                }
+            } catch (e) {
+                this.organizations = [];
+            }
+            await this.load();
+        },
+        async load() {
+            this.error = '';
+            const params = new URLSearchParams();
+            if (this.organization) {
+                params.set('organization_id', this.organization);
+            }
+            const suffix = params.toString() ? '?' + params.toString() : '';
+            try {
+                const res = await fetch('/api/v1/reports/fleet' + suffix);
+                if (!res.ok) {
+                    this.report = null;
+                    this.error = res.status === 404 ? 'Organization not found or not accessible.' : 'Failed to load the report.';
+                    return;
+                }
+                this.report = await res.json();
+            } catch (e) {
+                this.report = null;
+                this.error = 'Failed to load the report.';
+            }
+        },
+        formatTime(value) {
+            if (!value) {
+                return '';
+            }
+            const date = new Date(value);
+            return isNaN(date) ? '' : date.toISOString().replace('T', ' ').replace('.000Z', ' UTC');
+        }
+    };
+}
+</script>
+{{end}}
