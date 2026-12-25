@@ -2,10 +2,11 @@
     "id":  "B-06",
     "stream":  "B",
     "title":  "NetBox: read-only сеть/IPAM/DCIM",
-    "runner_minutes_limit":  5,
+    "runner_minutes_limit":  8,
     "depends_on":  [
 
                    ],
     "pass_criteria":  "По критериям docs/E0_PLAN.md для этой проверки",
-    "implementation_status":  "implemented"
+    "implementation_status":  "implemented",
+    "note":  "Лимит увеличен владельцем до 8 минут: первый boot NetBox около 4 минут."
 }
