@@ -115,6 +115,10 @@ B-06: лимит увеличен владельцем до 8 минут (пер
   RTO/RPO и проверкой отката; переиспользуемые сценарии `tests/deployment/*` — отдельный deployment-прогон
   `quality.yml`, а не одна проверка в `e0.yml`.
 - **B-16:** нужны утверждённые владельцем бюджеты RAM/CPU и стенд профиля с окном нагрузки. Сделано частичное
-  измерение (`measure.py`): фактические cgroup-метрики контейнеров Zabbix 7.0, GLPI 10.0.28, NetBox v4.7.8,
-  Keycloak 26.8.4 (версии из проверок A/B), отчёт — `e0-evidence/B-16-measurement.md`. Это входные данные для
-  бюджетов, а не подтверждение профилей Minimal/Standard.
+  измерение (`measure.py`): фактические cgroup-метрики контейнеров тех же версий, что в проверках A/B
+  (Zabbix 7.0 + MariaDB, GLPI 10.0.28 + MariaDB, Keycloak 26.8.4; NetBox v4.7.8 поднимался, но не отдал HTTP
+  за 380 с — исключён, без оценок), отчёт — `e0-evidence/B-16-measurement.md`. Прогон 51800906133 (`461acb6`,
+  8 runner minutes); источник метрик — `cgroup-v2`, окно выборки 10 с после стабилизации: MariaDB 361 MiB /
+  Zabbix server 78 MiB / Zabbix web 31 MiB, MariaDB 229 MiB / GLPI 56 MiB, Keycloak 704 MiB (peak 992 MiB),
+  CPU в простое < 0,002 ядра на контейнер.
+  Это входные данные для бюджетов, а не подтверждение профилей Minimal/Standard.
