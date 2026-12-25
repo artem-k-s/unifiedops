@@ -1,28 +1,45 @@
 #!/usr/bin/env bash
 # B-16 - Потребление ресурсов профилей Minimal и Standard.
 #
-# Статус: REQUIRED_PENDING (exit 2) - проверка требует стенда с метриками и управляемых компонентов.
+# Статус: REQUIRED_PENDING (exit 2) - бюджеты профилей не утверждены, полного стека нет.
 #
-# Почему не реализовано в облачном E0-harness:
-#   * критерий PASS - измеренное потребление RAM/CPU для профилей Minimal (Core + RMM + Service Desk)
-#     и Standard (Minimal + Monitoring) в пределах заявленных значений (docs/E0_PLAN.md, строка B-16;
-#     docs/architecture/INSTALL_PROFILES.md, §2-3);
-#   * профили состоят из внешних managed-компонентов (MeshCentral, GLPI/MariaDB, Zabbix и агенты),
-#     которых нет в репозитории; их поставка и запуск - отдельный стенд;
-#   * заявленные значения в INSTALL_PROFILES.md помечены как PROPOSED (E0) - бюджета для сравнения
-#     в репозитории пока нет, поэтому «измерение в пределах» не к чему привязать без решения владельца;
-#   * измерение требует сбора метрик (cgroup/Prometheus) в течение устойчивого окна нагрузки - это
-#     недетерминированно для одной проверки в e0.yml (лимит 10 runner minutes).
+# Что сделано и доказуемо: частичное измерение `measure.py` поднимает официальные контейнеры
+# тех же версий, что используют проверки потоков A/B (Zabbix 7.0 + MariaDB, GLPI 10.0.28 +
+# MariaDB, NetBox v4.7.8 + PostgreSQL/Redis, Keycloak 26.8.4 dev), ждёт готовности и снимает
+# фактические cgroup-метрики (memory.current, memory.peak, delta cpu usage). Результат пишется
+# в `e0-evidence/B-16-measurement.md` и machine-readable строкой `B-16-MEASUREMENT-JSON:`.
+# Это входные данные для бюджетов, а НЕ подтверждение профилей: профили включают MeshCentral,
+# GLPI, Zabbix-агентов, ядро UnifiedOps и нагрузку, которых на одном runner нет.
 #
-# Что нужно, чтобы включить проверку (не имитировать):
-#   1) утверждённые владельцем бюджеты RAM/CPU для профилей Minimal и Standard;
-#   2) стенд с профилями и сбором метрик (Prometheus/otel-collector уже есть в go-deployment);
-#   3) протокол измерения: длительность окна, нагрузка, правила округления, привязка к SHA образа.
+# Почему статус остаётся REQUIRED_PENDING:
+#   * утверждённых владельцем бюджетов RAM/CPU для Minimal/Standard нет
+#     (значения docs/architecture/INSTALL_PROFILES.md помечены PROPOSED (E0));
+#   * нет полного стека профиля и устойчивого окна нагрузки - одно измерение идле не является
+#     измерением профиля;
+#   * сетевые/дисковые метрики и деградация под нагрузкой не измеряются.
+#
+# Что нужно, чтобы включить проверку: утверждённые бюджеты + стенд профиля со сбором метрик
+# (Prometheus/otel-collector есть в go-deployment) и протокол окна нагрузки с привязкой к digest образа.
 # До этого статус остаётся REQUIRED_PENDING; измерение не подменяется оценкой из документа.
-set -euo pipefail
-echo "B-16: REQUIRED_PENDING - нужны утверждённые бюджеты RAM/CPU профилей Minimal/Standard и стенд" >&2
-echo "      со сбором метрик (cgroup/Prometheus) в устойчивом окне нагрузки. Компоненты профилей" >&2
-echo "      (MeshCentral, GLPI/MariaDB, Zabbix) в репозиторий не входят; значения в" >&2
-echo "      docs/architecture/INSTALL_PROFILES.md помечены PROPOSED (E0) и не являются бюджетом проверки." >&2
-echo "      Требуется решение владельца о бюджетах и стенде." >&2
+set -uo pipefail
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+repo_root="${B16_REPO_ROOT:-$(pwd)}"
+
+if ! command -v python3 >/dev/null 2>&1; then
+  echo "B-16: python3 не найден, измерение невозможно (REQUIRED_PENDING)" >&2
+  exit 2
+fi
+
+cd "${repo_root}" || {
+  echo "B-16: не удалось войти в ${repo_root} (REQUIRED_PENDING)" >&2
+  exit 2
+}
+
+# measure.py всегда завершается кодом 2 (REQUIRED_PENDING): измерение — входные данные, не PASS.
+python3 "${here}/measure.py"
+rc=$?
+if [ "${rc}" -ne 2 ]; then
+  echo "B-16: measure.py вернул ${rc}; статус всё равно REQUIRED_PENDING (бюджеты не утверждены)" >&2
+fi
 exit 2

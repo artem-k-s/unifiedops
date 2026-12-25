@@ -7,7 +7,7 @@
 
                    ],
     "pass_criteria":  "По критериям docs/E0_PLAN.md для этой проверки",
-    "implementation_status":  "pending_prerequisites",
-    "implementation_note":  "River is not implemented (no river dependency, worker mode or river schema); scenario cannot be executed without the product change.",
-    "blocked_reason":  "No River dependency, worker process or river schema exists; idempotent enqueue, retries, cancellation, kill -9 recovery and per-organization isolation are not executable. Unblock: approved River integration with migrations and worker mode."
+    "implementation_status":  "implemented",
+    "implementation_note":  "Autonomous Go harness in checks/B-01/harness (riverqueue/river v0.51.3 + pgx) against a throwaway PostgreSQL 16: unique/idempotent enqueue, retries, cancellation of a running job, SIGKILL of a separate worker process with stuck-job rescue, schema-scoped organization isolation and MaxWorkers limits. CI code only, no product change.",
+    "evidence_run":  "51801284053"
 }

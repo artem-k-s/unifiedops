@@ -7,6 +7,7 @@
 
                    ],
     "pass_criteria":  "Измеренное потребление RAM/CPU профилей Minimal и Standard в пределах утверждённых бюджетов; профиль документирован",
-    "implementation_status":  "blocked_prerequisites",
-    "blocked_reason":  "Нужны утверждённые владельцем бюджеты RAM/CPU и стенд со сбором метрик в устойчивом окне нагрузки; компоненты профилей (MeshCentral, GLPI/MariaDB, Zabbix) в репозиторий не входят, а значения docs/architecture/INSTALL_PROFILES.md помечены PROPOSED (E0) и бюджетом проверки не являются. Одно измерение в e0.yml (лимит 10 runner minutes) недетерминировано."
+    "implementation_status":  "measurement_implemented_status_pending",
+    "blocked_reason":  "REQUIRED_PENDING: утверждённых бюджетов RAM/CPU нет (значения docs/architecture/INSTALL_PROFILES.md - PROPOSED (E0)), полного стека профиля и окна нагрузки нет. Частичное измерение реализовано (measure.py): фактические cgroup-метрики контейнеров Zabbix 7.0, GLPI 10.0.28, NetBox v4.7.8, Keycloak 26.8.4 - тех же версий, что в проверках A/B; результат в e0-evidence/B-16-measurement.md как input data, не PASS. Для закрытия нужны утверждённые бюджеты и стенд профиля со сбором метрик.",
+    "partial_measurement":  "scripts/e0/checks/B-16/measure.py"
 }
