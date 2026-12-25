@@ -19,7 +19,8 @@
         ".github/CODEOWNERS",
         ".gitignore",
         ".gitattributes",
-        ".agents/**"
+        ".agents/**",
+        "scripts/e0/**"
       ]
     },
     {

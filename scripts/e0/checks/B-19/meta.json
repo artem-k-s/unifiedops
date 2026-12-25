@@ -1,0 +1,11 @@
+{
+    "id":  "B-19",
+    "stream":  "C",
+    "title":  "Verified Evidence: reuse и инвалидация",
+    "runner_minutes_limit":  15,
+    "depends_on":  [
+
+                   ],
+    "pass_criteria":  "Подмена входа инвалидирует evidence; исходный SHA сохраняется; без evidence merge запрещён",
+    "implementation_status":  "covered_by_arch19"
+}

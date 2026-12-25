@@ -1,0 +1,11 @@
+{
+    "id":  "B-14",
+    "stream":  "C",
+    "title":  "Лицензии точных версий, NOTICE, модель поставки",
+    "runner_minutes_limit":  10,
+    "depends_on":  [
+
+                   ],
+    "pass_criteria":  "По критериям docs/E0_PLAN.md для этой проверки",
+    "implementation_status":  "stub"
+}

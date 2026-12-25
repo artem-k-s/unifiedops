@@ -29,6 +29,7 @@
 
 | [LATEST_STABLE_POLICY.md](LATEST_STABLE_POLICY.md) | Latest Stable First: правила, область, статусы, автоматизация, порядок обновлений |
 | [ARCHITECTURE_BASELINE.md](ARCHITECTURE_BASELINE.md) | утверждённый baseline 2026-12: решения D-01…D-20, уточнения, открытые вопросы, гейты |
+| [E0_EXECUTION.md](E0_EXECUTION.md) | исполнение E0 в облачных runners: реестр проверок, evidence, бюджет |
 | [E0_PLAN.md](E0_PLAN.md) | план практического подтверждения: гипотезы, PASS/FAIL, бюджет, артефакты |
 | [PROJECT_BOARD_PLAN.md](PROJECT_BOARD_PLAN.md) | план актуализации доски (не применяется без разрешения) |
 | [analysis/reuse-2026-12/](analysis/reuse-2026-12/) | доказательная база анализа переиспользования (исследование, не решение) |

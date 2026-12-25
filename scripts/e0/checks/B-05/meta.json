@@ -1,0 +1,11 @@
+{
+    "id":  "B-05",
+    "stream":  "B",
+    "title":  "GLPI: тикет и связь с активом, идемпотентность, ITAM-поля",
+    "runner_minutes_limit":  10,
+    "depends_on":  [
+
+                   ],
+    "pass_criteria":  "По критериям docs/E0_PLAN.md для этой проверки",
+    "implementation_status":  "stub"
+}

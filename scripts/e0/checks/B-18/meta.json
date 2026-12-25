@@ -1,0 +1,11 @@
+{
+    "id":  "B-18",
+    "stream":  "C",
+    "title":  "Impact Analysis: детерминизм выбора проверок",
+    "runner_minutes_limit":  10,
+    "depends_on":  [
+
+                   ],
+    "pass_criteria":  "Одинаковый вход даёт одинаковый набор проверок; при недоказуемом влиянии проверка включена",
+    "implementation_status":  "covered_by_arch19"
+}

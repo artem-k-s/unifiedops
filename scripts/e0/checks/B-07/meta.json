@@ -1,0 +1,11 @@
+{
+    "id":  "B-07",
+    "stream":  "A",
+    "title":  "OIDC/MFA: Keycloak, realm-per-org, break-glass, смена IdP",
+    "runner_minutes_limit":  15,
+    "depends_on":  [
+
+                   ],
+    "pass_criteria":  "По критериям docs/E0_PLAN.md для этой проверки",
+    "implementation_status":  "stub"
+}

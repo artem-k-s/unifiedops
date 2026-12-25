@@ -1,0 +1,11 @@
+{
+    "id":  "B-02",
+    "stream":  "B",
+    "title":  "Генерация клиентов из OpenAPI и контрактный набор операций",
+    "runner_minutes_limit":  15,
+    "depends_on":  [
+
+                   ],
+    "pass_criteria":  "По критериям docs/E0_PLAN.md для этой проверки",
+    "implementation_status":  "stub"
+}
