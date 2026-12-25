@@ -102,23 +102,26 @@ mk_admin() {
   return 1
 }
 mk_admin || say "admin already exists"
+# Provision a v1 token through Django's own ORM (v1 is still supported by NetBox 4.7;
+# v2 tokens require the "Bearer nbt_<key>.<secret>" header, while v1 uses "Token <secret>"
+# and is also accepted by the official pynetbox client).
+cat > /tmp/e0b06-token.py <<'PY'
+from users.models import Token, User
+user = User.objects.get(username="admin")
+token = Token(user=user, version=1, description="e0-b06", write_enabled=True)
+token.save()
+print("TOKEN_V1=" + (token.plaintext or ""))
+PY
 TOKEN=""
-for _ in 1 2 3 4 5; do
-  toks=$(curl -sS --max-time 20 -X POST "${BASE}/api/users/tokens/provision/" \
-    -H 'Content-Type: application/json' \
-    -d "{\"username\":\"admin\",\"password\":\"${ADMIN_PASS}\"}" || true)
-  TOKEN=$(printf '%s' "$toks" | jq -r '.key // empty' 2>/dev/null || true)
+TOKEN_CODE=$(cat /tmp/e0b06-token.py)
+for py in python python3; do
+  TOKEN=$(docker exec "$NB" "$py" /opt/netbox/netbox/manage.py shell -c "$TOKEN_CODE" 2>/dev/null \
+    | sed -n 's/^TOKEN_V1=//p' | tail -1 | tr -d '\r')
   [ -n "$TOKEN" ] && break
-  sleep 3
 done
-[ -n "$TOKEN" ] || fail "cannot provision an API token: ${toks:-no response}"
+[ -n "$TOKEN" ] || fail "cannot provision a v1 API token through the NetBox ORM"
 AUTH="Token ${TOKEN}"
-
 code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 -H "Authorization: $AUTH" "${BASE}/api/dcim/devices/")
-if [ "$code" != "200" ]; then
-  AUTH="Bearer ${TOKEN}"
-  code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 -H "Authorization: $AUTH" "${BASE}/api/dcim/devices/")
-fi
 [ "$code" = "200" ] || fail "token authentication failed (HTTP $code)"
 rep "authenticated: REST API read with token (HTTP 200)"
 

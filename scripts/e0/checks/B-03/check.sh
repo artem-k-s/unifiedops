@@ -26,6 +26,7 @@ ADMIN_PASS="E0-B03-Admin-Pass-2026"
 VIEWER="e0viewer"
 VIEWER_PASS="E0-B03-Viewer-Pass-2026"
 MESH="e0-cycle2-mesh"
+LOCAL_MESH="e0-cycle2-local"
 DEVICE="e0-local-device"
 mkdir -p e0-evidence
 REPORT="e0-evidence/${ID}-report.md"
@@ -159,10 +160,31 @@ MESHID=$(printf '%s' "$MESHID" | tr -d '\r\n')
 [ -n "$MESHID" ] || { head -20 /tmp/b03-groups.json 2>/dev/null | tee -a "$REPORT"; fail "created mesh is not returned by ListDeviceGroups"; }
 rep "device group created and read back: name=${MESH} id=${MESHID}"
 
+say "creating an agentless device group for the local device record"
+mctrl AddDeviceGroup --name "$LOCAL_MESH" --agentless > /tmp/b03-addmesh2.out 2>&1 || true
+cat /tmp/b03-addmesh2.out | head -5 | tee -a "$REPORT"
+mctrl ListDeviceGroups --json > /tmp/b03-groups2.json 2>/dev/null || true
+LOCAL_MESHID=$(python3 - <<'PY' 2>/dev/null || true
+import json
+try:
+    data = json.load(open("/tmp/b03-groups2.json", encoding="utf-8"))
+except Exception:
+    raise SystemExit(0)
+groups = data if isinstance(data, list) else data.get("meshes", []) if isinstance(data, dict) else []
+for group in groups:
+    if isinstance(group, dict) and group.get("name") == "e0-cycle2-local":
+        print(group.get("_id") or group.get("id") or "")
+        break
+PY
+)
+LOCAL_MESHID=$(printf '%s' "$LOCAL_MESHID" | tr -d '\r\n')
+[ -n "$LOCAL_MESHID" ] || fail "agentless device group is not returned by ListDeviceGroups"
+rep "agentless device group created: id=${LOCAL_MESHID}"
+
 say "creating and reading a device without an agent (local device record)"
-mctrl AddLocalDevice --id "$MESHID" --devicename "$DEVICE" --hostname "10.0.0.10" > /tmp/b03-adddev.out 2>&1 || true
+mctrl AddLocalDevice --id "$LOCAL_MESHID" --devicename "$DEVICE" --hostname "10.0.0.10" > /tmp/b03-adddev.out 2>&1 || true
 cat /tmp/b03-adddev.out | head -5 | tee -a "$REPORT"
-mctrl ListDevices --id "$MESHID" --json > /tmp/b03-devices.json 2>/tmp/b03-devices.err || true
+mctrl ListDevices --id "$LOCAL_MESHID" --json > /tmp/b03-devices.json 2>/tmp/b03-devices.err || true
 NODEID=$(python3 - <<'PY' 2>/dev/null || true
 import json
 try:
@@ -200,7 +222,7 @@ fi
 say "revoking inventory access: removing the device record"
 mctrl RemoveDevice --id "$NODEID" > /tmp/b03-rm.out 2>&1 || true
 cat /tmp/b03-rm.out | head -4 | tee -a "$REPORT"
-mctrl ListDevices --id "$MESHID" --json > /tmp/b03-devices2.json 2>/dev/null || true
+mctrl ListDevices --id "$LOCAL_MESHID" --json > /tmp/b03-devices2.json 2>/dev/null || true
 LEFT=$(python3 - <<'PY' 2>/dev/null || true
 import json
 try:
@@ -240,10 +262,11 @@ except Exception:
     print("unknown")
     raise SystemExit(0)
 groups = data if isinstance(data, list) else data.get("meshes", []) if isinstance(data, dict) else []
-print(sum(1 for group in groups if isinstance(group, dict) and group.get("name") == "e0-cycle2-mesh"))
+names = {"e0-cycle2-mesh", "e0-cycle2-local"}
+print(sum(1 for group in groups if isinstance(group, dict) and group.get("name") in names))
 PY
 )
-[ "$VIEWER_SEES" = "0" ] || fail "isolation: a user outside the mesh can read it (sees=${VIEWER_SEES})"
+[ "$VIEWER_SEES" = "0" ] || fail "isolation: a user outside the meshes can read them (sees=${VIEWER_SEES})"
 rep "organisation isolation: a user outside the mesh sees 0 matching device groups"
 
 rep ""
