@@ -756,3 +756,26 @@ STAGE0-F04 MEDIUM VERIFIED static: wave() prunes events to 4096 and jobs remain 
 STAGE0-F05 MEDIUM PARTIALLY VERIFIED: validate() approval is matching digest/owner string in trusted local file, not cryptographic authorization; documented trust model. Verify modern admission uses independently authenticated owner decisions, replay protection and expiry.
 STAGE0-F06 LOW PARTIALLY VERIFIED: accepted dependency branch catches OSError (including TimeoutError), but remaining global transaction/SQLite contention and commit outside per-task deadlines; explicitly acknowledged in threat model. Modern execution needs end-to-end budgets.
 Conclusion: Stage 0 is intentionally narrow and reasonably defensive for its declared simulation boundary. Do not spend engineering effort hardening obsolete simulation before determining canonical runtime baseline. No confirmed exploitable vulnerability claimed. Remaining QA-control main files are config/fixtures/README; modern branch source coverage remains incomplete.
+
+
+## 20. Product static security review — authentication and audit schema
+Baseline 9a83b5ebb2ab4b84a53aee04cc5a9e28e8a3c63c. Complete static reading of five files, 570 numbered lines including trailing empty lines. No tests run.
+Coverage:
+- control-plane-go/internal/auth/auth.go L1–190
+- control-plane-go/internal/auth/middleware.go L1–78
+- control-plane-go/internal/audit/persistence.go L1–115
+- go-deployment/configs/migrations/026_agent_credentials.sql L1–70
+- go-deployment/configs/migrations/027_audit_persistence.sql L1–117
+AUTH-F01 MEDIUM PARTIALLY VERIFIED: auth.go L166–188 sets Secure cookie from r.TLS != nil. TLS termination upstream can leave backend r.TLS nil; verify actual reverse proxy and production configuration. Require secure cookie in production regardless of backend TLS, trusted proxy policy, negative HTTP tests. No confirmed exposure.
+AUTH-F02 MEDIUM PARTIALLY VERIFIED: auth.go L45–57 returns before bcrypt for missing username and uses distinct inactive account error. Potential timing/account enumeration; inspect public handler normalization and rate limiting before severity conclusion.
+AUTH-F03 MEDIUM PARTIALLY VERIFIED: auth.go L67–79 passes raw session token to database; storage hashing not established without DB implementation. Verify session table, lookup, backup exclusion and revocation. Do not claim plaintext storage solely from this file.
+AUTH-F04 HIGH review requirement: auth.go L123–145 global admin bypass and middleware.go L40–67 role-only authorization. Tenant/org isolation must be independently enforced at routes and queries. Not proof of tenant escape. Verify every privileged route, cross-tenant negative tests and role changes.
+AUTH-F05 LOW VERIFIED static: auth.go L83–85 comment says log last-login update error but block empty; L117 activity error discarded. Assess telemetry and availability policy; avoid logging session secrets.
+Positive controls VERIFIED: bcrypt, crypto/rand 32-byte session tokens, 24h absolute expiry, active user recheck on session validation, HttpOnly/SameSite Lax, authenticated response no-store, middleware denies missing user and insufficient role.
+AUD-F01 HIGH VERIFIED scope limitation: persistence.go L11–15 and L35–36 explicitly pure projection, no persistence writer/delivery/authorization; migration027 L61,79–83 permits web/rest and only login, role change, agent approve. Full audit not complete from schema alone. Map every privileged action to durable event, transactional writer, RBAC read API, external archive and independent ACK.
+AUD-F02 VERIFIED positive: migration027 L38–42 removes three legacy live FKs and cleanup function; L45–85 historical identity without live FKs; L88–114 mandatory outbox via AFTER INSERT, duplicate PK fails, PUBLIC revoked. Runtime role grants, trigger ownership, update/delete/truncate restrictions, backup and external immutability remain unverified. Do not label table intrinsically immutable.
+AUD-F03 MEDIUM VERIFIED compatibility constraint: migration027 L9 requires PG15, L6 exclusive lock and L5 10s lock timeout; upgrades to other major PG versions need separate migration strategy and measured maintenance window. No automatic replay.
+AUD-F04 MEDIUM PARTIALLY VERIFIED: migration026 L62–64 writes key retirement to legacy audit_log; migration027 new event contract does not cover key retirement. Require explicit legacy/new audit reconciliation and archive coverage; no silent audit gap.
+PKI-F01 VERIFIED positive: migration026 L5–13 revocation independent of live FKs; L22–28 advisory lock and retired-key guard; L49–64 ordered locks, tenant/org/agent/current-key match, revocation and legacy audit in transaction; L67 PUBLIC execute revoked. Verify runtime grants, all registration/heartbeat/stream paths, concurrency and backup/restore non-resurrection; no runtime claim.
+PKI-F02 MEDIUM PARTIALLY VERIFIED: migration026 L3 changes default expiry for new API keys, not existing rows. Inventory existing NULL/long-lived expirations and policy before declaring 90-day expiry universal.
+Next coverage: database session queries, web login handlers and route registration, tenant authorization queries, gRPC credential checks, runtime DB grants, audit event validation and tests. Preserve exact SHA and no test execution without approval.
