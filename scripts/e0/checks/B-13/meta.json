@@ -7,5 +7,6 @@
 
                    ],
     "pass_criteria":  "По критериям docs/E0_PLAN.md для этой проверки",
-    "implementation_status":  "stub"
+    "implementation_status":  "pending_prerequisites",
+    "implementation_note":  "No provider integrations exist, so provider-outage degradation cannot be executed; unblocks with the first provider adapter."
 }

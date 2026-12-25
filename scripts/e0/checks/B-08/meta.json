@@ -7,5 +7,6 @@
 
                    ],
     "pass_criteria":  "По критериям docs/E0_PLAN.md для этой проверки",
-    "implementation_status":  "stub"
+    "implementation_status":  "implemented",
+    "implementation_note":  "Two PostgreSQL 16 instances in Docker: role/database isolation, independent dump+restore of one database, configuration-only move to a second instance, explicit degradation."
 }
