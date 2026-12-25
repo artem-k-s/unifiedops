@@ -4,17 +4,184 @@ on:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch:
+    inputs:
+      force_full:
+        description: "Run every CI level (validation / emergency)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: quality-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
+env:
+  PYTHONUNBUFFERED: "1"
+  # Classification is bypassed only by an explicit manual run or repository variable.
+  ARCH19_FORCE_FULL: ${{ inputs.force_full && 'true' || vars.ARCH19_FORCE_FULL || 'false' }}
+
 jobs:
+  classify:
+    name: Classify changes (ARCH-19)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      docs_only: ${{ steps.cls.outputs.docs_only }}
+      needs_docs: ${{ steps.cls.outputs.needs_docs }}
+      levels: ${{ steps.cls.outputs.levels }}
+      needs_code: ${{ steps.cls.outputs.needs_code }}
+      needs_security: ${{ steps.cls.outputs.needs_security }}
+      needs_deployment: ${{ steps.cls.outputs.needs_deployment }}
+      needs_release: ${{ steps.cls.outputs.needs_release }}
+      fingerprint: ${{ steps.cls.outputs.fingerprint }}
+      combined_tree: ${{ steps.cls.outputs.combined_tree }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Self-test ARCH-19 tooling
+        run: python3 .github/scripts/ci/selftest.py
+      - name: Classify changed paths
+        id: cls
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${BASE_SHA}" || "${BASE_SHA}" =~ ^0+$ ]]; then
+            BASE_SHA=$(git rev-parse HEAD^ 2>/dev/null || git hash-object -t tree /dev/null)
+          fi
+          python3 .github/scripts/ci/classify.py --base "${BASE_SHA}" --head "${HEAD_SHA}" --out "$RUNNER_TEMP/classify.json" > /dev/null
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, os
+          data = json.load(open(os.path.join(os.environ["RUNNER_TEMP"], "classify.json"), encoding="utf-8"))
+          flags = data["flags"]
+          levels = data["levels"]
+          if os.environ.get("ARCH19_FORCE_FULL") == "true":
+              levels = ["docs", "ci", "code", "security", "deployment", "release"]
+              flags = {k: k.replace("needs_", "") in levels for k in flags}
+              flags["docs_only"] = False
+          print(f"docs_only={'true' if flags['docs_only'] else 'false'}")
+          print(f"levels={','.join(levels)}")
+          print(f"needs_docs={'true' if flags.get('needs_docs') else 'false'}")
+          print(f"needs_code={'true' if flags.get('needs_code') else 'false'}")
+          print(f"needs_security={'true' if flags.get('needs_security') else 'false'}")
+          print(f"needs_deployment={'true' if flags.get('needs_deployment') else 'false'}")
+          print(f"needs_release={'true' if flags.get('needs_release') else 'false'}")
+          print(f"fingerprint={data['fingerprint']}")
+          print(f"combined_tree={data['combined_tree']}")
+          PY
+          if ! grep -q "^levels=." "$GITHUB_OUTPUT"; then
+            echo "::error::classification produced no levels; refusing to run without checks"
+            exit 1
+          fi
+      - name: CI tooling checks
+        if: contains(steps.cls.outputs.levels, 'ci')
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${BASE_SHA}" || "${BASE_SHA}" =~ ^0+$ ]]; then
+            BASE_SHA=$(git rev-parse HEAD^ 2>/dev/null || git hash-object -t tree /dev/null)
+          fi
+          make check-skills
+          python3 .github/scripts/check-changed-doc-links.py "${BASE_SHA}"
+      - name: Write CI evidence
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/ci/evidence.py write --dir evidence --level ci \
+            --status EXECUTED_PASS --sha "${HEAD_SHA}" \
+            --fingerprint "${{ steps.cls.outputs.fingerprint }}" \
+            --combined-tree "${{ steps.cls.outputs.combined_tree }}" \
+            --suite "ci-tooling selftest and classification" --toolchain "python3" \
+            --os-arch "linux/amd64" --runner "${RUNNER_NAME}" \
+            --artifact-digest "sha256:$(sha256sum "$RUNNER_TEMP/classify.json" | cut -d' ' -f1)"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: classify-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/classify.json
+          retention-days: 7
+          if-no-files-found: error
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: evidence-ci
+          path: evidence/
+          retention-days: 30
+          if-no-files-found: error
+
+  docs-gate:
+    name: Documentation gate
+    needs: classify
+    if: needs.classify.outputs.needs_docs == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Documentation checks
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${BASE_SHA}" || "${BASE_SHA}" =~ ^0+$ ]]; then
+            BASE_SHA=$(git rev-parse HEAD^ 2>/dev/null || git hash-object -t tree /dev/null)
+          fi
+          MERGE_BASE=$(git merge-base "${BASE_SHA}" "${HEAD_SHA}" 2>/dev/null || echo "${BASE_SHA}")
+          git diff --check "${MERGE_BASE}" "${HEAD_SHA}"
+          python3 .github/scripts/ci/docs_checks.py --base "${MERGE_BASE}" --head "${HEAD_SHA}" --out docs-report.json
+      - name: Secret scan of changed documentation
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${BASE_SHA}" || "${BASE_SHA}" =~ ^0+$ ]]; then
+            BASE_SHA=$(git rev-parse HEAD^ 2>/dev/null || git hash-object -t tree /dev/null)
+          fi
+          MERGE_BASE=$(git merge-base "${BASE_SHA}" "${HEAD_SHA}" 2>/dev/null || echo "${BASE_SHA}")
+          mkdir -p "$RUNNER_TEMP/changed-docs" "$RUNNER_TEMP/trivy-cache"
+          git diff --name-only --diff-filter=ACMR "${MERGE_BASE}" "${HEAD_SHA}" -- '*.md' '*.csv' 'LICENSE' 'NOTICE' '.clinerules' \
+            | while IFS= read -r file; do
+                [ -z "$file" ] && continue
+                mkdir -p "$RUNNER_TEMP/changed-docs/$(dirname "$file")"
+                cp "$file" "$RUNNER_TEMP/changed-docs/$file"
+              done
+          docker run --rm \
+            -v "$RUNNER_TEMP/trivy-cache:/root/.cache/trivy" \
+            -v "$RUNNER_TEMP/changed-docs:/src:ro" \
+            "$(cat scripts/release/trivy-image)" fs --scanners secret --exit-code 1 /src
+      - name: Write documentation evidence
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/ci/evidence.py write --dir evidence --level docs \
+            --status EXECUTED_PASS --sha "${HEAD_SHA}" \
+            --fingerprint "${{ needs.classify.outputs.fingerprint }}" \
+            --combined-tree "${{ needs.classify.outputs.combined_tree }}" \
+            --suite docs-checks --toolchain "python3" --os-arch "linux/amd64" --runner "${RUNNER_NAME}" \
+            --artifact-digest "sha256:$(sha256sum docs-report.json | cut -d' ' -f1)"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: evidence-docs
+          path: evidence/
+          retention-days: 30
+          if-no-files-found: error
+
   quality:
     name: Go, PostgreSQL and repository checks
+    needs: classify
+    if: needs.classify.outputs.needs_code == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
@@ -26,6 +193,8 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Record start time
+        run: echo "START_TS=$(date +%s)" >> "$GITHUB_ENV"
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
           go-version-file: control-plane-go/go.mod
@@ -40,7 +209,7 @@ jobs:
         run: |
           set -euo pipefail
           if [[ -z "$BASE_SHA" || "$BASE_SHA" =~ ^0+$ ]]; then
-            BASE_SHA=$(git hash-object -t tree /dev/null)
+            BASE_SHA=$(git rev-parse HEAD^ 2>/dev/null || git hash-object -t tree /dev/null)
           fi
           git diff --check "$BASE_SHA" HEAD
           python3 .github/scripts/check-changed-doc-links.py "$BASE_SHA"
@@ -74,15 +243,39 @@ jobs:
       - name: Remove isolated CI database
         if: always()
         run: docker compose -f go-deployment/docker-compose.yml --profile test down --volumes
+      - name: Write code evidence
+        if: success()
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          duration=$(( $(date +%s) - START_TS ))
+          python3 .github/scripts/ci/evidence.py write --dir evidence --level code \
+            --status EXECUTED_PASS --sha "${HEAD_SHA}" \
+            --fingerprint "${{ needs.classify.outputs.fingerprint }}" \
+            --combined-tree "${{ needs.classify.outputs.combined_tree }}" \
+            --suite "make vet test-smoke; make test-all" --toolchain "go $(go version | cut -d' ' -f3)" \
+            --os-arch "linux/amd64" --runner "${RUNNER_NAME}" --note "duration_seconds=${duration}"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: success()
+        with:
+          name: evidence-code
+          path: evidence/
+          retention-days: 30
+          if-no-files-found: error
 
   security:
     name: Secrets, dependencies and container image
+    needs: classify
+    if: needs.classify.outputs.needs_security == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
+      - name: Record start time
+        run: echo "START_TS=$(date +%s)" >> "$GITHUB_ENV"
       - run: echo "TRIVY_IMAGE=$(cat scripts/release/trivy-image)" >> "$GITHUB_ENV"
       - name: Scan tracked source for secrets and dependency vulnerabilities
         run: |
@@ -108,9 +301,31 @@ jobs:
             -v "$RUNNER_TEMP/control-plane.tar:/image.tar:ro" \
             "$TRIVY_IMAGE" image --input /image.tar --scanners vuln \
               --severity HIGH,CRITICAL --exit-code 1
+      - name: Write security evidence
+        if: success()
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          duration=$(( $(date +%s) - START_TS ))
+          python3 .github/scripts/ci/evidence.py write --dir evidence --level security \
+            --status EXECUTED_PASS --sha "${HEAD_SHA}" \
+            --fingerprint "${{ needs.classify.outputs.fingerprint }}" \
+            --combined-tree "${{ needs.classify.outputs.combined_tree }}" \
+            --suite "trivy fs secret+vuln; trivy image" --toolchain "$(cat scripts/release/trivy-image)" \
+            --os-arch "linux/amd64" --runner "${RUNNER_NAME}" --note "duration_seconds=${duration}"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: success()
+        with:
+          name: evidence-security
+          path: evidence/
+          retention-days: 30
+          if-no-files-found: error
 
   deployment:
     name: PostgreSQL 15 deployment and recovery
+    needs: classify
+    if: needs.classify.outputs.needs_deployment == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -118,6 +333,8 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Record start time
+        run: echo "START_TS=$(date +%s)" >> "$GITHUB_ENV"
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
           go-version-file: control-plane-go/go.mod
@@ -127,9 +344,198 @@ jobs:
         run: |
           bash tests/deployment/pilot-smoke.sh upgrade
           bash tests/deployment/pilot-archive.sh
+      - name: Write deployment evidence
+        if: success()
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          duration=$(( $(date +%s) - START_TS ))
+          python3 .github/scripts/ci/evidence.py write --dir evidence --level deployment \
+            --status EXECUTED_PASS --sha "${HEAD_SHA}" \
+            --fingerprint "${{ needs.classify.outputs.fingerprint }}" \
+            --combined-tree "${{ needs.classify.outputs.combined_tree }}" \
+            --suite "postgres15-smoke; pilot-smoke upgrade; pilot-archive" --toolchain "postgresql 15" \
+            --os-arch "linux/amd64" --runner "${RUNNER_NAME}" --note "duration_seconds=${duration}"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: success()
+        with:
+          name: evidence-deployment
+          path: evidence/
+          retention-days: 30
+          if-no-files-found: error
 
   release:
+    name: Release candidate
+    needs: classify
+    if: needs.classify.outputs.needs_release == 'true'
     uses: ./.github/workflows/release.yml
     permissions:
       contents: read
       actions: read
+
+  release-evidence:
+    name: Release evidence
+    needs: [classify, release]
+    if: always() && needs.release.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Write release evidence
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/ci/evidence.py write --dir evidence --level release \
+            --status EXECUTED_PASS --sha "${HEAD_SHA}" \
+            --fingerprint "${{ needs.classify.outputs.fingerprint }}" \
+            --combined-tree "${{ needs.classify.outputs.combined_tree }}" \
+            --suite "release candidate reproducible build and scan" --toolchain "go $(grep -o 'golang:[0-9.]*' control-plane-go/Dockerfile | head -1 | cut -d: -f2)" \
+            --os-arch "linux/amd64" --runner "${RUNNER_NAME}"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: evidence-release
+          path: evidence/
+          retention-days: 30
+          if-no-files-found: error
+
+  evidence-verify:
+    name: Evidence verification (independent QA)
+    needs: [classify, docs-gate, quality, security, deployment, release, release-evidence]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: evidence-*
+          path: evidence
+          merge-multiple: true
+      - name: Validate evidence completeness and provenance
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          REQUIRED_LEVELS: ${{ needs.classify.outputs.levels }}
+          FINGERPRINT: ${{ needs.classify.outputs.fingerprint }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${BASE_SHA}" || "${BASE_SHA}" =~ ^0+$ ]]; then
+            BASE_SHA=$(git rev-parse HEAD^ 2>/dev/null || echo "")
+          fi
+          # Independent combined-tree computation: never trust the classifier value alone.
+          if [[ -n "${BASE_SHA}" ]]; then
+            COMBINED_TREE=$(git merge-tree --write-tree "${BASE_SHA}" "${HEAD_SHA}" 2>/dev/null | head -1 || true)
+          else
+            COMBINED_TREE=""
+          fi
+          if [[ -z "${COMBINED_TREE}" ]]; then
+            echo "::error::combined-tree validation is impossible; refusing to pass the gate"
+            exit 1
+          fi
+          mkdir -p evidence
+          python3 .github/scripts/ci/evidence.py validate --dir evidence \
+            --require "${REQUIRED_LEVELS}" \
+            --expected-sha "${HEAD_SHA}" \
+            --expected-fingerprint "${FINGERPRINT}" \
+            --expected-combined-tree "${COMBINED_TREE}" \
+            --require-fingerprint --require-combined-tree \
+            --out evidence-summary.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: evidence-summary
+          path: evidence-summary.json
+          retention-days: 30
+          if-no-files-found: warn
+
+  quality-gate:
+    name: Quality Gate
+    needs: [classify, docs-gate, quality, security, deployment, release, release-evidence, evidence-verify]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Aggregate required results
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          LEVELS: ${{ needs.classify.outputs.levels }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, sys
+
+          needs = json.loads(os.environ["NEEDS"])
+          required = ["classify", "docs-gate", "quality", "security", "deployment", "release", "release-evidence", "evidence-verify"]
+          allowed = {"success", "skipped"}
+          problems = []
+          for name in required:
+              job = needs.get(name, {})
+              result = job.get("result", "missing")
+              if result not in allowed:
+                  problems.append(f"{name}: {result}")
+              print(f"{name}: {result}")
+          # Every required level must be produced by a job that actually succeeded.
+          producer = {
+              "docs": "docs-gate",
+              "ci": "classify",
+              "code": "quality",
+              "security": "security",
+              "deployment": "deployment",
+              "release": "release-evidence",
+          }
+          levels = [item for item in os.environ.get("LEVELS", "").split(",") if item]
+          if not levels:
+              problems.append("classification produced no levels")
+          for level in levels:
+              job_name = producer.get(level)
+              if job_name is None:
+                  problems.append(f"unknown level: {level}")
+                  continue
+              result = needs.get(job_name, {}).get("result", "missing")
+              if result != "success":
+                  problems.append(f"level {level} requires job {job_name} to succeed, got {result}")
+          if problems:
+              print("QUALITY GATE FAILED")
+              for problem in problems:
+                  print(f" - {problem}")
+              sys.exit(1)
+          evidence = needs.get("evidence-verify", {}).get("result")
+          if evidence != "success":
+              print(f"QUALITY GATE FAILED: evidence verification is {evidence}")
+              sys.exit(1)
+          print("QUALITY GATE PASSED")
+          PY
+      - name: Metrics summary
+        if: always()
+        run: |
+          set -euo pipefail
+          {
+            echo "### ARCH-19 CI metrics"
+            echo ""
+            echo "| job | result |"
+            echo "|---|---|"
+          } > metrics.md
+          echo '${{ toJSON(needs) }}' | python3 -c '
+          import json, sys
+          needs = json.load(sys.stdin)
+          for name in sorted(needs):
+              print("| " + name + " | " + str(needs[name].get("result", "missing")) + " |")
+          ' >> metrics.md
+          cat metrics.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: ci-metrics
+          path: metrics.md
+          retention-days: 30
+          if-no-files-found: warn

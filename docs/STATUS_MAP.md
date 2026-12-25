@@ -32,6 +32,7 @@
 | [E0_PLAN.md](E0_PLAN.md) | план практического подтверждения: гипотезы, PASS/FAIL, бюджет, артефакты |
 | [PROJECT_BOARD_PLAN.md](PROJECT_BOARD_PLAN.md) | план актуализации доски (не применяется без разрешения) |
 | [analysis/reuse-2026-12/](analysis/reuse-2026-12/) | доказательная база анализа переиспользования (исследование, не решение) |
+| [development/CI_IMPLEMENTATION.md](development/CI_IMPLEMENTATION.md) | Инкрементальный CI и Verified Evidence (ARCH-19): классификация, уровни, evidence, Quality Gate |
 ## 2. Смешанные (исторический текст + TO-BE)
 
 | Документ | Что добавлено |

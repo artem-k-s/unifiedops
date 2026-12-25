@@ -14,6 +14,7 @@ jobs:
     outputs:
       version: ${{ steps.tools.outputs.version }}
       revision: ${{ steps.tools.outputs.revision }}
+      windows_sha256: ${{ steps.digests.outputs.windows_sha256 }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
@@ -30,7 +31,7 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
           sed -n 's/^FROM golang:\([0-9.]*\)-alpine@.*/go=\1/p' control-plane-go/Dockerfile >> "$GITHUB_OUTPUT"
       - name: Require exact version tag and successful main checks for export
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' && github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -53,6 +54,12 @@ jobs:
           RELEASE_OUT="$RUNNER_TEMP/rebuild" make release-candidate
           diff -qr "dist/v$(cat VERSION)" "$RUNNER_TEMP/rebuild"
           RELEASE_IMAGE_TEST=1 make release-test
+      - id: digests
+        name: Record Windows artefact digest
+        run: |
+          set -euo pipefail
+          sha=$(sha256sum "dist/v$(cat VERSION)"/*-infra-agent-windows-amd64.exe | awk '{print $1}')
+          echo "windows_sha256=${sha}" >> "$GITHUB_OUTPUT"
       - id: scan
         name: Scan the actual release executables and SBOM
         run: |
@@ -101,7 +108,7 @@ jobs:
           retention-days: 1
           if-no-files-found: error
       - name: Export candidate for independent signing
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' && github.ref_type == 'tag'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: unsigned-unifiedops-${{ steps.tools.outputs.version }}-${{ github.sha }}
@@ -118,6 +125,17 @@ jobs:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: windows-smoke-${{ github.run_attempt }}
+      - name: Verify reused artefact identity against the candidate digest
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.candidate.outputs.version }}
+          EXPECTED_SHA256: ${{ needs.candidate.outputs.windows_sha256 }}
+        run: |
+          $name = "unifiedops-$env:VERSION-infra-agent-windows-amd64.exe"
+          $actual = (Get-FileHash "./$name" -Algorithm SHA256).Hash.ToLower()
+          Write-Host "expected=$env:EXPECTED_SHA256 actual=$actual"
+          if ([string]::IsNullOrWhiteSpace($env:EXPECTED_SHA256)) { throw "Candidate digest is missing" }
+          if ($env:EXPECTED_SHA256 -ne $actual) { throw "Artefact identity mismatch" }
       - name: Execute the candidate Windows agent without enrolling
         env:
           VERSION: ${{ needs.candidate.outputs.version }}
