@@ -187,7 +187,7 @@ kc create realms -s realm=org-a -s enabled=true >"$ROOT/realm.log" 2>&1 \
 
 # org-b is created from a realm import: the OIDC client and a user with a TOTP
 # credential are part of the realm configuration, exactly like a realm export.
-cat >"$ROOT/realm-b.json" <<JSON
+container_file /tmp/realm-b.json <<JSON
 {
   "realm": "org-b",
   "enabled": true,
@@ -219,7 +219,7 @@ cat >"$ROOT/realm-b.json" <<JSON
   ]
 }
 JSON
-kc create realms -f "$ROOT/realm-b.json" >"$ROOT/realm-b.log" 2>&1 \
+kc create realms -f /tmp/realm-b.json >"$ROOT/realm-b.log" 2>&1 \
   || fail "cannot import realm org-b with its client and MFA user: $(tail -n 3 "$ROOT/realm-b.log")"
 REALMS="$(kc get realms --fields realm --format csv --noquotes 2>/dev/null | tr -d '\r' | tr '\n' ' ')"
 case "$REALMS" in
