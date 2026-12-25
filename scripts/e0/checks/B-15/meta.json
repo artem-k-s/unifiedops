@@ -7,6 +7,7 @@
                        "B-14",
                        "B-16"
                    ],
-    "pass_criteria":  "По критериям docs/E0_PLAN.md для этой проверки",
-    "implementation_status":  "stub"
+    "pass_criteria":  "Чистая установка, обновление, резервная копия и восстановление на чистом хосте; RTO/RPO измерены; откат работает",
+    "implementation_status":  "blocked_prerequisites",
+    "blocked_reason":  "Нужен полный стек (PostgreSQL, собранный Control Plane, PKI, каталог бэкапа) и второй чистый хост для восстановления; измерение RTO/RPO требует часов стенда. Переиспользуемые сценарии tests/deployment/pilot-smoke.sh и pilot-archive.sh выполняются отдельным deployment-прогоном quality.yml (timeout 20 мин), а не одной проверкой в e0.yml. Требуется решение владельца о full-stack E0-прогоне или стенде/native runner."
 }
