@@ -1181,3 +1181,7 @@ Coverage closure: VERIFIED static source findings in sections20–28,32–41 and
 
 ## 52. Owner decision record — 2026-12-25
 Owner explicitly accepted D02–D10 from section51. D01 architecture remains OPEN / DISCUSS, not approved by this audit decision. Existing historical ADRs remain unchanged pending discussion. Acceptance of cloud-first QA retains equivalence and explicit retirement gate; incremental CI retains required checks; dependency updates staged and verified; backlog retained; three streams; economic measurement; separate implementation authorization; manual Preview. PLAN MODE explicitly retained. No implementation, deployment, release, runner activation, workflow/issue/PR/board/infrastructure changes authorized. Development automation remains excluded. Next: architecture alternatives and outstanding evidence gaps, read-only.
+
+
+## 53. Owner architecture selection D01
+Owner selected variant 2 (B): modular core with separate services. Retain minimal deployment profile A as proposed in preceding discussion; Go core and PostgreSQL canonical state, optional independently deployable telemetry, workers and gateway. Exact service boundaries, storage, protocols, resource budgets and component choices remain subject to architecture design and evidence; no blanket approval of new dependencies or microservices. D01–D10 now accepted at direction level. PLAN MODE remains; no implementation, ADR replacement, workflow, issue, PR, board or infrastructure mutation authorized. Development automation excluded.
