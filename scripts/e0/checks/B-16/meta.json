@@ -6,6 +6,7 @@
     "depends_on":  [
 
                    ],
-    "pass_criteria":  "По критериям docs/E0_PLAN.md для этой проверки",
-    "implementation_status":  "stub"
+    "pass_criteria":  "Измеренное потребление RAM/CPU профилей Minimal и Standard в пределах утверждённых бюджетов; профиль документирован",
+    "implementation_status":  "blocked_prerequisites",
+    "blocked_reason":  "Нужны утверждённые владельцем бюджеты RAM/CPU и стенд со сбором метрик в устойчивом окне нагрузки; компоненты профилей (MeshCentral, GLPI/MariaDB, Zabbix) в репозиторий не входят, а значения docs/architecture/INSTALL_PROFILES.md помечены PROPOSED (E0) и бюджетом проверки не являются. Одно измерение в e0.yml (лимит 10 runner minutes) недетерминировано."
 }

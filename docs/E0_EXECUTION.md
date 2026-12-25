@@ -65,3 +65,17 @@ B-18 и B-19 уже подтверждены evidence ARCH-19 (PR #84): повт
 - `E0` не заменяет `Quality gates`: обычные PR проходят обычный классификатор.
 - Переиспользование evidence между запусками E0 не включено; ссылка на предыдущий run допустима только как
   `REUSED_VERIFIED` с доказанной неизменностью входов.
+
+## 6. Статус проверок потока C (Delivery & QA)
+
+| Проверка | Статус | Основание |
+|---|---|---|
+| B-14 Лицензии/NOTICE/модель поставки | `EXECUTED_PASS` | офлайн-гейт `scripts/e0/checks/B-14/` (LICENSE, `THIRD-PARTY.md`, версии + `h1:` из `go.sum`, digest образов, классы P/C/SA/NC); сеть и Docker не используются |
+| B-15 Установка/обновление/бэкап/восстановление | `REQUIRED_PENDING` | нужен полный стек и чистый хост для измерения RTO/RPO и проверки откатa; сценарии `tests/deployment/*` входят в отдельный deployment-прогон `quality.yml` |
+| B-16 Потребление ресурсов Minimal/Standard | `REQUIRED_PENDING` | нужны утверждённые бюджеты RAM/CPU и стенд со сбором метрик; значения профилей в `docs/architecture/INSTALL_PROFILES.md` — `PROPOSED (E0)` |
+| B-18 Impact Analysis | `REUSED_VERIFIED` | evidence ARCH-19, run 51786393296 |
+| B-19 Verified Evidence reuse | `REUSED_VERIFIED` | evidence ARCH-19, run 51786393296 |
+
+`REQUIRED_PENDING` — невыполненная проверка, а не PASS: B-15 и B-16 остаются блокерами до решения владельца о
+full-stack стенде/native runner и утверждении бюджетов ресурсов. Инвентаризация поставки для B-14 — `THIRD-PARTY.md`
+(классификация P/C/SA/NC и обязанности по модели поставки).

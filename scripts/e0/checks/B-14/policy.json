@@ -1,0 +1,64 @@
+{
+  "schema_version": 1,
+  "inventory_file": "THIRD-PARTY.md",
+  "license_file": "LICENSE",
+  "project_license": "Apache-2.0",
+  "go": {
+    "module_globs": ["*/go.mod"],
+    "allowed_licenses": [
+      "Apache-2.0",
+      "MIT",
+      "BSD-2-Clause",
+      "BSD-3-Clause",
+      "ISC",
+      "MPL-2.0",
+      "0BSD",
+      "Unlicense",
+      "PostgreSQL"
+    ],
+    "allowed_classes": ["P"],
+    "blocked_license_patterns": [
+      "GPL",
+      "AGPL",
+      "LGPL",
+      "SSPL",
+      "BUSL",
+      "Commons Clause",
+      "Elastic License",
+      "Sustainable Use",
+      "MSCL"
+    ],
+    "blocked_module_prefixes": [
+      "github.com/hashicorp/terraform",
+      "github.com/minio/minio",
+      "github.com/grafana/grafana",
+      "github.com/grafana/loki",
+      "github.com/n8n-io",
+      "github.com/langgenius/dify",
+      "github.com/directus",
+      "github.com/openframe",
+      "github.com/tacticalrmm"
+    ],
+    "reject_replace_directives": true
+  },
+  "images": {
+    "compose_globs": ["go-deployment/docker-compose*.yml"],
+    "dockerfile_globs": ["go-deployment/Dockerfile*", "*/Dockerfile*"],
+    "require_digest": true,
+    "allowed_classes": ["P", "C"],
+    "source_offer_classes": ["C"],
+    "blocked_component_patterns": [
+      "n8n",
+      "dify",
+      "directus",
+      "tacticalrmm",
+      "tactical-rmm",
+      "openframe",
+      "hashicorp/terraform",
+      "mongo",
+      "elasticsearch",
+      "open-webui",
+      "openwebui"
+    ]
+  }
+}
