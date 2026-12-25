@@ -71,3 +71,7 @@ coverage.html
 !control-plane-go/testdata/**/*.key
 
 scripts/release/__pycache__/
+
+# CI tooling bytecode
+**/__pycache__/
+*.pyc

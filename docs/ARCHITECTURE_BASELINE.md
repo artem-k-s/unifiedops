@@ -161,7 +161,7 @@ Open Source компоненты для исполнения, декларати
   дорогостоящие/нативные проверки; собственное хранилище артефактов или система управления evidence не создаются —
   используются GitHub Actions Artifacts/Cache, OCI Registry, attestations и аналоги.
 
-Правила для разработки и Definition of Done — в `AGENTS.md` и `.clinerules`. Документ процесса инкрементального CI
+Реализация и статус этапов — `docs/development/CI_IMPLEMENTATION.md`. Правила для разработки и Definition of Done — в `AGENTS.md` и `.clinerules`. Документ процесса инкрементального CI
 готовится в PR #72 (`docs/development/CI_INCREMENTAL.md`); при его слиянии раздел §7 переносится туда без дублирования.
 
 ## 8. Функциональная матрица

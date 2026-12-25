@@ -1,0 +1,108 @@
+{
+  "schema_version": 1,
+  "notes": [
+    "Deterministic change classifier for ARCH-19 (issue #74).",
+    "Order matters: the first matching rule assigns the area; fallback is 'unknown' and forces all checks.",
+    "Documentation that is an input to generators, builds, tests, release artefacts or policies must NOT be classified as docs-only.",
+    "Classification is by meaning, not by extension: add an explicit rule instead of widening a glob."
+  ],
+  "rules": [
+    {
+      "area": "ci",
+      "levels": ["ci", "security"],
+      "note": "CI definitions, CI scripts and classifier rules require the CI self-test and the gate itself",
+      "patterns": [
+        ".github/workflows/**",
+        ".github/scripts/**",
+        ".github/ci/**",
+        ".github/dependabot.yml",
+        ".github/CODEOWNERS",
+        ".gitignore",
+        ".gitattributes",
+        ".agents/**"
+      ]
+    },
+    {
+      "area": "release_input",
+      "levels": ["release"],
+      "note": "Release tooling and release notes are inputs to the signed release artefact",
+      "patterns": [
+        "scripts/release/**",
+        "docs/releases/**"
+      ]
+    },
+    {
+      "area": "code",
+      "levels": ["code", "security", "release"],
+      "note": "Product code and its build inputs",
+      "patterns": [
+        "control-plane-go/**",
+        "infra-agent-go/**",
+        "*.go",
+        "go.mod",
+        "go.sum",
+        "control-plane-go/go.mod",
+        "control-plane-go/go.sum",
+        "infra-agent-go/go.mod",
+        "infra-agent-go/go.sum",
+        "Makefile",
+        "Dockerfile*",
+        "control-plane-go/Dockerfile",
+        "control-plane-go/templates/**",
+        "control-plane-go/static/**",
+        "control-plane-go/migrations/**"
+      ]
+    },
+    {
+      "area": "deployment",
+      "levels": ["deployment", "security", "release"],
+      "note": "Deployment, database and recovery inputs require the PostgreSQL deployment and recovery job",
+      "patterns": [
+        "go-deployment/**",
+        "tests/deployment/**",
+        "tests/performance/**",
+        "pki/**"
+      ]
+    },
+    {
+      "area": "security",
+      "levels": ["security"],
+      "note": "Security tooling and policy inputs",
+      "patterns": [
+        "SECURITY_AUDIT.md",
+        "docs/SECURITY_BLOCKERS.md",
+        "docs/security/**"
+      ]
+    },
+    {
+      "area": "docs_input",
+      "levels": ["code", "release"],
+      "note": "Documents consumed by generators/builds/tests: protocol copies and API contracts",
+      "patterns": [
+        "docs/protocols/**",
+        "docs/api/**",
+        "docs/database/schema.md",
+        "docs/database/MIGRATION_REGISTRY.md"
+      ]
+    },
+    {
+      "area": "docs",
+      "levels": ["docs"],
+      "note": "Documentation that only describes the product or the process",
+      "patterns": [
+        "*.md",
+        "docs/**/*.md",
+        "docs/*.csv",
+        "docs/**/*.csv",
+        "memory-bank/**/*.md",
+        "AGENTS.md",
+        ".clinerules",
+        "LICENSE",
+        "NOTICE",
+        "CHANGELOG.md"
+      ]
+    }
+  ],
+  "docs_only_areas": ["docs"],
+  "forbidden_docs_only_areas": ["ci", "release_input", "code", "deployment", "security", "docs_input", "unknown"]
+}
