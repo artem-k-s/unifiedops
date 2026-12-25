@@ -23,6 +23,7 @@
 | [ARCHITECTURE_AI.md](ARCHITECTURE_AI.md) | режимы ИИ, шлюз, runtime, безопасность |
 | [DOCUMENTATION_MODEL.md](DOCUMENTATION_MODEL.md) | автодокументация организаций |
 | [ROADMAP_V2.md](ROADMAP_V2.md) | этапы M0–M3, модель трудозатрат, критерии допуска |
+| [BACKLOG_RECONCILIATION.md](BACKLOG_RECONCILIATION.md) | классификация backlog относительно архитектуры (не изменяет Issues/Projects) |
 | [architecture/04-security.md](architecture/04-security.md) | модель безопасности (TO-BE блок + исторический AS-IS) |
 | [memory-bank/decisions/ADR-0009…0015](../memory-bank/decisions/) | провайдеры, реестр активов, OIDC, ИИ, документация, dogfooding, SIS |
 
