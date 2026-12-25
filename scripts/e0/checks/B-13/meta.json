@@ -9,5 +9,6 @@
     "pass_criteria":  "По критериям docs/E0_PLAN.md для этой проверки",
     "implementation_status":  "pending_prerequisites",
     "implementation_note":  "Deterministic prerequisite audit instead of a simulated PASS: no provider ticket contract, provider registry, provider client or connector config exists outside docs, so no provider outage can be injected.",
-    "blocked_reason":  "Provider integration code count is zero (ticket contract, registry/route, clients, connector configs), so explicit-error/retry/recovery behaviour cannot be exercised and a fake adapter would prove only the fake. Unblock: first real provider adapter with failure handling, then degrade it (timeout/5xx/refused) and assert explicit error, bounded retries, recovery and unaffected other domains."
+    "blocked_reason":  "Provider integration code count is zero (ticket contract, registry/route, clients, connector configs), so explicit-error/retry/recovery behaviour cannot be exercised and a fake adapter would prove only the fake. Unblock: first real provider adapter with failure handling, then degrade it (timeout/5xx/refused) and assert explicit error, bounded retries, recovery and unaffected other domains.",
+    "evidence_run":  "51801284053"
 }

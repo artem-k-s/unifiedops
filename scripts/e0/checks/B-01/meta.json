@@ -8,5 +8,6 @@
                    ],
     "pass_criteria":  "По критериям docs/E0_PLAN.md для этой проверки",
     "implementation_status":  "implemented",
-    "implementation_note":  "Autonomous Go harness in checks/B-01/harness (riverqueue/river v0.51.3 + pgx) against a throwaway PostgreSQL 16: unique/idempotent enqueue, retries, cancellation of a running job, SIGKILL of a separate worker process with stuck-job rescue, schema-scoped organization isolation and MaxWorkers limits. CI code only, no product change."
+    "implementation_note":  "Autonomous Go harness in checks/B-01/harness (riverqueue/river v0.51.3 + pgx) against a throwaway PostgreSQL 16: unique/idempotent enqueue, retries, cancellation of a running job, SIGKILL of a separate worker process with stuck-job rescue, schema-scoped organization isolation and MaxWorkers limits. CI code only, no product change.",
+    "evidence_run":  "51801284053"
 }

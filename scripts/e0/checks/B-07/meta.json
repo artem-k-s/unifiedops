@@ -7,6 +7,8 @@
 
                    ],
     "pass_criteria":  "По критериям docs/E0_PLAN.md для этой проверки",
-    "implementation_status":  "implemented",
-    "implementation_note":  "Keycloak 26.8.4: realm-per-org, per-realm OIDC discovery, MFA gate, TOTP enrollment and MFA login through Keycloak's own browser flow (authorization code + PKCE-less exchange), realm isolation, break-glass admin and IdP add/remove as pure realm configuration."
+    "implementation_status":  "pending_prerequisites",
+    "implementation_note":  "Keycloak 26.8.4: realm-per-org, per-realm OIDC discovery and the MFA gate (password-only login refused) are verified through the real browser flow. The enrollment page is reached, but the TOTP secret it exposes does not decode as base32 with the current extraction, so the successful MFA login, break-glass and IdP-swap steps are unproven.",
+    "blocked_reason":  "Browser-flow enrollment page is reached (secure-cookie handling fixed), but the TOTP secret taken from the page fails base32 decoding (binascii 'Incorrect padding'), so the MFA success path cannot be completed on the stand. Keycloak 26.8 has no admin API to create an OTP credential, and a realm-imported credential is rejected by direct grant. Evidence: run 51801843937 (REQUIRED_PENDING). Unblock: product OIDC client for an end-to-end login, or a supported OTP seeding path (QR/manual-mode secret extraction or admin API).",
+    "evidence_run":  "51801843937"
 }
