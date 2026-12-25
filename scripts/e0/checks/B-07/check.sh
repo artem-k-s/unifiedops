@@ -189,7 +189,7 @@ cat >"$ROOT/import/org-b.json" <<JSON
       "lastName": "E0",
       "credentials": [
         {"type": "password", "value": "${USER_PW}", "temporary": false},
-        {"type": "otp", "secretData": "{\"value\":\"${TOTP_SECRET}\",\"device\":\"e0\"}", "credentialData": "{\"subType\":\"totp\",\"digits\":6,\"period\":30,\"algorithm\":\"HmacSHA1\"}"}
+        {"type": "otp", "secretData": "{\"value\":\"${TOTP_SECRET}\"}", "credentialData": "{\"subType\":\"totp\",\"digits\":6,\"period\":30,\"algorithm\":\"HmacSHA1\"}"}
       ]
     }
   ]
