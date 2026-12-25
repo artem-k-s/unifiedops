@@ -14,6 +14,20 @@ UnifiedOps — платформа для управления on-premise инф�
 
 [Инвентаризация агента](docs/agent/inventory-limits.md) описывает лимиты сбора, диагностику повторных пропусков секций и сохранение активов при неполном отчёте.
 
+## 🧭 Архитектура 2027 (TO-BE)
+
+Направление развития: **Reuse First → Integration First → Build Last**. UnifiedOps — интеграционная и управляющая
+платформа: собственное ядро (компании, права, аудит, реестр активов, реестр провайдеров) плюс зрелые open-source
+продукты через их API, плюс общие инфраструктурные сервисы (Shared Infrastructure Services).
+
+- [Архитектурный обзор](docs/architecture/01-overview.md)
+- [Провайдеры и заменяемость](docs/architecture/PROVIDERS.md)
+- [Общие инфраструктурные сервисы](docs/architecture/SHARED_INFRASTRUCTURE.md)
+- [Профили установки](docs/architecture/INSTALL_PROFILES.md) · [Матрица совместимости](docs/COMPATIBILITY_MATRIX.md)
+- [Политика переиспользования](docs/REUSE_POLICY.md) · [Лицензионная политика](docs/LICENSE_POLICY.md)
+- [Архитектура ИИ](docs/ARCHITECTURE_AI.md) · [Документация организаций](docs/DOCUMENTATION_MODEL.md)
+- [Дорожная карта 2027](docs/ROADMAP_V2.md) · [Карта статусов документов](docs/STATUS_MAP.md)
+
 ## Развёртывание
 
 Для первого клиента используйте [установку Pilot 0.1](go-deployment/PILOT.md) с отдельным Compose, закрытой PostgreSQL 15, файловыми секретами, зашифрованными копиями на удалённом томе и проверкой миграции 026.
@@ -111,3 +125,16 @@ Apache License 2.0 — см. [LICENSE](LICENSE)
 
 **⭐ Star this repo if you find it useful!**
 
+## Утверждённый архитектурный baseline (2026-12)
+
+Архитектурное направление утверждено владельцем: вариант E — тонкое ядро + готовые Open Source компоненты.
+Существующее Go-ядро сохраняется; очередь и периодические задания — River на PostgreSQL; обязательный integration
+engine на V1 не вводится; жизненный цикл — Docker Compose + Ansible; GLPI — Service Desk/ITAM, NetBox — сеть/IPAM/DCIM;
+идентичность — Keycloak/OIDC с MFA; ИИ — LiteLLM с локальными и внешними моделями (v1 — read-only).
+
+- [Архитектурный baseline и утверждённые решения](docs/ARCHITECTURE_BASELINE.md)
+- [ADR-0016](memory-bank/decisions/ADR-0016-architecture-baseline.md)
+- [План E0](docs/E0_PLAN.md) · [План актуализации доски](docs/PROJECT_BOARD_PLAN.md)
+- [Доказательная база анализа переиспользования](docs/analysis/reuse-2026-12/)
+
+Шесть подтверждённых дефектов безопасности остаются OPEN: [SECURITY_BLOCKERS.md](docs/SECURITY_BLOCKERS.md).

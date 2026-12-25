@@ -1,5 +1,14 @@
 # Компоненты системы
 
+- status: historical
+- applies_to: до strategy-2027 (AS-IS)
+- last_verified: 2026-12-25
+
+> **Исторический документ.** Описывает состояние до перехода на интеграционную архитектуру. Часть описанных
+> компонентов (внутренний RMM-функционал, коллекторы агента) выводится из эксплуатации; актуальная архитектура —
+> [01-overview.md](01-overview.md), [PROVIDERS.md](PROVIDERS.md), [SHARED_INFRASTRUCTURE.md](SHARED_INFRASTRUCTURE.md),
+> [INSTALL_PROFILES.md](INSTALL_PROFILES.md).
+
 ## 1. Control Plane
 
 **Технологии**: Go, PostgreSQL, Redis, gRPC, REST API
@@ -382,4 +391,3 @@
    - Синхронизирует с GLPI через API
 6. GLPI обновляет CI в CMDB
 ```
-

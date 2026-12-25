@@ -1,0 +1,110 @@
+url,kind,checked_at,confirms,status
+https://api.github.com/repos/backstage/backstage,github-api,2026-12-25,"Backstage: Apache-2.0; archived=false",CONFIRMED
+https://api.github.com/repos/frappe/frappe,github-api,2026-12-25,"Frappe Framework: MIT; multi-site в описании",CONFIRMED
+https://api.github.com/repos/frappe/erpnext,github-api,2026-12-25,"ERPNext: GPL-3.0",CONFIRMED
+https://api.github.com/repos/directus/directus,github-api,2026-12-25,"Directus: SPDX NOASSERTION (см. LICENSE)",CONFIRMED
+https://raw.githubusercontent.com/directus/directus/main/license,license-text,2026-12-25,"Directus: MSCL-1.0-GPL (source-available, Competing Use)",CONFIRMED
+https://api.github.com/repos/appsmithorg/appsmith,github-api,2026-12-25,"Appsmith: Apache-2.0 (корень), ee/ отдельно",CONFIRMED
+https://api.github.com/repos/ToolJet/ToolJet,github-api,2026-12-25,"ToolJet: AGPL-3.0",CONFIRMED
+https://api.github.com/repos/Budibase/budibase,github-api,2026-12-25,"Budibase: GPLv3 (pro: BSL)",CONFIRMED
+https://raw.githubusercontent.com/Budibase/budibase/HEAD/LICENSE,license-text,2026-12-25,"Budibase: split GPLv3/BSL/MPL",CONFIRMED
+https://api.github.com/repos/nocobase/nocobase,github-api,2026-12-25,"NocoBase: AGPL-3.0 ядро + коммерческие плагины",CONFIRMED
+https://raw.githubusercontent.com/nocobase/nocobase/main/README.md,readme,2026-12-25,"NocoBase: workflow, audit logs, field-level права",CONFIRMED
+https://api.github.com/repos/refinedev/refine,github-api,2026-12-25,"Refine: MIT",CONFIRMED
+https://api.github.com/repos/strapi/strapi,github-api,2026-12-25,"Strapi: MIT CE + ee/",CONFIRMED
+https://raw.githubusercontent.com/strapi/strapi/HEAD/LICENSE,license-text,2026-12-25,"Strapi: MIT Expat (CE)",CONFIRMED
+https://api.github.com/repos/Combodo/iTop,github-api,2026-12-25,"iTop: AGPL-3.0",CONFIRMED
+https://api.github.com/repos/glpi-project/glpi,github-api,2026-12-25,"GLPI: GPL-3.0",CONFIRMED
+https://raw.githubusercontent.com/glpi-project/glpi/HEAD/README.md,readme,2026-12-25,"GLPI: entity separation, API v2",CONFIRMED
+https://raw.githubusercontent.com/baserow/baserow/HEAD/LICENSE,license-text,2026-12-25,"Baserow: MIT OSE + premium/enterprise",CONFIRMED
+https://raw.githubusercontent.com/odoo/odoo/HEAD/LICENSE,license-text,2026-12-25,"Odoo: LGPL-3.0 Community",CONFIRMED
+https://raw.githubusercontent.com/payloadcms/payload/main/LICENSE.md,license-text,2026-12-25,"Payload: MIT",CONFIRMED
+https://raw.githubusercontent.com/twentyhq/twenty/main/README.md,readme,2026-12-25,"Twenty: CRM-платформа, objects as code",VERIFY
+https://raw.githubusercontent.com/backstage/backstage/master/docs/overview/what-is-backstage.md,docs,2026-12-25,"Backstage: назначение и модель каталога",CONFIRMED
+https://api.github.com/repos/node-red/node-red,github-api,2026-12-25,"Node-RED: Apache-2.0",CONFIRMED
+https://nodered.org/docs/user-guide/runtime/securing-node-red,docs,2026-12-25,"Node-RED: adminAuth/OAuth",CONFIRMED
+https://github.com/node-red/node-red/releases.atom,releases-atom,2026-12-25,"Node-RED 5.0.12 (2026-12-18)",CONFIRMED
+https://api.github.com/repos/n8n-io/n8n,github-api,2026-12-25,"n8n: Sustainable Use + .ee",CONFIRMED
+https://raw.githubusercontent.com/n8n-io/n8n/HEAD/LICENSE.md,license-text,2026-12-25,"n8n: Sustainable Use v1.0 (поставка клиенту запрещена)",CONFIRMED
+https://docs.n8n.io/administer/manage-users-and-access/set-permissions-and-roles-rbac.md,docs,2026-12-25,"n8n: проектные роли только в платных редакциях",CONFIRMED
+https://docs.n8n.io/deploy/host-n8n/configure-n8n/scaling/enable-queue-mode.md,docs,2026-12-25,"n8n queue mode: PG + Redis",CONFIRMED
+https://github.com/n8n-io/n8n/releases.atom,releases-atom,2026-12-25,"n8n 3.7.6 (2026-12-24)",CONFIRMED
+https://api.github.com/repos/windmill-labs/windmill,github-api,2026-12-25,"Windmill: AGPLv3",CONFIRMED
+https://raw.githubusercontent.com/windmill-labs/windmill/HEAD/LICENSE,license-text,2026-12-25,"Windmill: AGPLv3",CONFIRMED
+https://raw.githubusercontent.com/windmill-labs/windmill/main/README.md,readme,2026-12-25,"Windmill: PG-очередь, nsjail, waitForApproval, CE/EE",CONFIRMED
+https://github.com/windmill-labs/windmill/releases.atom,releases-atom,2026-12-25,"Windmill v1.920.0 (2026-12-25)",CONFIRMED
+https://api.github.com/repos/kestra-io/kestra,github-api,2026-12-25,"Kestra: Apache-2.0",CONFIRMED
+https://raw.githubusercontent.com/kestra-io/kestra/develop/README.md,readme,2026-12-25,"Kestra: EE-функции (RBAC/policies/cases), PG/MySQL, без K8s",CONFIRMED
+https://github.com/kestra-io/kestra/releases.atom,releases-atom,2026-12-25,"Kestra v2.1.2 (2026-12-22)",CONFIRMED
+https://api.github.com/repos/activepieces/activepieces,github-api,2026-12-25,"Activepieces: MIT + packages/ee",CONFIRMED
+https://raw.githubusercontent.com/activepieces/activepieces/HEAD/LICENSE,license-text,2026-12-25,"Activepieces: MIT Expat (вне ee)",CONFIRMED
+https://github.com/activepieces/activepieces/releases.atom,releases-atom,2026-12-25,"Activepieces 0.95.0 (2026-12-14)",CONFIRMED
+https://api.github.com/repos/StackStorm/st2,github-api,2026-12-25,"StackStorm: Apache-2.0",CONFIRMED
+https://raw.githubusercontent.com/StackStorm/st2/master/README.md,readme,2026-12-25,"StackStorm: Mongo+RabbitMQ+Redis",CONFIRMED
+https://github.com/StackStorm/st2/releases.atom,releases-atom,2026-12-25,"StackStorm 3.9.0 (2026-01-12)",CONFIRMED
+https://api.github.com/repos/apache/camel,github-api,2026-12-25,"Apache Camel: Apache-2.0",CONFIRMED
+https://api.github.com/repos/apache/camel-karavan,github-api,2026-12-25,"Karavan: репозиторий 404",UNVERIFIED
+https://api.github.com/repos/redpanda-data/connect,github-api,2026-12-25,"Redpanda Connect: license=null",UNVERIFIED
+https://api.github.com/repos/apache/nifi,github-api,2026-12-25,"NiFi: Apache-2.0",CONFIRMED
+https://api.github.com/repos/apache/airflow,github-api,2026-12-25,"Airflow: Apache-2.0",CONFIRMED
+https://api.github.com/repos/temporalio/temporal,github-api,2026-12-25,"Temporal: MIT",CONFIRMED
+https://raw.githubusercontent.com/temporalio/temporal/main/README.md,readme,2026-12-25,"Temporal: SDK-подход, durable execution, нет коннекторов",CONFIRMED
+https://api.github.com/repos/NangoHQ/nango,github-api,2026-12-25,"Nango: Elastic License 2.0",CONFIRMED
+https://raw.githubusercontent.com/NangoHQ/nango/HEAD/LICENSE,license-text,2026-12-25,"Nango: ELv2",CONFIRMED
+https://api.github.com/repos/argoproj/argo-workflows,github-api,2026-12-25,"Argo Workflows: K8s-обязателен",CONFIRMED
+https://api.github.com/repos/argoproj/argo-events,github-api,2026-12-25,"Argo Events: K8s-обязателен",CONFIRMED
+https://api.github.com/repos/rundeck/rundeck,github-api,2026-12-25,"Rundeck: Apache-2.0 (+Enterprise)",CONFIRMED
+https://raw.githubusercontent.com/rundeck/rundeck/main/README.md,readme,2026-12-25,"Rundeck: исполняет команды на хостах",CONFIRMED
+https://api.github.com/repos/riverqueue/river,github-api,2026-12-25,"River: MPL-2.0; очередь на PG, retry, unique jobs",CONFIRMED
+https://api.github.com/repos/hibiken/asynq,github-api,2026-12-25,"Asynq: MIT; очередь на Redis",CONFIRMED
+https://api.github.com/repos/go-co-op/gocron,github-api,2026-12-25,"gocron: MIT",CONFIRMED
+https://api.github.com/repos/robfig/cron,github-api,2026-12-25,"robfig/cron: MIT",CONFIRMED
+https://api.github.com/repos/Ylianst/MeshCentral,github-api,2026-12-25,"MeshCentral: Apache-2.0",CONFIRMED
+https://api.github.com/repos/zabbix/zabbix,github-api,2026-12-25,"Zabbix: AGPL-3.0; JSON-RPC API",CONFIRMED
+https://api.github.com/repos/netbox-community/netbox,github-api,2026-12-25,"NetBox: Apache-2.0",CONFIRMED
+https://api.github.com/repos/netbox-community/go-netbox,github-api,2026-12-25,"go-netbox: официальный Go-клиент",CONFIRMED
+https://api.github.com/repos/zammad/zammad,github-api,2026-12-25,"Zammad: AGPL-3.0",CONFIRMED
+https://api.github.com/repos/wazuh/wazuh,github-api,2026-12-25,"Wazuh: GPL-2.0 (SPDX NOASSERTION)",CONFIRMED
+https://api.github.com/repos/aquasecurity/trivy,github-api,2026-12-25,"Trivy: Apache-2.0 + Go-библиотека",CONFIRMED
+https://github.com/aquasecurity/trivy/releases.atom,releases-atom,2026-12-25,"Trivy v0.77.0 (2026-12-01)",CONFIRMED
+https://api.github.com/repos/keycloak/keycloak,github-api,2026-12-25,"Keycloak: Apache-2.0; realms",CONFIRMED
+https://api.github.com/repos/Nerzal/gocloak,github-api,2026-12-25,"gocloak: Apache-2.0; активный Go-клиент",CONFIRMED
+https://api.github.com/repos/ansible/awx,github-api,2026-12-25,"AWX: organizations, REST v2; SPDX NOASSERTION",CONFIRMED
+https://raw.githubusercontent.com/semaphoreui/semaphore/HEAD/LICENSE,license-text,2026-12-25,"Semaphore UI: MIT",CONFIRMED
+https://raw.githubusercontent.com/luthermonson/go-proxmox/HEAD/LICENSE,license-text,2026-12-25,"go-proxmox: Apache-2.0",CONFIRMED
+https://raw.githubusercontent.com/go-routeros/routeros/HEAD/LICENSE,license-text,2026-12-25,"go-routeros: MIT",CONFIRMED
+https://raw.githubusercontent.com/go-ldap/ldap/HEAD/LICENSE,license-text,2026-12-25,"go-ldap: MIT",CONFIRMED
+https://raw.githubusercontent.com/fleetdm/fleet/HEAD/LICENSE,license-text,2026-12-25,"Fleet: MIT + ee/",CONFIRMED
+https://raw.githubusercontent.com/bigskysoftware/htmx/HEAD/LICENSE,license-text,2026-12-25,"HTMX: 0BSD",CONFIRMED
+https://raw.githubusercontent.com/testcontainers/testcontainers-go/HEAD/LICENSE,license-text,2026-12-25,"Testcontainers: MIT",CONFIRMED
+https://raw.githubusercontent.com/pressly/goose/HEAD/LICENSE,license-text,2026-12-25,"Goose: MIT",CONFIRMED
+https://raw.githubusercontent.com/pgaudit/pgaudit/HEAD/LICENSE,license-text,2026-12-25,"pgAudit: PostgreSQL license",CONFIRMED
+https://raw.githubusercontent.com/casbin/casbin/HEAD/LICENSE,license-text,2026-12-25,"Casbin: Apache-2.0",VERIFY
+https://raw.githubusercontent.com/caddyserver/caddy/HEAD/LICENSE,license-text,2026-12-25,"Caddy: Apache-2.0",VERIFY
+https://raw.githubusercontent.com/openbao/openbao/HEAD/LICENSE,license-text,2026-12-25,"OpenBao: MPL-2.0",VERIFY
+https://raw.githubusercontent.com/smallstep/certificates/HEAD/LICENSE,license-text,2026-12-25,"step-ca: Apache-2.0",VERIFY
+https://raw.githubusercontent.com/sqlc-dev/sqlc/HEAD/LICENSE,license-text,2026-12-25,"sqlc: MIT",VERIFY
+https://raw.githubusercontent.com/oapi-codegen/oapi-codegen/HEAD/LICENSE,license-text,2026-12-25,"oapi-codegen: Apache-2.0",VERIFY
+https://raw.githubusercontent.com/coreos/go-oidc/HEAD/LICENSE,license-text,2026-12-25,"coreos/go-oidc: Apache-2.0",VERIFY
+https://raw.githubusercontent.com/ansible/ansible/HEAD/COPYING,license-text,2026-12-25,"Ansible: GPL-3.0",VERIFY
+https://raw.githubusercontent.com/microsoft/presidio/HEAD/LICENSE,license-text,2026-12-25,"Presidio: MIT",VERIFY
+https://raw.githubusercontent.com/pgvector/pgvector/HEAD/LICENSE,license-text,2026-12-25,"pgvector: PostgreSQL license",VERIFY
+https://raw.githubusercontent.com/apache/echarts/HEAD/LICENSE,license-text,2026-12-25,"ECharts: Apache-2.0",VERIFY
+https://raw.githubusercontent.com/mkdocs/mkdocs/master/LICENSE,license-text,2026-12-25,"MkDocs: BSD-2-Clause",VERIFY
+https://raw.githubusercontent.com/gotenberg/gotenberg/HEAD/LICENSE,license-text,2026-12-25,"Gotenberg: MIT",VERIFY
+https://raw.githubusercontent.com/anchore/syft/HEAD/LICENSE,license-text,2026-12-25,"Syft: Apache-2.0",VERIFY
+https://raw.githubusercontent.com/google/osv-scanner/HEAD/LICENSE,license-text,2026-12-25,"OSV-Scanner: Apache-2.0",VERIFY
+https://raw.githubusercontent.com/sigstore/cosign/HEAD/LICENSE,license-text,2026-12-25,"Cosign: Apache-2.0",VERIFY
+https://raw.githubusercontent.com/anchore/grype/HEAD/LICENSE,license-text,2026-12-25,"Grype (резерв Trivy): Apache-2.0",VERIFY
+https://raw.githubusercontent.com/grafana/grafana-openapi-client-go/HEAD/LICENSE,license-text,2026-12-25,"Grafana Go-клиент: Apache-2.0 (не AGPL)",VERIFY
+https://api.github.com/repos/kubernetes/client-go,github-api,2026-12-25,"client-go: Apache-2.0",VERIFY
+https://api.github.com/repos/moby/moby,github-api,2026-12-25,"moby SDK: Apache-2.0",VERIFY
+https://api.github.com/repos/open-telemetry/opentelemetry-go,github-api,2026-12-25,"otel-go: Apache-2.0",VERIFY
+https://api.github.com/repos/VictoriaMetrics/VictoriaMetrics,github-api,2026-12-25,"VictoriaMetrics: Apache-2.0",VERIFY
+https://api.github.com/repos/osquery/osquery-go,github-api,2026-12-25,"osquery-go: Apache-2.0",VERIFY
+https://api.github.com/repos/BerriAI/litellm,github-api,2026-12-25,"LiteLLM: MIT",VERIFY
+https://api.github.com/repos/ollama/ollama,github-api,2026-12-25,"Ollama: MIT + официальный Go-клиент",VERIFY
+https://raw.githubusercontent.com/kopia/kopia/HEAD/LICENSE,license-text,2026-12-25,"Kopia: Apache-2.0",VERIFY
+https://raw.githubusercontent.com/restic/restic/HEAD/LICENSE,license-text,2026-12-25,"Restic: BSD-2-Clause",VERIFY
+https://cncf.io/platforms-white-paper,docs,2026-12-25,"Platform Engineering / IDP — якорь методологии",VERIFY
+https://opengitops.dev,principles,2026-12-25,"GitOps Principles v1.0 — якорь методологии",VERIFY
