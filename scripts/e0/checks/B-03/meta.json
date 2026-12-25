@@ -7,5 +7,6 @@
 
                    ],
     "pass_criteria":  "По критериям docs/E0_PLAN.md для этой проверки",
-    "implementation_status":  "stub"
+    "implementation_status":  "implemented_pending_two_node_stand",
+    "blocked_reason":  "Нужен управляемый агент на второй машине и административная настройка аккаунта MeshCentral; одиночный cloud runner не позволяет проверить TTL install-ссылки, отзыв, изоляцию организаций, NAT и shell restrictions."
 }

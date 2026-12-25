@@ -7,5 +7,6 @@
                        "B-05"
                    ],
     "pass_criteria":  "По критериям docs/E0_PLAN.md для этой проверки",
-    "implementation_status":  "stub"
+    "implementation_status":  "pending_no_provider_code",
+    "blocked_reason":  "Нет asset registry с provider_ref, natural-key reconciliation и маршрутизации по экземпляру в коде; есть только документация (ADR-0010, docs/architecture/PROVIDERS.md)."
 }
