@@ -27,6 +27,8 @@
 | [architecture/04-security.md](architecture/04-security.md) | модель безопасности (TO-BE блок + исторический AS-IS) |
 | [memory-bank/decisions/ADR-0009…0015](../memory-bank/decisions/) | провайдеры, реестр активов, OIDC, ИИ, документация, dogfooding, SIS |
 
+| [LATEST_STABLE_POLICY.md](LATEST_STABLE_POLICY.md) | Latest Stable First: правила, область, статусы, автоматизация, порядок обновлений |
+
 ## 2. Смешанные (исторический текст + TO-BE)
 
 | Документ | Что добавлено |

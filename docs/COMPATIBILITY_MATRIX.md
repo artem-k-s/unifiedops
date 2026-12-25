@@ -1,59 +1,61 @@
-# Матрица совместимости компонентов
+# Матрица совместимости и реестр версий
 
 - status: TO-BE
 - applies_to: strategy-2027
 - last_verified: 2026-12-25
 - owner: architecture
 
-Легенда статусов совместимости: `VERIFIED` — подтверждено документацией/источником; `PROPOSED (E0)` — гипотеза,
-проверяется экспериментом E0; `N/A` — неприменимо.
+Политика — [LATEST_STABLE_POLICY.md](LATEST_STABLE_POLICY.md). Статусы: `AS-IS` · `TO-BE` · `PROPOSED` · `VERIFIED` ·
+`EXCEPTION` (определения — в политике).
 
-## 1. Продукты и требования
+## 1. Реестр
 
-| Продукт | Целевая версия | СУБД | OIDC | Требует K8s | Лицензия | Совместимость с SIS |
-|---|---|---|---|---|---|---|
-| UnifiedOps Core (Go) — текущая установка | dev / 0.2.x | **PostgreSQL 15.20** | клиент OIDC | нет | Apache-2.0 | **VERIFIED** — фактическое состояние текущей инсталляции |
-| UnifiedOps Core (Go) — целевая | 0.2.x | **PostgreSQL 17.12** | клиент OIDC | нет | Apache-2.0 | **PROPOSED (E0)** — совместимость схемы и миграций на 17 не проверена |
-| MeshCentral | 1.3.3 | SQLite (по умолчанию) / NeDB / Mongo / AceBase | есть (OIDC) | нет | Apache-2.0 | общий PG **N/A**; DB-файл на продукт — **PROPOSED (E0)** |
-| Zabbix | **8.0.1** (latest tag, 2026-12-25) | PostgreSQL / MySQL | SAML/OIDC | нет | AGPL-3.0 | общий PG — **PROPOSED (E0)** |
-| GLPI | **12.0.3** (latest tag, 2026-12-25) | **только MySQL/MariaDB** | плагин OIDC | нет | GPLv3 | общий MariaDB — **PROPOSED (E0)** |
-| Keycloak | **26.8.4** (latest tag, 2026-12-25) | PostgreSQL / MySQL / MariaDB | — (IdP) | нет | Apache-2.0 | общий PG — **PROPOSED (E0)** |
-| Wazuh | 4.x | собственный indexer (OpenSearch) | SAML/OIDC (dashboard) | нет | GPLv2 (+AGPL engine v5) | общий PG **N/A** |
-| Trivy | 0.77.x | нет | — | нет | Apache-2.0 | **VERIFIED** (CLI) |
-| Restic | 0.1x | объектное хранилище (S3) | — | нет | BSD-2 | S3-совместимость — **PROPOSED (E0)** |
-| Kopia | 0.1x | объектное хранилище (S3) | — | нет | Apache-2.0 | S3 — **PROPOSED (E0)** |
-| LiteLLM | последний **стабильный** (тег `v1.116.0-rc.1` — RC, не использовать) | PostgreSQL | — | нет | MIT | общий PG — **PROPOSED (E0)** |
-| AWX | **24.6.1** (тег GitHub, 2026-12-25; стабильность — VERIFY в E0) | PostgreSQL + Redis | OIDC/SAML | **официально — AWX Operator на Kubernetes/OpenShift; docker-compose — legacy и не гарантируется** | Apache-2.0 | общий PG/Redis — **PROPOSED (E0)**; вариант установки — E0 |
-| Semaphore UI | **v2.20.26** (latest tag, 2026-12-25) | PostgreSQL/MySQL/Bolt | нет | нет | MIT | общий PG — **PROPOSED (E0)** |
-| VictoriaMetrics | актуальная стабильная | собственное хранилище | — | нет | Apache-2.0 | **PROPOSED (E0)** |
-| OTel Collector | актуальная стабильная | нет | — | нет | Apache-2.0 | OTLP — **PROPOSED (E0)** |
-| Loki (опц.) | актуальная стабильная | собственное | — | нет | AGPL-3.0 | **PROPOSED (E0)** |
-| OpenBao | актуальная стабильная | Raft/файлы (PG — проверить) | OIDC | нет | MPL-2.0 | PG-бэкенд — **UNCONFIRMED** |
-| step-ca | актуальная стабильная | SQLite/БД | — | нет | Apache-2.0 | **PROPOSED (E0)** |
-| MinIO | date-based releases (`release-…`), semver отсутствует | собственное | — | нет | **AGPL-3.0** | S3 API — **REVIEW** (`LICENSE_POLICY.md`) |
-| MkDocs | актуальная стабильная | нет (git) | — | нет | BSD | **VERIFIED** |
-| LangGraph (runtime) | **VERIFY**: теги GitHub устарели, версия определяется по PyPI в E0 | — | — | нет | MIT | **PROPOSED (E0)** |
-| Ollama / Presidio (ИИ) | **v0.40.26** / **v0.95** (latest tag, 2026-12-25) | — | — | нет | MIT | **PROPOSED (E0)** |
-| Temporal (опц.) | актуальная стабильная | PostgreSQL | — | нет | MIT | **PROPOSED (E0)** |
+Колонки: компонент · текущая (`AS-IS`) · последняя стабильная · целевая · источник · лицензия · совместимость ·
+уязвимости · риск · решение · этап обновления.
 
-Версии фиксируются по официальным источникам на дату E0; в поставке используются digest-пины, `latest` запрещён.
-Пометка «тег GitHub» означает последний **тег репозитория** на дату проверки и **не подтверждает стабильность
-релиза**; стабильная версия подтверждается по официальным release notes в E0 и помечается `VERIFY` до этого.
+| Компонент | AS-IS | Последняя стабильная | Целевая | Источник | Лицензия | Совместимость | Уязвимости | Риск | Решение | Этап |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Go toolchain | 1.26.0 (`go.mod`), 1.27.5 (builder) | определяется в E0 (go.dev) | единая актуальная стабильная | go.dev | BSD-3 | **PROPOSED** | по E0 | средний (рассинхрон CI/релиза) | TO-BE | 1–2 |
+| gRPC / protobuf | 1.85.0 / 1.36.12 | E0 (proxy.golang.org) | последняя стабильная | proxy.golang.org | Apache-2.0/BSD | **PROPOSED** | по E0 | низкий | TO-BE | 3 |
+| `protoc`, `protoc-gen-go*` | 31.1 / 1.36.12 / 1.6.2 | E0 (GitHub releases) | последняя стабильная | GitHub releases | BSD/Apache | **PROPOSED** | по E0 | низкий | TO-BE | 2 |
+| PostgreSQL (текущая инсталляция) | **15.20** | — | — | `postgresql.org/versions.json` | PostgreSQL | **VERIFIED** | по E0 | — | AS-IS | — |
+| PostgreSQL (целевая) | — | 18.x/17.x (E0) | последняя поддерживаемая стабильная | `postgresql.org/versions.json` | PostgreSQL | **PROPOSED (E0)** | по E0 | высокий (major upgrade) | TO-BE | 4 |
+| pgx | 5.9.0 | E0 | последняя стабильная | proxy.golang.org | MIT | **PROPOSED** | по E0 | средний | TO-BE | 3 |
+| MariaDB (для GLPI) | — | E0 | последняя стабильная | mariadb.org | GPLv2 | **PROPOSED** | по E0 | средний | TO-BE | 4 |
+| Valkey/Redis | — | E0 | последняя стабильная | valkey.io | BSD-3 | **PROPOSED** | по E0 | средний | TO-BE | 4 |
+| Alpine (runtime) | 3.25.1 | E0 | последняя стабильная | alpine-linux releases | MIT/BusyBox GPL | **PROPOSED** | по E0 | низкий | TO-BE | 2 |
+| MeshCentral | — | 1.3.3 (тег, стабильность VERIFY) | 1.3.x актуальная | GitHub releases | Apache-2.0 | **PROPOSED (E0)** | по E0 | низкий | TO-BE | 5 |
+| Zabbix | — | 8.0.1 (тег, VERIFY) | последняя стабильная | zabbix.com | AGPL-3.0 | **PROPOSED (E0)** | по E0 | средний | TO-BE | 5 |
+| GLPI | — | 12.0.3 (тег, VERIFY) | последняя стабильная | glpi-project.org | GPLv3 | **PROPOSED (E0)** | по E0 | средний | TO-BE | 5 |
+| Wazuh | — | E0 | последняя стабильная | wazuh.com | GPLv2/AGPL | **PROPOSED (E0)** | по E0 | средний | TO-BE | 5 |
+| Trivy | 0.69.3 (CI) | 0.77.0 (тег, VERIFY) | последняя стабильная | GitHub releases | Apache-2.0 | **PROPOSED** | по E0 | низкий | TO-BE | 1 |
+| Keycloak | — | 26.8.4 (тег, VERIFY) | последняя стабильная | keycloak.org | Apache-2.0 | **PROPOSED (E0)** | по E0 | средний | TO-BE | 5 |
+| AWX / Semaphore | — | 24.6.1 / 2.20.26 (теги, VERIFY) | выбор в E0 | GitHub releases | Apache-2.0 / MIT | **PROPOSED (E0)** | по E0 | высокий (K8s для AWX) | TO-BE | 5 |
+| LiteLLM | — | стабильная (RC `v1.116.0-rc.1` запрещён) | последняя стабильная | GitHub releases | MIT | **PROPOSED (E0)** | по E0 | средний | TO-BE | 5 |
+| Ollama / Presidio | — | 0.40.26 / 0.95 (теги, VERIFY) | последние стабильные | GitHub releases | MIT | **PROPOSED (E0)** | по E0 | низкий | TO-BE | 5 |
+| LangGraph | — | E0 (PyPI) | последняя стабильная | PyPI | MIT | **PROPOSED (E0)** | по E0 | средний | TO-BE | 5 |
+| MinIO / S3-провайдер | — | E0 | минимум AGPL `REVIEW` | официальный канал | **AGPL-3.0** | **PROPOSED (E0)** | по E0 | средний (лицензия) | TO-BE | 4 |
+| step-ca / OpenBao | — | E0 | последние стабильные | официальные каналы | Apache-2.0 / MPL-2.0 | **PROPOSED (E0)** | по E0 | средний | TO-BE | 4 |
+| VictoriaMetrics / OTel Collector / Loki | — | E0 | последние стабильные | официальные каналы | Apache-2.0 / AGPL | **PROPOSED (E0)** | по E0 | низкий | TO-BE | 4 |
+| Bootstrap / Alpine.js / иконки | 5.3.0 / 3.x / FontAwesome 6.4.0 (CDN) | E0 (npm) | последние стабильные, **локальные ассеты** | npm | MIT | **PROPOSED** | по E0 | средний (CDN/offline) | TO-BE | 6 |
+| MkDocs | — | E0 | последняя стабильная | PyPI | BSD | **PROPOSED** | по E0 | низкий | TO-BE | 6 |
+| GitHub Actions | SHA-пиннинг | E0 (актуальные major) | последние стабильные, SHA | GitHub | MIT | **PROPOSED** | по E0 | средний | TO-BE | 2 |
+| Runner images | `ubuntu-24.04`, `windows-2022` | E0 (актуальные) | актуальные hosted images | GitHub | — | **PROPOSED** | — | низкий | TO-BE | 2 |
+| Syft / OSV-Scanner | — | E0 | последние стабильные | GitHub releases | Apache-2.0 | **PROPOSED** | — | низкий | TO-BE | 1 |
+| ОС и архитектуры | Windows 10/11, Server 2019/2022; Linux; amd64/arm64 | E0 (жизненный цикл) | поддерживаемые ОС и обе архитектуры | официальные lifecycle-каналы | — | **PROPOSED (E0)** | — | средний | TO-BE | 6 |
 
 ## 2. Правила
 
-1. Одна поддерживаемая мажорная версия продукта на релиз UnifiedOps.
-2. `capability probe` при подключении и периодически; несовместимость — отказ от операций с понятной ошибкой.
-3. Контрактные тесты выполняются против закреплённой версии в CI.
-4. При смене версии зависимости: проверка лицензии + probe + контрактные тесты + отдельный PR.
-5. Прямые обращения к внутренним таблицам продуктов запрещены (кроме собственного backup-процесса продукта).
-6. Все записи `PROPOSED (E0)` не являются основанием для проектных решений до подтверждения.
+1. Последняя официальная стабильная версия предпочтительна; «последний тег GitHub» стабильность не подтверждает.
+2. Одна поддерживаемая мажорная версия продукта на релиз UnifiedOps.
+3. `capability probe` при подключении и периодически; несовместимость — понятная ошибка, не «тихая» деградация.
+4. Контрактные тесты выполняются против закреплённой версии в CI.
+5. При смене версии зависимости: проверка лицензии + probe + контрактные тесты + отдельный PR с планом отката.
+6. Прямые обращения к внутренним таблицам продуктов запрещены (кроме собственного backup-процесса продукта).
+7. Все записи `PROPOSED` не являются основанием для проектных решений до подтверждения в E0.
 
 ## 3. Что проверяется в E0
 
-- Возможность совместного использования PostgreSQL (Zabbix, Keycloak, LiteLLM, AWX) с изоляцией ролей и баз.
-- Возможность совместного использования MariaDB (GLPI).
-- Совместимость Valkey/Redis (AWX).
-- OIDC-совместимость GLPI/Zabbix/Wazuh Dashboard.
-- S3-совместимость Restic/Kopia с выбранным объектным хранилищем.
-- Фактическое потребление ресурсов общим стеком (10 и 100 устройств).
+Фактические последние стабильные версии и совместимость по каждому компоненту; отдельно — совместное использование
+PostgreSQL (Core/Keycloak/LiteLLM/AWX), MariaDB (GLPI), Valkey (AWX), OIDC (GLPI/Zabbix/Wazuh Dashboard), S3
+(Restic/Kopia), а также потребление ресурсов общим стеком на 10 и 100 устройствах.
