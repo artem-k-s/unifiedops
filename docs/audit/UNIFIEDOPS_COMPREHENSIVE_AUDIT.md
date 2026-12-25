@@ -1016,3 +1016,16 @@ EXC-F02 MEDIUM: fingerprint excludes severity/fixed version (L22–24); exceptio
 EXC-F03 MEDIUM PARTIALLY VERIFIED: DB L111–139 requires future expiry but no maximum duration or reason validation here; handler policy not yet read. Admin-only role may be intentional but needs organization-scoped delegated risk acceptance and optional independent approval for critical findings.
 EXC-F04 MEDIUM: legacy audit writes L141–147/180–186; migration to immutable audit contract required. Expiry evaluated at query time; notification/review workflow not verified.
 No tests, changes or automation review. Next SBOM/fixes and handler policy.
+
+
+## 39. SBOM and remediation candidates
+Baseline 9a83b5ebb2ab4b84a53aee04cc5a9e28e8a3c63c. Complete reads control-plane-go/internal/security/trivy_sbom.go L1–193, database/trivy_sbom.go L1–80, database/trivy_fixes.go L1–91 (364 numbered lines).
+SBOM-F01 VERIFIED positive: CycloneDX container 1.4–1.7 accepted L63–65; nested component traversal capped 20000 L72–83; normalized PURL, text bounds, dedup and sorted output L87–105,140–191; immutable image identity L109–128. DB reuses scoped digest match and atomic legacy audit L28–50.
+SBOM-F02 MEDIUM VERIFIED: normalization discards dependency edges, hashes, unsupported component types, invalid fields, most PURL qualifiers/subpaths and licenses beyond32. This is a normalized software inventory, not lossless SBOM or license compliance evidence. Retain original authenticated document or hash/reference, explicit omission/coverage metadata, dependency graph where needed.
+SBOM-F03 HIGH integrity review: empty normalized components accepted; matching digest is not authenticated SBOM provenance. Require trusted generation evidence before compliance assertions. DB L32–35 unconditional overwrite permits older documents replacing newer; enforce freshness and history.
+SBOM-F04 MEDIUM: DB L69–76 returns full components JSON; test maximum payload/concurrency, paginate normalized catalog. Legacy audit migration remains required.
+FIX-F01 VERIFIED positive: fixes L31–40 tenant/org scope; L47 excludes active image exceptions; L49–55 requires matching host package fingerprint; L67–85 groups distinct CVEs by asset/package/version and orders severity with pagination25.
+FIX-F02 HIGH safety requirement: fixed_version is report text, not verified available or compatible update; multiple version alternatives/ranges possible. No execution in this function. Do not feed directly into package commands. Require ecosystem-aware version resolution, trusted repository, dependency simulation, approval, maintenance, recovery and post-update scan.
+FIX-F03 MEDIUM VERIFIED: no explicit scan age/provenance filter in visible query; host fingerprint equality does not prove freshness. Include stale/unknown flags and prevent unverified automatic remediation.
+FIX-F04 MEDIUM: materialized visible/grouped sets and per-host package aggregation before pagination can be costly; benchmark 1000 endpoints, indexes/EXPLAIN, bounded queries.
+PROPOSED existing issues45/46/24/30: separate advisory candidates from executable typed patch plans; Windows and Linux platform adapters, Docker rebuild/redeploy not in-container patch, staged rollout and failure stop. No tests or implementation. Automation excluded.
