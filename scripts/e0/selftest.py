@@ -34,8 +34,8 @@ class RegistryTests(unittest.TestCase):
             self.assertIn("runner_minutes_limit", meta)
             budget += int(meta["runner_minutes_limit"])
             self.assertTrue((meta_path.parent / "check.sh").exists())
-        # Approved E0 budget is 280 runner minutes (hard limit 300).
-        self.assertEqual(budget, 280)
+        # Approved E0 budget: 280 runner minutes; B-06 raised to 8 min by owner decision -> 283 (hard limit 300).
+        self.assertEqual(budget, 283)
 
     def test_selector_all_and_subset(self):
         out = subprocess.check_output(

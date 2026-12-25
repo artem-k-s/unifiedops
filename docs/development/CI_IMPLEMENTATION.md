@@ -214,3 +214,21 @@ python3 .github/scripts/ci/evidence.py validate --dir evidence --require docs --
   запрещено без отдельного решения и теста.
 - `ARCH19_FORCE_FULL=true` — аварийный обход классификации (запускает все уровни), а не пропуск проверок.
 - Изменение workflows enforcement-а возможно только через PR с зелёным Quality Gate.
+
+## 10. Публичный репозиторий: правила безопасности CI
+
+Репозиторий переведён в **public**. Это меняет модель угроз CI:
+
+- Внешние pull request из форков **не получают секреты** и привилегированные токены; в проекте они и не используются —
+  workflows работают с `permissions: contents: read` (+ `actions: read` для артефактов).
+- Для `pull_request` GitHub использует workflow-файлы **из базовой ветки** (для форков — из main), поэтому внешний PR
+  не может подменить классификатор, evidence-проверку или Quality Gate: изменения enforcement-файлов проверяются
+  отдельным PR и требуют зелёного gate.
+- `pull_request_target` не используется: код PR не исполняется с правами записи.
+- Секреты, токены, клиентские данные и чувствительные логи в репозиторий не попадают (secret-scan в `security` и в
+  `docs-gate`); артефакты — с digest и provenance.
+- Локальные/self-hosted runners не используются; нативные прогоны не запускаются.
+- Инкрементальный CI, переиспользование артефактов и лимит бюджета E0 сохраняются независимо от бесплатных
+  GitHub-hosted runners: экономия — не причина ослаблять проверки.
+
+Required check `Quality Gate` включён в branch protection (strict, linear history, запрет force-push и удаления main).
