@@ -14,24 +14,25 @@
 |---|---|---|---|---|---|---|
 | UnifiedOps Core (Go) | dev / 0.2.x | PostgreSQL 15.20 → 17.x | клиент OIDC | нет | Apache-2.0 | **VERIFIED** (собственный продукт) |
 | MeshCentral | 1.3.3 | SQLite (по умолчанию) / NeDB / Mongo / AceBase | есть (OIDC) | нет | Apache-2.0 | общий PG **N/A**; DB-файл на продукт — **PROPOSED (E0)** |
-| Zabbix | 7.x | PostgreSQL / MySQL | SAML/OIDC | нет | AGPL-3.0 | общий PG — **PROPOSED (E0)** |
-| GLPI | 10.x/11.x | **только MySQL/MariaDB** | плагин OIDC | нет | GPLv3 | общий MariaDB — **PROPOSED (E0)** |
-| Keycloak | 26.x | PostgreSQL / MySQL / MariaDB | — (IdP) | нет | Apache-2.0 | общий PG — **PROPOSED (E0)** |
+| Zabbix | **8.0.1** (latest tag, 2026-12-25) | PostgreSQL / MySQL | SAML/OIDC | нет | AGPL-3.0 | общий PG — **PROPOSED (E0)** |
+| GLPI | **12.0.3** (latest tag, 2026-12-25) | **только MySQL/MariaDB** | плагин OIDC | нет | GPLv3 | общий MariaDB — **PROPOSED (E0)** |
+| Keycloak | **26.8.4** (latest tag, 2026-12-25) | PostgreSQL / MySQL / MariaDB | — (IdP) | нет | Apache-2.0 | общий PG — **PROPOSED (E0)** |
 | Wazuh | 4.x | собственный indexer (OpenSearch) | SAML/OIDC (dashboard) | нет | GPLv2 (+AGPL engine v5) | общий PG **N/A** |
 | Trivy | 0.77.x | нет | — | нет | Apache-2.0 | **VERIFIED** (CLI) |
 | Restic | 0.1x | объектное хранилище (S3) | — | нет | BSD-2 | S3-совместимость — **PROPOSED (E0)** |
 | Kopia | 0.1x | объектное хранилище (S3) | — | нет | Apache-2.0 | S3 — **PROPOSED (E0)** |
-| LiteLLM | актуальная стабильная | PostgreSQL | — | нет | MIT | общий PG — **PROPOSED (E0)** |
-| AWX | актуальная стабильная | PostgreSQL + Redis | OIDC/SAML | нет (Compose/operator) | Apache-2.0 | общий PG/Redis — **PROPOSED (E0)** |
-| Semaphore UI | актуальная стабильная | PostgreSQL/MySQL/Bolt | нет | нет | MIT | общий PG — **PROPOSED (E0)** |
+| LiteLLM | последний **стабильный** (тег `v1.116.0-rc.1` — RC, не использовать) | PostgreSQL | — | нет | MIT | общий PG — **PROPOSED (E0)** |
+| AWX | **24.6.1** (latest tag, 2026-12-25) | PostgreSQL + Redis | OIDC/SAML | нет (Compose/operator) | Apache-2.0 | общий PG/Redis — **PROPOSED (E0)** |
+| Semaphore UI | **v2.20.26** (latest tag, 2026-12-25) | PostgreSQL/MySQL/Bolt | нет | нет | MIT | общий PG — **PROPOSED (E0)** |
 | VictoriaMetrics | актуальная стабильная | собственное хранилище | — | нет | Apache-2.0 | **PROPOSED (E0)** |
 | OTel Collector | актуальная стабильная | нет | — | нет | Apache-2.0 | OTLP — **PROPOSED (E0)** |
 | Loki (опц.) | актуальная стабильная | собственное | — | нет | AGPL-3.0 | **PROPOSED (E0)** |
 | OpenBao | актуальная стабильная | Raft/файлы (PG — проверить) | OIDC | нет | MPL-2.0 | PG-бэкенд — **UNCONFIRMED** |
 | step-ca | актуальная стабильная | SQLite/БД | — | нет | Apache-2.0 | **PROPOSED (E0)** |
-| MinIO | актуальная стабильная | собственное | — | нет | **AGPL-3.0** | S3 API — **REVIEW** (`LICENSE_POLICY.md`) |
+| MinIO | date-based releases (`release-…`), semver отсутствует | собственное | — | нет | **AGPL-3.0** | S3 API — **REVIEW** (`LICENSE_POLICY.md`) |
 | MkDocs | актуальная стабильная | нет (git) | — | нет | BSD | **VERIFIED** |
-| LangGraph (runtime) | актуальная стабильная | — | — | нет | MIT | **PROPOSED (E0)** |
+| LangGraph (runtime) | **VERIFY**: теги GitHub устарели, версия определяется по PyPI в E0 | — | — | нет | MIT | **PROPOSED (E0)** |
+| Ollama / Presidio (ИИ) | **v0.40.26** / **v0.95** (latest tag, 2026-12-25) | — | — | нет | MIT | **PROPOSED (E0)** |
 | Temporal (опц.) | актуальная стабильная | PostgreSQL | — | нет | MIT | **PROPOSED (E0)** |
 
 Версии фиксируются по официальным источникам на дату E0; в поставке используются digest-пины, `latest` запрещён.
