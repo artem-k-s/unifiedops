@@ -112,6 +112,23 @@ elif mode == "master":
 elif mode == "admin":
     base, token, path = sys.argv[2], sys.argv[3], sys.argv[4]
     result = get_json(base + path, token)
+elif mode == "adminpost":
+    base, token, path, body_path = sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5]
+    with open(body_path, "r", encoding="utf-8") as handle:
+        payload = handle.read().encode()
+    request = urllib.request.Request(
+        base + path,
+        data=payload,
+        headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:
+            result = {"status": response.status, "body": _decode(response.read().decode())}
+    except urllib.error.HTTPError as exc:
+        result = {"status": exc.code, "body": _decode(exc.read().decode())}
+    except Exception as exc:
+        result = {"status": 0, "body": {"error": str(exc)}}
 elif mode == "claims":
     token = sys.argv[2]
     payload = token.split(".")[1]
@@ -237,18 +254,44 @@ grep -qiE 'not fully set up|invalid_grant|invalid credentials' <<<"$(printf '%s'
 ok "password-only login is refused until the second factor is configured (status ${STATUS})"
 
 step "registering a TOTP credential and completing an MFA login"
-container_file /tmp/otp.json <<JSON
+# Keycloak's admin API has no create-credential endpoint, so the second factor is
+# seeded through a realm partial import - the supported configuration path. The
+# user is recreated so the import takes the new-user path and definitely imports
+# both credentials.
+kc delete "users/${USER_ID}" -r org-a >"$ROOT/deluser.log" 2>&1 \
+  || fail "cannot recreate the test user for the second factor seed: $(tail -n 3 "$ROOT/deluser.log")"
+cat >"$ROOT/import.json" <<JSON
 {
-  "type": "otp",
-  "userLabel": "e0-totp",
-  "secretData": "{\"value\":\"${TOTP_SECRET}\",\"device\":\"e0\"}",
-  "credentialData": "{\"subType\":\"totp\",\"digits\":6,\"period\":30,\"algorithm\":\"HmacSHA1\"}"
+  "ifResourceExists": "OVERWRITE",
+  "users": [
+    {
+      "username": "alice",
+      "enabled": true,
+      "email": "alice@e0.test",
+      "emailVerified": true,
+      "firstName": "Alice",
+      "lastName": "E0",
+      "requiredActions": [],
+      "credentials": [
+        {"type": "password", "value": "${USER_PW}", "temporary": false},
+        {"type": "otp", "secretData": "{\"value\":\"${TOTP_SECRET}\",\"device\":\"e0\"}", "credentialData": "{\"subType\":\"totp\",\"digits\":6,\"period\":30,\"algorithm\":\"HmacSHA1\"}"}
+      ]
+    }
+  ]
 }
 JSON
-kc create "users/${USER_ID}/credentials" -r org-a -f /tmp/otp.json >"$ROOT/otp.log" 2>&1 \
-  || fail "cannot register the TOTP credential: $(tail -n 3 "$ROOT/otp.log")"
-kc update "users/${USER_ID}" -r org-a -s 'requiredActions=[]' >"$ROOT/ra2.log" 2>&1 \
-  || fail "cannot clear the required action after TOTP registration: $(tail -n 3 "$ROOT/ra2.log")"
+R="$(python3 "$ROOT/oidc.py" master "$BASE" admin "$ADMIN_PW")"
+[ "$(printf '%s' "$R" | jq -r '.status')" = "200" ] || fail "cannot obtain an admin token to seed the second factor: $(printf '%s' "$R" | jq -c '.body')"
+IMPORT_TOKEN="$(printf '%s' "$R" | jq -r '.body.access_token')"
+R="$(python3 "$ROOT/oidc.py" adminpost "$BASE" "$IMPORT_TOKEN" /admin/realms/org-a/partialImport "$ROOT/import.json")"
+STATUS="$(printf '%s' "$R" | jq -r '.status')"
+case "$STATUS" in
+  200|201|204) ;;
+  *) fail "cannot seed the TOTP credential through a realm import: $(printf '%s' "$R" | jq -c '.body')" ;;
+esac
+USER_ID="$(kc get users -r org-a -q username=alice --fields id --format csv --noquotes 2>/dev/null | tr -d '\r' | head -n 1)"
+[ -n "$USER_ID" ] || fail "the imported test user is missing from the realm"
+ok "TOTP credential seeded through a realm-configuration import (status ${STATUS})"
 
 TOTP="$(python3 "$ROOT/oidc.py" totp "$TOTP_SECRET")"
 R="$(python3 "$ROOT/oidc.py" token "$BASE" org-a e0-app "$CLIENT_SECRET" alice "$USER_PW" "$TOTP")"

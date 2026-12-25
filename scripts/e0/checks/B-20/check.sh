@@ -34,7 +34,7 @@ docker run -d --name "$LS" -p "${PORT}:4566" \
   "$IMG" >/dev/null 2>&1 || fail "cannot start the S3 stand"
 
 READY=0
-for i in $(seq 1 90); do
+for i in $(seq 1 150); do
   if curl -sf --max-time 3 "http://127.0.0.1:${PORT}/_localstack/health" 2>/dev/null | grep -q '"s3"'; then
     READY=1
     break
@@ -42,7 +42,13 @@ for i in $(seq 1 90); do
   sleep 2
 done
 if [ "$READY" != 1 ]; then
-  docker logs --tail 40 "$LS" >&2 2>&1 || true
+  step "the stand did not report readiness; collecting diagnostics"
+  docker inspect --format 'B-20: container state: {{.State.Status}} exit={{.State.ExitCode}} error={{.State.Error}}' "$LS" 2>&1 || true
+  docker port "$LS" 2>&1 || true
+  docker ps -a --filter "name=${LS}" 2>&1 || true
+  printf 'B-20: health probe http code: '
+  curl -s -o /dev/null -w '%{http_code}\n' --max-time 5 "http://127.0.0.1:${PORT}/_localstack/health" 2>&1 || true
+  docker logs --tail 80 "$LS" 2>&1 || true
   fail "the S3 stand did not become ready"
 fi
 ok "S3 stand is ready on 127.0.0.1:${PORT}"
