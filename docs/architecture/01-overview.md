@@ -41,6 +41,12 @@ UnifiedOps — модульная интеграционная и управля
    стабильность не подтверждает; превью-теги и `latest` запрещены в поставке (`docs/LATEST_STABLE_POLICY.md`,
    реестр — `docs/COMPATIBILITY_MATRIX.md`).
 
+10. **Утверждённый baseline 2026-12** — вариант E (тонкое ядро + готовые компоненты + декларативная упаковка):
+    существующее Go-ядро сохраняется; очередь и периодические задания — River на PostgreSQL (без отдельного брокера);
+    обязательный integration engine на V1 не вводится; жизненный цикл — Compose + Ansible; GLPI — Service Desk/ITAM,
+    NetBox — сеть/IPAM/DCIM; UI улучшается постепенно без смены фреймворка. Решения и обязательные уточнения —
+    [../ARCHITECTURE_BASELINE.md](../ARCHITECTURE_BASELINE.md), ADR-0016.
+
 ## 4. Потоки
 
 ```

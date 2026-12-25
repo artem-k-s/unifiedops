@@ -124,3 +124,17 @@ Apache License 2.0 — см. [LICENSE](LICENSE)
 ---
 
 **⭐ Star this repo if you find it useful!**
+
+## Утверждённый архитектурный baseline (2026-12)
+
+Архитектурное направление утверждено владельцем: вариант E — тонкое ядро + готовые Open Source компоненты.
+Существующее Go-ядро сохраняется; очередь и периодические задания — River на PostgreSQL; обязательный integration
+engine на V1 не вводится; жизненный цикл — Docker Compose + Ansible; GLPI — Service Desk/ITAM, NetBox — сеть/IPAM/DCIM;
+идентичность — Keycloak/OIDC с MFA; ИИ — LiteLLM с локальными и внешними моделями (v1 — read-only).
+
+- [Архитектурный baseline и утверждённые решения](docs/ARCHITECTURE_BASELINE.md)
+- [ADR-0016](memory-bank/decisions/ADR-0016-architecture-baseline.md)
+- [План E0](docs/E0_PLAN.md) · [План актуализации доски](docs/PROJECT_BOARD_PLAN.md)
+- [Доказательная база анализа переиспользования](docs/analysis/reuse-2026-12/)
+
+Шесть подтверждённых дефектов безопасности остаются OPEN: [SECURITY_BLOCKERS.md](docs/SECURITY_BLOCKERS.md).

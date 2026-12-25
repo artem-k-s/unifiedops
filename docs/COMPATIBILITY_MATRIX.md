@@ -44,6 +44,17 @@
 | Syft / OSV-Scanner | — | E0 | последние стабильные | GitHub releases | Apache-2.0 | **PROPOSED** | — | низкий | TO-BE | 1 |
 | ОС и архитектуры | Windows 10/11, Server 2019/2022; Linux; amd64/arm64 | E0 (жизненный цикл) | поддерживаемые ОС и обе архитектуры | официальные lifecycle-каналы | — | **PROPOSED (E0)** | — | средний | TO-BE | 6 |
 
+| **River** (очередь на PostgreSQL) | — | E0 (GitHub releases) | последняя стабильная | GitHub releases | MPL-2.0 | **PROPOSED (E0)** | по E0 | низкий | TO-BE (ADR-0016) | 3 |
+| Goose (мигратор) | свои скрипты | E0 | последняя стабильная | GitHub releases | MIT | **PROPOSED** | по E0 | низкий | TO-BE (постепенно) | 3 |
+| Casbin (RBAC) | свои проверки | E0 | последняя стабильная | GitHub releases | Apache-2.0 | **PROPOSED** | по E0 | средний | CONDITIONAL: только при доказанной выгоде | 3 |
+| sqlc / oapi-codegen | вручную | E0 | последние стабильные | GitHub releases | MIT / Apache-2.0 | **PROPOSED** | по E0 | низкий | TO-BE (постепенно) | 3 |
+| Caddy (edge) | нет | E0 | последняя стабильная | GitHub releases | Apache-2.0 | **PROPOSED** | по E0 | низкий | опциональный модуль | 4 |
+| HTMX / ECharts | CDN-ассеты | E0 (npm) | последние стабильные, локально | npm | 0BSD / Apache-2.0 | **PROPOSED** | по E0 | низкий | TO-BE (локальные ассеты) | 6 |
+| Gotenberg (PDF) | нет | E0 | последняя стабильная | GitHub releases | MIT | **PROPOSED** | по E0 | низкий | опциональный модуль | 6 |
+| CUE | нет | E0 | последняя стабильная | cuelang.org | Apache-2.0 | **PROPOSED** | — | средний | **CANDIDATE (O-01)**, не обязателен | 3 |
+| Kestra | нет | E0 | последняя стабильная | GitHub releases | Apache-2.0 (ядро; EE отдельно) | **PROPOSED** | по E0 | средний | **DEFER**: кандидат фазы 2, не зависимость V1 | — |
+| NetBox | нет | E0 | последняя стабильная | GitHub releases | Apache-2.0 | **PROPOSED (E0)** | по E0 | низкий | TO-BE: сеть/IPAM/DCIM, read-only | 5 |
+
 ## 2. Правила
 
 1. Последняя официальная стабильная версия предпочтительна; «последний тег GitHub» стабильность не подтверждает.

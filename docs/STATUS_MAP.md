@@ -25,10 +25,13 @@
 | [ROADMAP_V2.md](ROADMAP_V2.md) | этапы M0–M3, модель трудозатрат, критерии допуска |
 | [BACKLOG_RECONCILIATION.md](BACKLOG_RECONCILIATION.md) | классификация backlog относительно архитектуры (не изменяет Issues/Projects) |
 | [architecture/04-security.md](architecture/04-security.md) | модель безопасности (TO-BE блок + исторический AS-IS) |
-| [memory-bank/decisions/ADR-0009…0015](../memory-bank/decisions/) | провайдеры, реестр активов, OIDC, ИИ, документация, dogfooding, SIS |
+| [memory-bank/decisions/ADR-0009…0016](../memory-bank/decisions/) | провайдеры, реестр активов, OIDC, ИИ, документация, dogfooding, SIS |
 
 | [LATEST_STABLE_POLICY.md](LATEST_STABLE_POLICY.md) | Latest Stable First: правила, область, статусы, автоматизация, порядок обновлений |
-
+| [ARCHITECTURE_BASELINE.md](ARCHITECTURE_BASELINE.md) | утверждённый baseline 2026-12: решения D-01…D-20, уточнения, открытые вопросы, гейты |
+| [E0_PLAN.md](E0_PLAN.md) | план практического подтверждения: гипотезы, PASS/FAIL, бюджет, артефакты |
+| [PROJECT_BOARD_PLAN.md](PROJECT_BOARD_PLAN.md) | план актуализации доски (не применяется без разрешения) |
+| [analysis/reuse-2026-12/](analysis/reuse-2026-12/) | доказательная база анализа переиспользования (исследование, не решение) |
 ## 2. Смешанные (исторический текст + TO-BE)
 
 | Документ | Что добавлено |

@@ -47,8 +47,20 @@
 | **Open WebUI** | BSD-3 + branding clause | P с условием | REVIEW | REVIEW | REVIEW |
 | OpenFrame, Tactical RMM | custom / не-OSI | NC | BLOCK (встраивание) | BLOCK | BLOCK |
 | Terraform | BUSL | NC | BLOCK | BLOCK | BLOCK (использовать OpenTofu) |
+| River (очередь) | MPL-2.0 | P | ALLOW | ALLOW | ALLOW |
+| Caddy, Casbin, CUE, step-ca, oapi-codegen | Apache-2.0 | P | ALLOW | ALLOW | ALLOW |
+| Goose, sqlc, Gotenberg, LiteLLM | MIT | P | ALLOW | ALLOW | ALLOW |
+| HTMX | 0BSD | P | ALLOW | ALLOW | ALLOW |
+| MkDocs, Syft (уточняется по версии) | BSD/Apache | P | ALLOW | ALLOW | ALLOW |
+| OpenBao | MPL-2.0 | P | ALLOW | ALLOW | ALLOW (изменения файлов раскрывать) |
+| Ansible | GPL-3.0 | C | ALLOW | ALLOW* | REVIEW* (отдельный процесс/CLI, без линковки) |
+| **Directus** | **MSCL-1.0-GPL** (source-available, запрет Competing Use) | SA | **BLOCK** | **BLOCK** | **BLOCK** |
 
 `ALLOW*` — с выполнением обязанностей из §2.
+
+Copyleft-компонент не исключается только из-за лицензии: сначала оценивается конкретный способ интеграции и
+распространения (Connect / Managed Install / All-in-One) и реальные обязанности. Исключение оформляется отдельным
+решением со ссылкой на основание.
 
 ## 4. Объектное хранилище (отдельное требование)
 
