@@ -107,7 +107,7 @@ asem() {
 }
 
 say "creating project, key, repository, inventory, environment and template"
-asem POST "/project" '{"name":"E0 B-09"}'
+asem POST "/projects" '{"name":"E0 B-09"}'
 [ "$CODE" = "200" ] || [ "$CODE" = "201" ] || fail "project create: HTTP ${CODE} ${BODY}"
 PID=$(printf '%s' "$BODY" | jq -r '.id // empty')
 [ -n "$PID" ] || fail "project create returned no id: ${BODY}"

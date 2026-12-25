@@ -7,5 +7,6 @@
 
                    ],
     "pass_criteria":  "По критериям docs/E0_PLAN.md для этой проверки",
-    "implementation_status":  "pending_no_ai_integration"
+    "implementation_status":  "pending_no_ai_integration",
+    "blocked_reason":  "Нет AI-интеграции (шлюз LiteLLM, LLM-клиент, цитаты источников, лимит бюджета, аудит вызовов); в репозитории только намерение в документации."
 }

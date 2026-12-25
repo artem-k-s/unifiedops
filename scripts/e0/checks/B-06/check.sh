@@ -18,7 +18,7 @@ BASE="http://127.0.0.1:8000"
 DB_PASS="e0b06-db-pass"
 ADMIN_PASS="e0b06-admin-pass"
 SECRET="0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-PEPPER="e0-b06-api-pepper-0123456789abcdefghijklmnop"
+PEPPER="0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 mkdir -p e0-evidence
 REPORT="e0-evidence/${ID}-report.md"
 : > "$REPORT"

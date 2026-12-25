@@ -91,10 +91,16 @@ rpc_err() {
   printf '%s' "$1" | jq -r 'if .error then ((.error.message // "error") + " " + ((.error.data // "") | tostring)) else empty end' 2>/dev/null
 }
 
+rpc_public() {
+  local method="$1"
+  curl -sS --max-time 10 -X POST "$API" -H 'Content-Type: application/json' \
+    -d "{\"jsonrpc\":\"2.0\",\"method\":\"${method}\",\"params\":{},\"id\":1}"
+}
+
 say "waiting for the Zabbix JSON-RPC API (up to 240 s)"
 VER=""
 for _ in $(seq 1 80); do
-  body=$(rpc apiinfo.version '{}' || true)
+  body=$(rpc_public apiinfo.version || true)
   VER=$(printf '%s' "$body" | jq -r '.result // empty' 2>/dev/null || true)
   [ -n "$VER" ] && break
   sleep 3
@@ -254,7 +260,7 @@ last_body=""
 after=""
 for i in $(seq 1 60); do
   state=$(docker inspect -f '{{.State.Status}}' "$ZW" 2>/dev/null || true)
-  body=$(rpc apiinfo.version '{}' || true)
+  body=$(rpc_public apiinfo.version || true)
   after=$(printf '%s' "$body" | jq -r '.result // empty' 2>/dev/null || true)
   if [ -n "$after" ]; then rec=1; break; fi
   last_body="$body"

@@ -7,5 +7,6 @@
 
                    ],
     "pass_criteria":  "По критериям docs/E0_PLAN.md для этой проверки",
-    "implementation_status":  "pending_no_openapi_spec"
+    "implementation_status":  "pending_no_openapi_spec",
+    "blocked_reason":  "В репозитории нет machine-readable OpenAPI-спеки и генератора клиента: REST API описан только прозой (docs/api/control-plane-rest-api.md), есть только protobuf/gRPC-генератор (generate-proto.sh)."
 }
