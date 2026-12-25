@@ -113,10 +113,26 @@ dbq "DELETE FROM glpi_apiclients WHERE name='e0-b05'" || true
 dbq "INSERT INTO glpi_apiclients (name,app_token,is_active,date_creation,date_mod) VALUES ('e0-b05','${APP_TOKEN}',1,NOW(),NOW())" \
   || dbq "INSERT INTO glpi_apiclients (name,app_token) VALUES ('e0-b05','${APP_TOKEN}')" \
   || fail "cannot provision an application token in glpi_apiclients"
-dbq "UPDATE glpi_apiclients SET is_active=1 WHERE app_token='${APP_TOKEN}'" || true
+dbq "UPDATE glpi_apiclients SET is_active=1, app_token='${APP_TOKEN}' WHERE name='e0-b05'" || true
+
+# GLPI 10 stores application tokens encrypted with GLPIKey (src/Api/API.php decrypts the
+# stored value before comparing it with the App-Token header). Encrypt the token with
+# GLPI's own key so that the provisioned client is usable.
+ENC_TOKEN=$(docker exec "$GLPI" php -r 'define("GLPI_ROOT", "/var/www/glpi"); require GLPI_ROOT."/inc/based_config.php"; echo (new GLPIKey())->encrypt($argv[1]);' "$APP_TOKEN" 2>/dev/null | tr -d '\r\n')
+if [ -n "$ENC_TOKEN" ]; then
+  dbq "UPDATE glpi_apiclients SET app_token='${ENC_TOKEN}', is_active=1 WHERE name='e0-b05'" \
+    || fail "cannot store the encrypted application token"
+  rep "application token encrypted with GLPIKey and stored"
+else
+  # Fallback: GLPI maps an absent token to the empty string, so an active client with an
+  # empty token can bootstrap the API. Recorded explicitly in the report.
+  dbq "UPDATE glpi_apiclients SET app_token='', is_active=1 WHERE name='e0-b05'" || true
+  APP_TOKEN=""
+  rep "WARNING: could not encrypt the token; falling back to the empty-token client"
+fi
 enabled=$(dbq "SELECT value FROM glpi_configs WHERE name='enable_api' LIMIT 1")
 [ "$enabled" = "1" ] || fail "enable_api is not set (value=${enabled})"
-row=$(dbq "SELECT id,app_token,is_active FROM glpi_apiclients WHERE app_token='${APP_TOKEN}'" | tr '\t' ' ')
+row=$(dbq "SELECT id,name,is_active FROM glpi_apiclients WHERE name='e0-b05'" | tr '\t' ' ')
 rep "API enabled; application token row: ${row:-not found}"
 [ -n "$row" ] || fail "application token row is missing in glpi_apiclients"
 

@@ -29,7 +29,7 @@ fail() { rep "FAIL: $*"; exit 1; }
 
 cleanup() {
   docker rm -f "$NAME" >/dev/null 2>&1 || true
-  rm -rf /tmp/e0-b09-repo
+  rm -rf /tmp/e0-b09-repo /tmp/e0b09-cookies.txt /tmp/e0b09-login-body
 }
 trap cleanup EXIT
 
@@ -42,13 +42,14 @@ done
 [ "$ok" = "1" ] || fail "cannot pull the Semaphore image"
 
 say "checking the public demo playbook repository"
-PLAYBOOK="language_features/hello_world.yml"
+PLAYBOOK="language_features/register_logic.yml"
 if git clone --depth 1 --quiet https://github.com/ansible/ansible-examples.git /tmp/e0-b09-repo 2>/dev/null; then
   if [ -f "/tmp/e0-b09-repo/${PLAYBOOK}" ]; then
     rep "playbook verified in the public repository: ${PLAYBOOK}"
   else
-    say "playbook ${PLAYBOOK} not found in the clone; listing candidates"
     find /tmp/e0-b09-repo/language_features -maxdepth 1 -type f 2>/dev/null | head -10 | tee -a "$REPORT"
+    echo "FAIL: playbook ${PLAYBOOK} not found in the public repository clone" >&2
+    exit 1
   fi
 fi
 
@@ -77,25 +78,29 @@ fi
 rep "Semaphore is up (readiness probe HTTP ${code})"
 
 say "authenticating through the API"
-login=$(curl -sS --max-time 15 -X POST "${BASE}/api/auth/login" \
-  -H 'Content-Type: application/json' \
-  -d "{\"auth\":\"admin\",\"password\":\"${ADMIN_PASS}\"}" || true)
-TOKEN=$(printf '%s' "$login" | jq -r '.token // empty' 2>/dev/null || true)
-if [ -z "$TOKEN" ]; then
-  printf '%s\n' "$login" | head -c 400 | tee -a "$REPORT"
-  fail "API login failed"
+COOKIES="/tmp/e0b09-cookies.txt"
+rm -f "$COOKIES"
+login_code=$(curl -sS --max-time 20 -o /tmp/e0b09-login-body -w '%{http_code}' -c "$COOKIES" \
+  -X POST "${BASE}/api/auth/login" -H 'Content-Type: application/json' \
+  -d "{\"auth\":\"admin\",\"password\":\"${ADMIN_PASS}\",\"method\":\"password\"}" || true)
+rep "login: HTTP ${login_code}"
+if [ "$login_code" != "204" ] && [ "$login_code" != "200" ]; then
+  head -c 400 /tmp/e0b09-login-body 2>/dev/null | tee -a "$REPORT"
+  docker logs --tail 30 "$NAME" 2>&1 | tee -a "$REPORT"
+  fail "API login failed (HTTP ${login_code})"
 fi
-rep "API login: token received"
+[ -s "$COOKIES" ] || fail "login did not return a session cookie"
+rep "login: session cookie received"
 
 asem() {
   local method="$1" path="$2" body="${3:-}"
   local resp
   if [ -n "$body" ]; then
     resp=$(curl -sS --max-time 40 -w $'\n%{http_code}' -X "$method" "${BASE}/api${path}" \
-      -H "Authorization: Bearer ${TOKEN}" -H 'Content-Type: application/json' -d "$body")
+      -b "$COOKIES" -H 'Content-Type: application/json' -d "$body")
   else
     resp=$(curl -sS --max-time 40 -w $'\n%{http_code}' -X "$method" "${BASE}/api${path}" \
-      -H "Authorization: Bearer ${TOKEN}")
+      -b "$COOKIES")
   fi
   CODE="${resp##*$'\n'}"
   BODY="${resp%$'\n'*}"

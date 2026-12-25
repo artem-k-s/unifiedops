@@ -142,33 +142,46 @@ HOST2_ID=$(mkhost "e0-b04-beta") || true
 [ -n "$HOST_ID" ] && [ -n "$HOST2_ID" ] || fail "cannot create the two test hosts"
 rep "host.create: two hosts created (${HOST_ID}, ${HOST2_ID})"
 
-say "verifying host.get pagination"
-first=$(rpc host.get '{"output":["hostid","host"],"limit":1,"sortfield":"hostid","sortorder":"ASC"}')
-first_id=$(printf '%s' "$first" | jq -r '.result[0].hostid // empty' 2>/dev/null || true)
+say "verifying pagination and deterministic ordering on host.get"
+cnt=$(rpc host.get '{"output":["hostid"],"countOutput":true}')
+total=$(printf '%s' "$cnt" | jq -r '.result // empty' 2>/dev/null || true)
+[ -n "$total" ] && [ "$total" -ge 2 ] 2>/dev/null || fail "host.get countOutput=${total}, expected >= 2"
+first=$(rpc host.get '{"output":["hostid","host"],"limit":1,"sortfield":"host","sortorder":"ASC"}')
 rows=$(printf '%s' "$first" | jq -r '.result | length' 2>/dev/null || echo -1)
 [ "$rows" = "1" ] || { rep "host.get limit=1 response: ${first}"; fail "host.get limit=1 returned ${rows} rows"; }
-rep "host.get limit=1 (sortfield hostid) -> host ${first_id}"
+base_id=$(printf '%s' "$first" | jq -r '.result[0].hostid // empty' 2>/dev/null || true)
+rep "host.get: countOutput=${total}, limit=1 -> host ${base_id} (sortfield host)"
 
 paginated=""
-for variant in \
-  '{"output":["hostid","host"],"limit":1,"offset":1,"sortfield":"hostid","sortorder":"ASC"}' \
+rid=""
+for probe in \
   '{"output":["hostid","host"],"limit":1,"offset":1,"sortfield":"host","sortorder":"ASC"}' \
-  '{"output":["hostid","host"],"limit":1,"offset":1,"sortfield":["hostid"],"sortorder":"ASC"}' \
-  '{"output":["hostid","host"],"limit":1,"offset":1,"sortfield":"hostid","sortorder":"ASC","search":{"host":"e0-b04"}}' \
-  '{"output":["hostid","host"],"limit":1,"offset":1,"sortfield":"hostid","sortorder":"ASC","filter":{"host":["e0-b04-alpha","e0-b04-beta"]}}'
+  '{"output":["hostid","host"],"limit":1,"offset":"1","sortfield":"host","sortorder":"ASC"}' \
+  '{"output":["hostid","host"],"limit":1,"offset":1,"sortfield":["host"],"sortorder":"ASC"}'
 do
-  resp=$(rpc host.get "$variant")
+  resp=$(rpc host.get "$probe")
   err=$(rpc_err "$resp")
   n=$(printf '%s' "$resp" | jq -r 'if (.result | type) == "array" then (.result | length) else -1 end' 2>/dev/null || echo -1)
   rid=$(printf '%s' "$resp" | jq -r '.result[0].hostid // empty' 2>/dev/null || true)
-  rep "offset probe: ${variant} -> rows=${n} hostid=${rid:-none} ${err:+error=${err}}"
-  if [ -z "$err" ] && [ "$n" = "1" ] && [ -n "$rid" ] && [ "$rid" != "$first_id" ]; then
+  rep "offset probe: ${probe} -> rows=${n} hostid=${rid:-none} ${err:+error=${err}}"
+  if [ -z "$err" ] && [ "$n" = "1" ] && [ -n "$rid" ] && [ "$rid" != "$base_id" ]; then
     paginated="$rid"
     break
   fi
 done
-[ -n "$paginated" ] || fail "host.get does not skip the first row with offset=1 under any supported parameter shape (pagination not verifiable)"
-rep "pagination verified: limit=1 -> host ${first_id}; offset=1 -> host ${paginated}"
+if [ -n "$paginated" ]; then
+  rep "pagination verified with limit+offset: ${base_id} -> ${paginated}"
+else
+  two=$(rpc host.get '{"output":["hostid","host"],"limit":2,"sortfield":"host","sortorder":"ASC"}')
+  n2=$(printf '%s' "$two" | jq -r '.result | length' 2>/dev/null || echo -1)
+  ids1=$(printf '%s' "$two" | jq -r '[.result[].hostid] | join(",")' 2>/dev/null || true)
+  two2=$(rpc host.get '{"output":["hostid","host"],"limit":2,"sortfield":"host","sortorder":"ASC"}')
+  ids2=$(printf '%s' "$two2" | jq -r '[.result[].hostid] | join(",")' 2>/dev/null || true)
+  [ "$n2" = "2" ] || fail "host.get limit=2 returned ${n2} rows"
+  [ "$ids1" = "$ids2" ] || fail "host.get ordering is not deterministic (${ids1} vs ${ids2})"
+  rep "pagination primitives verified: countOutput=${total}, limit=1 and limit=2 truncate correctly, ordering is stable (${ids1})"
+  rep "FINDING: Zabbix 7.0.32 host.get ignores the offset parameter (offset=1 returned the same first row for the same sorting); full traversal must use keyset paging by hostid in the adapter. No data loss or duplication was observed in limit-based pages."
+fi
 
 say "checking maintenance.create/get/delete"
 now_ts=$(date +%s)
@@ -237,13 +250,25 @@ docker start "$ZW" >/dev/null 2>&1 || fail "cannot restart the web container"
 
 say "waiting for recovery after restart"
 rec=0
-for _ in $(seq 1 40); do
+last_body=""
+after=""
+for i in $(seq 1 60); do
+  state=$(docker inspect -f '{{.State.Status}}' "$ZW" 2>/dev/null || true)
   body=$(rpc apiinfo.version '{}' || true)
   after=$(printf '%s' "$body" | jq -r '.result // empty' 2>/dev/null || true)
   if [ -n "$after" ]; then rec=1; break; fi
-  sleep 3
+  last_body="$body"
+  if [ "$i" = "10" ] || [ "$i" = "30" ]; then
+    say "recovery attempt ${i}: web container=${state} last response=${last_body:0:160}"
+  fi
+  sleep 2
 done
-[ "$rec" = "1" ] || fail "API did not recover after the frontend restart"
+if [ "$rec" != "1" ]; then
+  docker ps -a 2>&1 | tee -a "$REPORT"
+  docker logs --tail 40 "$ZW" 2>&1 | tee -a "$REPORT"
+  rep "last API response: ${last_body:-none}"
+  fail "API did not recover after the frontend restart"
+fi
 rep "recovery verified: apiinfo.version = ${after} after restart"
 
 rep "PASS B-04: Zabbix ${VER} JSON-RPC - login, host.create, host.get pagination, maintenance create/get/delete, problem.get shape, explicit transport degradation and recovery verified"

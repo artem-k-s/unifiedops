@@ -17,7 +17,7 @@ NB="e0-b06-netbox"
 BASE="http://127.0.0.1:8000"
 DB_PASS="e0b06-db-pass"
 ADMIN_PASS="e0b06-admin-pass"
-SECRET="e0-b06-secret-key-0123456789abcdefghijkl"
+SECRET="0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 PEPPER="e0-b06-api-pepper-0123456789abcdefghijklmnop"
 mkdir -p e0-evidence
 REPORT="e0-evidence/${ID}-report.md"
@@ -68,7 +68,7 @@ docker run -d --name "$NB" --network host \
   -e DB_HOST=127.0.0.1 -e DB_NAME=netbox -e DB_USER=netbox -e DB_PASSWORD="$DB_PASS" \
   -e REDIS_HOST=127.0.0.1 -e REDIS_PORT=6379 -e REDIS_DATABASE=0 \
   -e REDIS_CACHE_HOST=127.0.0.1 -e REDIS_CACHE_PORT=6379 -e REDIS_CACHE_DATABASE=1 \
-  -e DB_WAIT_TIMEOUT=120 -e REDIS_WAIT_TIMEOUT=120 \
+  -e MAX_DB_WAIT_TIME=180 -e REDIS_WAIT_TIMEOUT=120 \
   -e SECRET_KEY="$SECRET" -e API_TOKEN_PEPPER_1="$PEPPER" \
   -e ALLOWED_HOSTS='*' -e SKIP_SUPERUSER=true \
   netboxcommunity/netbox:v4.7.8 >/dev/null || fail "netbox did not start"
