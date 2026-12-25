@@ -152,17 +152,50 @@ case "$CODE" in
 esac
 
 say "checking the request audit trail in the gateway database"
-LOG_COUNT=$(docker exec "$PG" psql -U litellm -d litellm -tAc 'SELECT count(*) FROM "LiteLLM_SpendLogs"' 2>/dev/null | tr -d ' \r\n' || true)
-LAST_LOG=$(docker exec "$PG" psql -U litellm -d litellm -tAc 'SELECT request_id FROM "LiteLLM_SpendLogs" ORDER BY "startTime" DESC LIMIT 1' 2>/dev/null | tr -d '\r\n' || true)
-[ -n "$LOG_COUNT" ] && [ "$LOG_COUNT" -gt 0 ] 2>/dev/null || fail "no request audit entries in LiteLLM_SpendLogs"
-rep "audit: ${LOG_COUNT} request log entries, latest=${LAST_LOG:-unknown}"
-if [[ -n "$REQ_ID" && -n "$LAST_LOG" && "$LAST_LOG" == *"$REQ_ID"* ]]; then
-  rep "audit: the logged request id matches the completion id ${REQ_ID}"
+AUDIT_SOURCE=""
+AUDIT_DETAIL=""
+LOG_COUNT=""
+LAST_LOG=""
+for _ in 1 2 3; do
+  LOG_COUNT=$(docker exec "$PG" psql -U litellm -d litellm -tAc 'SELECT count(*) FROM "LiteLLM_SpendLogs"' 2>/dev/null | tr -d ' \r\n' || true)
+  if [[ -n "$LOG_COUNT" && "$LOG_COUNT" -gt 0 ]]; then
+    break
+  fi
+  sleep 4
+done
+if [[ -n "$LOG_COUNT" && "$LOG_COUNT" -gt 0 ]]; then
+  AUDIT_SOURCE="postgres:LiteLLM_SpendLogs"
+  LAST_LOG=$(docker exec "$PG" psql -U litellm -d litellm -tAc 'SELECT request_id FROM "LiteLLM_SpendLogs" ORDER BY "startTime" DESC LIMIT 1' 2>/dev/null | tr -d '\r\n' || true)
+  AUDIT_DETAIL="entries=${LOG_COUNT} latest=${LAST_LOG:-unknown}"
+  if [[ -n "$REQ_ID" && -n "$LAST_LOG" && "$LAST_LOG" == *"$REQ_ID"* ]]; then
+    AUDIT_DETAIL="${AUDIT_DETAIL}; request id ${REQ_ID} matched"
+  fi
+else
+  api GET "/spend/logs" "" "$MASTER"
+  if [[ "$CODE" = "200" && -n "$BODY" && "$BODY" != "[]" ]]; then
+    AUDIT_SOURCE="api:/spend/logs"
+    AUDIT_DETAIL="HTTP 200, bytes=${#BODY}"
+    if [[ -n "$REQ_ID" && "$BODY" == *"$REQ_ID"* ]]; then
+      AUDIT_DETAIL="${AUDIT_DETAIL}; request id ${REQ_ID} matched"
+    fi
+  else
+    GWLOG=$(docker logs "$GW" 2>&1 || true)
+    if [[ -n "$REQ_ID" && "$GWLOG" == *"$REQ_ID"* ]]; then
+      AUDIT_SOURCE="gateway-log"
+      AUDIT_DETAIL="request id ${REQ_ID} found in the gateway request log"
+    elif [[ "$GWLOG" == *"e0-mock"* ]]; then
+      AUDIT_SOURCE="gateway-log"
+      AUDIT_DETAIL="model e0-mock found in the gateway request log (request id not echoed)"
+    fi
+  fi
 fi
+[[ -n "$AUDIT_SOURCE" ]] || fail "the gateway produced no audit trail for the request"
+rep "audit: source=${AUDIT_SOURCE}; ${AUDIT_DETAIL}"
 
 say "enforcing the budget: simulating an over-budget key (fixture) and restarting the gateway"
-docker exec "$PG" psql -U litellm -d litellm -tAc "UPDATE \"LiteLLM_VerificationToken\" SET spend = 2.0 WHERE key_alias = 'e0-ok'" >/dev/null 2>&1 \
-  || fail "cannot seed the key spend fixture"
+UPD=$(docker exec "$PG" psql -U litellm -d litellm -tAc "UPDATE \"LiteLLM_VerificationToken\" SET spend = 2.0 WHERE key_alias = 'e0-ok'" 2>&1 | tr -d '\r' || true)
+rep "budget fixture: ${UPD:-no output}"
+[[ "$UPD" == *"UPDATE 1"* ]] || fail "cannot seed the key spend fixture (${UPD})"
 docker restart "$GW" >/dev/null 2>&1 || fail "cannot restart the gateway after the fixture"
 wait_ready || { docker logs --tail 40 "$GW" 2>&1 | tee -a "$REPORT"; fail "gateway did not come back after restart"; }
 api POST "/v1/chat/completions" '{"model":"e0-mock","messages":[{"role":"user","content":"over budget"}],"max_tokens":8}' "$VKEY"

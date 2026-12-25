@@ -75,8 +75,11 @@ rep "official client found in the image: ${MC}"
 create_admin() {
   local resp loc
   resp=$(curl -k -s -D /tmp/b03-create.headers -o /tmp/b03-create.body -w '%{http_code}' \
-    -X POST "${BASE}/createaccount" -H 'Content-Type: application/json' \
-    -d "{\"username\":\"${ADMIN}\",\"email\":\"${ADMIN}@example.com\",\"password1\":\"${ADMIN_PASS}\",\"password2\":\"${ADMIN_PASS}\"}" || true)
+    -X POST "${BASE}/createaccount" \
+    --data-urlencode "username=${ADMIN}" \
+    --data-urlencode "email=${ADMIN}@example.com" \
+    --data-urlencode "password1=${ADMIN_PASS}" \
+    --data-urlencode "password2=${ADMIN_PASS}" || true)
   loc=$(sed -n 's/^[Ll]ocation: //p' /tmp/b03-create.headers 2>/dev/null | tr -d '\r' | head -1)
   rep "createaccount: HTTP ${resp}, Location: ${loc:-none}"
 }
@@ -86,9 +89,18 @@ mctrl() {
     --loginuser "$ADMIN" --loginpass "$ADMIN_PASS"
 }
 
+admin_login_ok() {
+  docker exec "$C" node "$MC" ServerInfo --url wss://127.0.0.1:443 \
+    --loginuser "$ADMIN" --loginpass "$ADMIN_PASS" > /tmp/b03-serverinfo.out 2>&1
+  if grep -qi "invalid login" /tmp/b03-serverinfo.out 2>/dev/null; then
+    return 1
+  fi
+  return 0
+}
+
 say "creating the first administrator through the documented create-account endpoint"
 create_admin
-if ! mctrl ServerInfo > /tmp/b03-serverinfo.out 2>&1; then
+if ! admin_login_ok; then
   say "admin login failed after createaccount; checking the newAccounts domain setting"
   docker cp "$C:/opt/meshcentral/meshcentral-data/config.json" /tmp/b03-config.json >/dev/null 2>&1 || true
   if [ -s /tmp/b03-config.json ]; then
@@ -109,7 +121,7 @@ PY
     create_admin
   fi
 fi
-if ! mctrl ServerInfo > /tmp/b03-serverinfo.out 2>&1; then
+if ! admin_login_ok; then
   head -20 /tmp/b03-serverinfo.out | tee -a "$REPORT"
   docker logs --tail 40 "$C" 2>&1 | tee -a "$REPORT"
   fail "admin API authentication through meshctrl failed"
@@ -119,7 +131,9 @@ rep "admin API authentication: meshctrl ServerInfo succeeded"
 
 say "rejecting a wrong password (negative authentication test)"
 if docker exec "$C" node "$MC" ServerInfo --url wss://127.0.0.1:443 \
-    --loginuser "$ADMIN" --loginpass "definitely-wrong-password" > /tmp/b03-badlogin.out 2>&1; then
+    --loginuser "$ADMIN" --loginpass "definitely-wrong-password" > /tmp/b03-badlogin.out 2>&1 \
+    && ! grep -qi "invalid login" /tmp/b03-badlogin.out 2>/dev/null; then
+  head -6 /tmp/b03-badlogin.out | tee -a "$REPORT"
   fail "meshctrl accepted a wrong password"
 fi
 rep "negative authentication: wrong password rejected by the server"

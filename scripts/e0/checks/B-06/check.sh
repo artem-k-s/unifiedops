@@ -14,7 +14,9 @@ ID="B-06"
 PG="e0-b06-pg"
 RD="e0-b06-redis"
 NB="e0-b06-netbox"
-BASE="http://127.0.0.1:8000"
+# NetBox 4.7 (netbox-docker 5.1.2) serves the API with granian on port 8080,
+# listening on the IPv6 wildcard address.
+BASE="http://[::1]:8080"
 DB_PASS="e0b06-db-pass"
 ADMIN_PASS="e0b06-admin-pass"
 SECRET="0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
