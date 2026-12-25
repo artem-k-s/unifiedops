@@ -40,7 +40,23 @@ useful version, and package the product declaratively.
 12. **Audit requires an independent protected storage contour**; a hash chain alone is not sufficient.
 13. **Security requirements are unchanged.** Six confirmed defects remain OPEN until actually fixed and verified.
 14. **Incremental CI (ARCH-19):** Build Once — Test Once — Reuse Verified Results, with deterministic impact analysis
-    and machine-readable evidence; skipped checks are never treated as passed.
+    and machine-readable evidence; skipped checks are never treated as passed. `REUSED_VERIFIED` is allowed when
+    applicability is proven and a fresh independent run is not required; `NOT_APPLICABLE` requires formal justification.
+    CI optimisation precedes mass component testing; the existing process in PR #72 (`docs/development/CI_INCREMENTAL.md`)
+    is extended, not replaced.
+15. **Repository First (ARCH-20):** the repository is the canonical source of technical knowledge, Issues are the source
+    of requirements and state, Projects route the product work. Chat history, AI memory and local directories are not
+    canonical. Every implementation links to an Issue; every PR links to an Issue; every architectural decision lands in
+    an ADR or canonical document; a new AI agent must be able to continue from the repository alone.
+16. **Independent audit archive is mandatory** (append-only + hash chain + independent protected archive; S3 Object Lock
+    is the first candidate for E0). It is not deferred until a customer asks.
+17. **Open questions decided:** CUE — deferred (Compose + Ansible and ordinary validation first); external integration
+    engine — deferred, not in V1; Benthos/Redpanda Connect — deferred; iTop — first candidate for a limited GLPI
+    replacement drill only; Prometheus/Grafana/Loki — kept for platform observability and optional integrations without
+    duplicating Zabbix; automation executor — Ansible built-ins plus Semaphore UI, AWX only when proven necessary;
+    MeshCentral and AWX capabilities and exact-version licences to be confirmed in E0.
+18. **Licensing:** out-of-process interaction is not automatically sufficient for licence compatibility; exact licence,
+    edition, version and distribution method are checked in every case.
 
 ## Consequences
 
