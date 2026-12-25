@@ -5,5 +5,6 @@
     "runner_minutes_limit": 15,
     "depends_on": [],
     "pass_criteria": "По критериям docs/E0_PLAN.md для этой проверки",
-    "implementation_status": "implemented"
+    "implementation_status": "implemented",
+    "note": "EXECUTED_PASS runs 51801737864, 51802670954 (SHA 0922f45/a24456d): LiteLLM main-stable, virtual key с model allow-list, mock-роутинг, canary-проверка утечки, 2 записи аудита в LiteLLM_SpendLogs и явный отказ по бюджету HTTP 422 (Budget has been exceeded)."
 }

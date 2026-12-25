@@ -5,5 +5,6 @@
     "runner_minutes_limit": 15,
     "depends_on": [],
     "pass_criteria": "По критериям docs/E0_PLAN.md для этой проверки",
-    "implementation_status": "implemented"
+    "implementation_status": "implemented_executed_fail",
+    "note": "EXECUTED_FAIL run 51803852029 (SHA cff2582). Проверка реализована полностью: OpenAPI 3.0.3 NetBox 4.7.8 скачивается из /api/schema/ (6.9 MB, 322 пути), автономный Go-модуль oapi-codegen генерирует клиент. Стабильный FAIL генерации: oapi-codegen v2.9.0 отклоняет документ (enum содержит null для int-параметра DcimConsolePortsListParamsSpeed), v2.7.2 падает на форматировании Go-кода (line 914: expected operand '<'). Требуется нормализация схемы (удаление null из int-enum) или другой генератор; без этого гипотеза B-02 для NetBox не подтверждается."
 }
