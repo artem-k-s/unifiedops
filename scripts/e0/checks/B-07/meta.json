@@ -7,8 +7,6 @@
 
                    ],
     "pass_criteria":  "По критериям docs/E0_PLAN.md для этой проверки",
-    "implementation_status":  "pending_prerequisites",
-    "implementation_note":  "Keycloak 26.8.4: realm-per-org, per-realm OIDC discovery and the MFA gate are verified. The MFA success path is not reachable on the stand: no admin API creates an OTP credential and a realm-imported TOTP credential is rejected by direct grant.",
-    "blocked_reason":  "Keycloak 26.8 has no admin API to create an OTP credential; a TOTP credential seeded by --import-realm is rejected by the direct-grant login (invalid_grant). Evidence: run 51794659150 (EXECUTED_FAIL at this step). Unblock: product OIDC client for an end-to-end login, or a supported OTP seeding/browser-flow path.",
-    "evidence_run":  "51794659150"
+    "implementation_status":  "implemented",
+    "implementation_note":  "Keycloak 26.8.4: realm-per-org, per-realm OIDC discovery, MFA gate, TOTP enrollment and MFA login through Keycloak's own browser flow (authorization code + PKCE-less exchange), realm isolation, break-glass admin and IdP add/remove as pure realm configuration."
 }

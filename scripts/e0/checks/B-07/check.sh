@@ -3,11 +3,14 @@
 # enforced MFA (TOTP), cross-realm login isolation, break-glass administration and an
 # identity-provider swap that is pure realm configuration.
 #
+# The MFA success path is executed through Keycloak's own browser login flow: a user
+# with the CONFIGURE_TOTP required action enrolls a TOTP credential (Keycloak
+# generates the secret), the harness computes the code, completes the login and
+# exchanges the authorization code for a token. This avoids seeding credentials
+# through import files, which does not yield a usable OTP credential.
+#
 # Contract: exit 0 = PASS, exit 2 = REQUIRED_PENDING, other = FAIL.
-# Cloud runner only (Docker). Ephemeral stand and ephemeral credentials; nothing real.
-# Residual (printed at the end): the product core has no OIDC client yet, so
-# application-side provider independence cannot be executed here; only the IdP-side
-# scenario is proven.
+# Cloud runner only (Docker). Ephemeral stand and ephemeral credentials.
 set -uo pipefail
 
 IMG="keycloak/keycloak:26.8.4"
@@ -34,13 +37,15 @@ command -v jq >/dev/null 2>&1 || fail "jq is not available in this runner"
 ADMIN_PW="$(openssl rand -hex 16)"
 CLIENT_SECRET="$(openssl rand -hex 16)"
 USER_PW="$(openssl rand -hex 16)"
-TOTP_SECRET="$(python3 -c 'import base64, os; print(base64.b32encode(os.urandom(20)).decode())')"
 
 cat >"$ROOT/oidc.py" <<'PY'
 import base64
 import hashlib
 import hmac
+import html as html_lib
+import http.cookiejar
 import json
+import re
 import struct
 import sys
 import time
@@ -59,17 +64,15 @@ def _decode(raw):
         return {"raw": raw[:400]}
 
 
-def post_form(url, form):
+def post_form(url, form, timeout=30):
     data = urllib.parse.urlencode(form).encode()
-    request = urllib.request.Request(
-        url, data=data, headers={"Content-Type": "application/x-www-form-urlencoded"}
-    )
+    request = urllib.request.Request(url, data=data, headers={"Content-Type": "application/x-www-form-urlencoded"})
     try:
-        with urllib.request.urlopen(request, timeout=30) as response:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
             return {"status": response.status, "body": _decode(response.read().decode())}
     except urllib.error.HTTPError as exc:
         return {"status": exc.code, "body": _decode(exc.read().decode())}
-    except Exception as exc:  # network problems are reported, not hidden
+    except Exception as exc:
         return {"status": 0, "body": {"error": str(exc)}}
 
 
@@ -85,13 +88,228 @@ def get_json(url, token=None):
         return {"status": 0, "body": {"error": str(exc)}}
 
 
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def fetch(opener, url, form=None, timeout=30):
+    data = urllib.parse.urlencode(form).encode() if form is not None else None
+    headers = {"Content-Type": "application/x-www-form-urlencoded"} if data is not None else {}
+    request = urllib.request.Request(url, data=data, headers=headers)
+    try:
+        with opener.open(request, timeout=timeout) as response:
+            return response.status, response.headers, response.read().decode("utf-8", "replace")
+    except urllib.error.HTTPError as exc:
+        return exc.code, exc.headers, exc.read().decode("utf-8", "replace")
+
+
+def header(headers, name):
+    for key, value in headers.items():
+        if key.lower() == name.lower():
+            return value
+    return ""
+
+
+def parse_forms(html_text):
+    forms = []
+    for match in re.finditer(r"<form\b[^>]*>.*?</form>", html_text, re.S | re.I):
+        block = match.group(0)
+        action_match = re.search(r'action="([^"]*)"', block, re.I)
+        action = html_lib.unescape(action_match.group(1)) if action_match else ""
+        fields = {}
+        for input_match in re.finditer(r"<input\b[^>]*>", block, re.I):
+            tag = input_match.group(0)
+            name_match = re.search(r'name="([^"]*)"', tag)
+            if not name_match:
+                continue
+            value_match = re.search(r'value="([^"]*)"', tag)
+            fields[html_lib.unescape(name_match.group(1))] = (
+                html_lib.unescape(value_match.group(1)) if value_match else ""
+            )
+        forms.append((action, fields))
+    return forms
+
+
+def pick_form(html_text):
+    forms = parse_forms(html_text)
+    for wanted in ("username", "totp", "otp"):
+        for action, fields in forms:
+            if wanted in fields:
+                return action, fields
+    return None, None
+
+
+def extract_secret(html_text):
+    match = re.search(r'name="totpSecret"[^>]*value="([^"]+)"', html_text, re.I)
+    if not match:
+        match = re.search(r'id="kc-totp-secret-key"[^>]*>\s*([A-Z2-7 ]+?)\s*<', html_text, re.I)
+    if not match:
+        return ""
+    return re.sub(r"\s+", "", html_lib.unescape(match.group(1)))
+
+
+def error_text(html_text):
+    for pattern in (
+        r'id="input-error[^"]*"[^>]*>\s*([^<]+)<',
+        r'id="kc-error-message"[^>]*>.*?<p[^>]*>\s*([^<]+)<',
+    ):
+        match = re.search(pattern, html_text, re.S | re.I)
+        if match:
+            return html_lib.unescape(match.group(1)).strip()[:200]
+    return ""
+
+
+def totp_code(secret, offset=0):
+    key = base64.b32decode(re.sub(r"\s+", "", secret).upper())
+    counter = int(time.time()) // 30 + offset
+    digest = hmac.new(key, struct.pack(">Q", counter), hashlib.sha1).digest()
+    start = digest[-1] & 15
+    return "%06d" % ((struct.unpack(">I", digest[start:start + 4])[0] & 0x7FFFFFFF) % 1000000)
+
+
+def jwt_claims(token):
+    payload = token.split(".")[1]
+    payload += "=" * (-len(payload) % 4)
+    return json.loads(base64.urlsafe_b64decode(payload))
+
+
+def exchange_code(base, realm, client_id, client_secret, redirect_uri, code):
+    return post_form(
+        base + "/realms/" + realm + "/protocol/openid-connect/token",
+        {
+            "grant_type": "authorization_code",
+            "client_id": client_id,
+            "client_secret": client_secret,
+            "code": code,
+            "redirect_uri": redirect_uri,
+        },
+    )
+
+
+def code_from_location(location):
+    params = urllib.parse.parse_qs(urllib.parse.urlparse(location).query)
+    codes = params.get("code") or []
+    return codes[0] if codes else ""
+
+
+def browser_login(base, realm, client_id, client_secret, redirect_uri, username, password, flow, totp_secret, flag):
+    steps = []
+    jar = http.cookiejar.CookieJar()
+    opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar), NoRedirect())
+    auth_url = base + "/realms/" + realm + "/protocol/openid-connect/auth?" + urllib.parse.urlencode(
+        {
+            "client_id": client_id,
+            "redirect_uri": redirect_uri,
+            "response_type": "code",
+            "scope": "openid",
+            "state": "e0",
+        }
+    )
+    status, headers, body = fetch(opener, auth_url)
+    steps.append("auth:%d" % status)
+    if status != 200:
+        return {"ok": False, "stage": "auth", "error": "authorization endpoint returned %d" % status, "steps": steps}
+
+    for _ in range(6):
+        action, fields = pick_form(body)
+        if action is None:
+            return {
+                "ok": False,
+                "stage": "form",
+                "error": "no login/TOTP form on the page",
+                "steps": steps,
+                "page_error": error_text(body),
+            }
+        fields = dict(fields)
+        if "username" in fields:
+            kind = "login"
+            fields["username"] = username
+            fields["password"] = password
+        elif "totp" in fields:
+            kind = "configure-totp"
+            secret = extract_secret(body)
+            if not secret:
+                return {
+                    "ok": False,
+                    "stage": "configure-totp",
+                    "error": "TOTP secret is not present on the configuration page",
+                    "steps": steps,
+                }
+            fields["totp"] = totp_code(secret)
+            fields["userLabel"] = "e0-harness"
+            totp_secret = secret
+        elif "otp" in fields:
+            kind = "otp"
+            if not totp_secret:
+                return {"ok": False, "stage": "otp", "error": "no TOTP secret available for this login", "steps": steps}
+            fields["otp"] = "000000" if flag == "wrong" else totp_code(totp_secret)
+        else:
+            return {
+                "ok": False,
+                "stage": "form",
+                "error": "unrecognized form fields",
+                "steps": steps,
+                "fields": sorted(fields),
+            }
+
+        status, headers, body = fetch(opener, html_lib.unescape(action), fields)
+        steps.append("%s:%d" % (kind, status))
+        if 300 <= status < 400:
+            location = header(headers, "Location")
+            if not location:
+                return {"ok": False, "stage": kind, "error": "redirect without Location", "steps": steps}
+            code = code_from_location(location)
+            if code:
+                token_response = exchange_code(base, realm, client_id, client_secret, redirect_uri, code)
+                token_body = token_response.get("body", {})
+                if token_response.get("status") != 200 or not token_body.get("access_token"):
+                    return {
+                        "ok": False,
+                        "stage": "token",
+                        "error": "authorization code exchange failed",
+                        "steps": steps,
+                        "response": token_body,
+                    }
+                return {
+                    "ok": True,
+                    "token": token_body["access_token"],
+                    "claims": jwt_claims(token_body["access_token"]),
+                    "secret": totp_secret,
+                    "steps": steps,
+                    "flow": flow,
+                }
+            status, headers, body = fetch(opener, urllib.parse.urljoin(base, location))
+            steps.append("follow:%d" % status)
+            if 300 <= status < 400:
+                code = code_from_location(header(headers, "Location"))
+                if code:
+                    token_response = exchange_code(base, realm, client_id, client_secret, redirect_uri, code)
+                    token_body = token_response.get("body", {})
+                    if token_response.get("status") == 200 and token_body.get("access_token"):
+                        return {
+                            "ok": True,
+                            "token": token_body["access_token"],
+                            "claims": jwt_claims(token_body["access_token"]),
+                            "secret": totp_secret,
+                            "steps": steps,
+                            "flow": flow,
+                        }
+                return {"ok": False, "stage": kind, "error": "unexpected redirect after the form", "steps": steps}
+            continue
+        message = error_text(body)
+        if message and kind in ("login", "otp", "configure-totp"):
+            return {"ok": False, "stage": kind, "error": message, "steps": steps}
+    return {"ok": False, "stage": "loop", "error": "did not reach a token", "steps": steps}
+
+
 mode = sys.argv[1]
 if mode == "discovery":
     base, realm = sys.argv[2], sys.argv[3]
     result = get_json(base + "/realms/" + realm + "/.well-known/openid-configuration")
 elif mode == "token":
     base, realm, client_id, secret, user, password = sys.argv[2:8]
-    totp = sys.argv[8] if len(sys.argv) > 8 else ""
+    otp = sys.argv[8] if len(sys.argv) > 8 else ""
     form = {
         "grant_type": "password",
         "client_id": client_id,
@@ -100,8 +318,8 @@ elif mode == "token":
         "password": password,
         "scope": "openid",
     }
-    if totp:
-        form["totp"] = totp
+    if otp:
+        form["otp"] = otp
     result = post_form(base + "/realms/" + realm + "/protocol/openid-connect/token", form)
 elif mode == "master":
     base, user, password = sys.argv[2], sys.argv[3], sys.argv[4]
@@ -114,20 +332,13 @@ elif mode == "admin":
     result = get_json(base + path, token)
 elif mode == "claims":
     token = sys.argv[2]
-    payload = token.split(".")[1]
-    payload += "=" * (-len(payload) % 4)
-    print(json.dumps(json.loads(base64.urlsafe_b64decode(payload))))
+    print(json.dumps(jwt_claims(token)))
     sys.exit(0)
-elif mode == "totp":
-    secret = sys.argv[2]
-    offset = int(sys.argv[3]) if len(sys.argv) > 3 else 0
-    key = base64.b32decode(secret)
-    counter = int(time.time()) // 30 + offset
-    digest = hmac.new(key, struct.pack(">Q", counter), hashlib.sha1).digest()
-    start = digest[-1] & 15
-    code = (struct.unpack(">I", digest[start:start + 4])[0] & 0x7FFFFFFF) % 1000000
-    print("%06d" % code)
-    sys.exit(0)
+elif mode == "browser":
+    base, realm, client_id, client_secret, redirect_uri, user, password, flow = sys.argv[2:10]
+    totp_secret = sys.argv[10] if len(sys.argv) > 10 else ""
+    flag = sys.argv[11] if len(sys.argv) > 11 else ""
+    result = browser_login(base, realm, client_id, client_secret, redirect_uri, user, password, flow, totp_secret, flag)
 else:
     sys.exit(2)
 
@@ -138,73 +349,26 @@ kc() { docker exec -e HOME=/tmp "$KC" /opt/keycloak/bin/kcadm.sh "$@"; }
 container_file() {
   docker exec -i "$KC" sh -c "cat > $1"
 }
-
-# Password-only login; used to prove the MFA gate and realm isolation.
-login_password() {
+login_password() { # realm user [otp]
   python3 "$ROOT/oidc.py" token "$BASE" "$1" e0-app "$CLIENT_SECRET" "$2" "$USER_PW" "${3:-}"
 }
-
-# Login with a fresh TOTP code; retries once across a 30-second code boundary.
-login_totp() {
-  local realm=$1 user=$2 code response status
-  code="$(python3 "$ROOT/oidc.py" totp "$TOTP_SECRET")"
-  response="$(python3 "$ROOT/oidc.py" token "$BASE" "$realm" e0-app "$CLIENT_SECRET" "$user" "$USER_PW" "$code")"
-  status="$(printf '%s' "$response" | jq -r '.status')"
-  if [ "$status" != "200" ]; then
-    sleep 2
-    code="$(python3 "$ROOT/oidc.py" totp "$TOTP_SECRET")"
-    response="$(python3 "$ROOT/oidc.py" token "$BASE" "$realm" e0-app "$CLIENT_SECRET" "$user" "$USER_PW" "$code")"
-  fi
-  printf '%s' "$response"
+browser() { # realm user flow [totp_secret] [flag]
+  python3 "$ROOT/oidc.py" browser "$BASE" "$1" e0-app "$CLIENT_SECRET" "$BASE/callback" "$2" "$USER_PW" "$3" "${4:-}" "${5:-}"
+}
+browser_diag() {
+  printf 'B-07: -- flow stage=%s error=%s steps=%s page_error=%s\n' \
+    "$(printf '%s' "$1" | jq -r '.stage // "-"')" \
+    "$(printf '%s' "$1" | jq -r '.error // "-"')" \
+    "$(printf '%s' "$1" | jq -c '.steps // []')" \
+    "$(printf '%s' "$1" | jq -r '.page_error // "-"')"
 }
 
-step "preparing the second organization realm as an import file"
-# Keycloak's admin import endpoints reject the request body on this stand, so the
-# realm, its OIDC client and a user with a TOTP credential are seeded through the
-# documented --import-realm mechanism (the same realm export/import format).
-mkdir -p "$ROOT/import"
-cat >"$ROOT/import/org-b.json" <<JSON
-{
-  "realm": "org-b",
-  "enabled": true,
-  "clients": [
-    {
-      "clientId": "e0-app",
-      "protocol": "openid-connect",
-      "enabled": true,
-      "publicClient": false,
-      "secret": "${CLIENT_SECRET}",
-      "directAccessGrantsEnabled": true,
-      "standardFlowEnabled": true,
-      "redirectUris": ["${BASE}/callback"]
-    }
-  ],
-  "users": [
-    {
-      "username": "bob",
-      "enabled": true,
-      "email": "bob@e0.test",
-      "emailVerified": true,
-      "firstName": "Bob",
-      "lastName": "E0",
-      "credentials": [
-        {"type": "password", "value": "${USER_PW}", "temporary": false},
-        {"type": "otp", "secretData": "{\"value\":\"${TOTP_SECRET}\"}", "credentialData": "{\"subType\":\"totp\",\"digits\":6,\"period\":30,\"algorithm\":\"HmacSHA1\"}"}
-      ]
-    }
-  ]
-}
-JSON
-chmod 755 "$ROOT" "$ROOT/import"
-chmod 644 "$ROOT/import/org-b.json"
-
-step "starting Keycloak (${IMG}) with the realm import"
+step "starting Keycloak (${IMG})"
 docker pull -q "$IMG" >/dev/null 2>"$ROOT/pull.err" || fail "cannot pull ${IMG}: $(tail -n 2 "$ROOT/pull.err")"
 docker run -d --name "$KC" -p "${PORT}:8080" \
-  -v "$ROOT/import:/opt/keycloak/data/import:ro" \
   -e KC_BOOTSTRAP_ADMIN_USERNAME=admin \
   -e KC_BOOTSTRAP_ADMIN_PASSWORD="$ADMIN_PW" \
-  "$IMG" start-dev --http-port=8080 --import-realm >/dev/null 2>&1 || fail "cannot start Keycloak"
+  "$IMG" start-dev --http-port=8080 >/dev/null 2>&1 || fail "cannot start Keycloak"
 
 READY=0
 for i in $(seq 1 90); do
@@ -220,24 +384,13 @@ if [ "$READY" != 1 ]; then
 fi
 ok "Keycloak is ready on ${BASE}"
 
-step "creating two organization realms"
+step "creating two organization realms and one OIDC client per realm"
 kc config credentials --server http://127.0.0.1:8080 --realm master --user admin --password "$ADMIN_PW" >"$ROOT/cred.log" 2>&1 \
   || fail "cannot authenticate the admin CLI: $(tail -n 3 "$ROOT/cred.log")"
-kc create realms -s realm=org-a -s enabled=true >"$ROOT/realm.log" 2>&1 \
-  || fail "cannot create realm org-a: $(tail -n 3 "$ROOT/realm.log")"
-docker logs "$KC" 2>&1 | grep -iE 'import|realm' | tail -n 5 || true
-REALMS="$(kc get realms --fields realm --format csv --noquotes 2>/dev/null | tr -d '\r' | tr '\n' ' ')"
-case "$REALMS" in
-  *org-a*) ;;
-  *) fail "realm org-a is missing: ${REALMS}" ;;
-esac
-case "$REALMS" in
-  *org-b*) ;;
-  *) docker logs "$KC" 2>&1 | grep -iE 'import|error' | tail -n 20 || true; fail "realm org-b is missing after the realm import: ${REALMS}" ;;
-esac
-ok "realms org-a and org-b exist (realm-per-organization)"
-
-step "creating the OIDC client in the remaining realm"
+for realm in org-a org-b; do
+  kc create realms -s realm="$realm" -s enabled=true >"$ROOT/realm-${realm}.log" 2>&1 \
+    || fail "cannot create realm ${realm}: $(tail -n 3 "$ROOT/realm-${realm}.log")"
+done
 container_file /tmp/client.json <<JSON
 {
   "clientId": "e0-app",
@@ -249,13 +402,13 @@ container_file /tmp/client.json <<JSON
   "redirectUris": ["${BASE}/callback"]
 }
 JSON
-kc create clients -r org-a -f /tmp/client.json >"$ROOT/client.log" 2>&1 \
-  || fail "cannot create the OIDC client in org-a: $(tail -n 3 "$ROOT/client.log")"
 for realm in org-a org-b; do
+  kc create clients -r "$realm" -f /tmp/client.json >"$ROOT/client-${realm}.log" 2>&1 \
+    || fail "cannot create the OIDC client in ${realm}: $(tail -n 3 "$ROOT/client-${realm}.log")"
   kc get clients -r "$realm" -q clientId=e0-app --fields clientId --format csv --noquotes 2>/dev/null \
     | tr -d '\r' | grep -qx e0-app || fail "OIDC client e0-app is missing in realm ${realm}"
 done
-ok "OIDC client e0-app exists in both realms"
+ok "realms org-a/org-b and the OIDC client e0-app exist (realm-per-organization)"
 
 step "checking OIDC discovery per realm"
 DISCOVERY_A="$(python3 "$ROOT/oidc.py" discovery "$BASE" org-a)"
@@ -275,74 +428,71 @@ ISSUER_B="$(printf '%s' "$DISCOVERY_B" | jq -r '.body.issuer')"
 ok "each realm exposes its own OIDC discovery document (${ISSUER_A} / ${ISSUER_B})"
 
 step "MFA is enforced: password-only login must not produce a token"
-kc create users -r org-a -s username=alice -s enabled=true -s email=alice@e0.test \
-  -s emailVerified=true -s firstName=Alice -s lastName=E0 >"$ROOT/user.log" 2>&1 \
-  || fail "cannot create the test user: $(tail -n 3 "$ROOT/user.log")"
-kc set-password -r org-a --username alice --new-password "$USER_PW" >"$ROOT/pw.log" 2>&1 \
-  || fail "cannot set the user password: $(tail -n 3 "$ROOT/pw.log")"
-USER_ID="$(kc get users -r org-a -q username=alice --fields id --format csv --noquotes 2>/dev/null | tr -d '\r' | head -n 1)"
-[ -n "$USER_ID" ] || fail "cannot resolve the test user id"
-kc update "users/${USER_ID}" -r org-a -s 'requiredActions=["CONFIGURE_TOTP"]' >"$ROOT/ra.log" 2>&1 \
-  || fail "cannot require TOTP for the test user: $(tail -n 3 "$ROOT/ra.log")"
+for pair in "org-a:alice" "org-b:bob"; do
+  realm="${pair%%:*}"
+  user="${pair##*:}"
+  kc create users -r "$realm" -s username="$user" -s enabled=true -s email="${user}@e0.test" \
+    -s emailVerified=true -s firstName="$user" -s lastName=E0 >"$ROOT/user-${user}.log" 2>&1 \
+    || fail "cannot create user ${user} in ${realm}: $(tail -n 3 "$ROOT/user-${user}.log")"
+  kc set-password -r "$realm" --username "$user" --new-password "$USER_PW" >"$ROOT/pw-${user}.log" 2>&1 \
+    || fail "cannot set the password for ${user}: $(tail -n 3 "$ROOT/pw-${user}.log")"
+  USER_ID="$(kc get users -r "$realm" -q username="$user" --fields id --format csv --noquotes 2>/dev/null | tr -d '\r' | head -n 1)"
+  [ -n "$USER_ID" ] || fail "cannot resolve the id of ${user} in ${realm}"
+  kc update "users/${USER_ID}" -r "$realm" -s 'requiredActions=["CONFIGURE_TOTP"]' >"$ROOT/ra-${user}.log" 2>&1 \
+    || fail "cannot require TOTP for ${user}: $(tail -n 3 "$ROOT/ra-${user}.log")"
+  R="$(login_password "$realm" "$user")"
+  STATUS="$(printf '%s' "$R" | jq -r '.status')"
+  if [ "$STATUS" = "200" ] || [ -n "$(printf '%s' "$R" | jq -r '.body.access_token // empty')" ]; then
+    fail "password-only login for ${user}/${realm} returned a token (MFA is not enforced)"
+  fi
+  ok "password-only login for ${user}/${realm} is refused (status ${STATUS})"
+done
 
-R="$(login_password org-a alice)"
-STATUS="$(printf '%s' "$R" | jq -r '.status')"
-TOKEN="$(printf '%s' "$R" | jq -r '.body.access_token // empty')"
-if [ "$STATUS" = "200" ] || [ -n "$TOKEN" ]; then
-  fail "password-only login returned a token (MFA is not enforced): status=${STATUS}"
-fi
-grep -qiE 'not fully set up|invalid_grant|invalid credentials' <<<"$(printf '%s' "$R" | jq -r '.body.error_description // .body.error // ""')" \
-  || fail "password-only login failed for an unexpected reason: $(printf '%s' "$R" | jq -c '.body')"
-ok "password-only login is refused until the second factor is configured (status ${STATUS})"
-
-R="$(login_password org-b bob)"
-if [ "$(printf '%s' "$R" | jq -r '.status')" = "200" ]; then
-  fail "a user with a TOTP credential obtained a token without the second factor"
-fi
-ok "a user with a TOTP credential cannot log in with the password only"
-
-step "MFA login with a valid TOTP succeeds"
-R="$(login_totp org-b bob)"
-STATUS="$(printf '%s' "$R" | jq -r '.status')"
-TOKEN="$(printf '%s' "$R" | jq -r '.body.access_token // empty')"
-if [ "$STATUS" != "200" ] || [ -z "$TOKEN" ]; then
-  # Keycloak 26.8 has no admin API to create an OTP credential, and the user seeded
-  # through the documented realm import is not accepted by the direct-grant login.
-  # That is a stand/prerequisite limitation, so the scenario is reported as pending
-  # instead of pretending the MFA path works (run 51794659150 hit exactly this step).
-  BOB_ID="$(kc get users -r org-b -q username=bob --fields id --format csv --noquotes 2>/dev/null | tr -d '\r' | head -n 1)"
-  printf 'B-07: -- imported user present in org-b: %s\n' "$([ -n "$BOB_ID" ] && echo yes || echo no)"
-  printf 'B-07: -- direct-grant TOTP answer: %s\n' "$(printf '%s' "$R" | jq -c '.body')"
-  echo "B-07: REQUIRED_PENDING: the MFA success path cannot be established on this stand."
-  echo "B-07: REQUIRED_PENDING: Keycloak 26.8 exposes no admin API to create an OTP credential and a TOTP credential seeded through the documented realm import is rejected by the direct-grant login (invalid_grant), so break-glass and IdP-swap steps are not reachable."
-  echo "B-07: REQUIRED_PENDING: realm-per-org, per-realm OIDC discovery and the MFA gate ARE verified above; this is a prerequisite gap of the check, not a product FAIL."
+step "MFA enrollment and login through the Keycloak browser flow"
+R="$(browser org-b bob configure)"
+if [ "$(printf '%s' "$R" | jq -r '.ok')" != "true" ]; then
+  browser_diag "$R"
+  echo "B-07: REQUIRED_PENDING: the MFA enrollment/login flow could not be completed on this stand."
+  echo "B-07: REQUIRED_PENDING: realm-per-org, per-realm discovery and the MFA gate are verified above, but the successful MFA login (and therefore break-glass/IdP steps) is unproven."
+  echo "B-07: REQUIRED_PENDING: the product has no OIDC client to log in with, and Keycloak 26.8 offers no admin API to create an OTP credential; seeding one through realm import does not produce a usable credential."
   exit 2
 fi
+TOKEN="$(printf '%s' "$R" | jq -r '.token')"
+TOTP_SECRET="$(printf '%s' "$R" | jq -r '.secret')"
 CLAIMS="$(python3 "$ROOT/oidc.py" claims "$TOKEN")"
 [ "$(printf '%s' "$CLAIMS" | jq -r '.iss')" = "${BASE}/realms/org-b" ] || fail "access token issuer is not the org-b realm"
 [ "$(printf '%s' "$CLAIMS" | jq -r '.azp // .client_id // empty')" = "e0-app" ] || fail "access token was not issued to e0-app"
 [ "$(printf '%s' "$CLAIMS" | jq -r '.preferred_username')" = "bob" ] || fail "access token subject is not bob"
-ok "MFA login with a valid TOTP succeeds and the token is bound to org-b/e0-app/bob"
+[ -n "$TOTP_SECRET" ] || fail "the browser flow did not return the enrolled TOTP secret"
+ok "TOTP enrolled by Keycloak, login completed, token bound to org-b/e0-app/bob"
 
-WRONG_TOTP="$(python3 "$ROOT/oidc.py" totp "$TOTP_SECRET" 7)"
-R="$(login_password org-b bob "$WRONG_TOTP")"
+R="$(login_password org-b bob)"
 if [ "$(printf '%s' "$R" | jq -r '.status')" = "200" ]; then
-  fail "login with an invalid TOTP succeeded"
+  fail "a user with an enrolled TOTP credential obtained a token without the second factor"
 fi
-[ -z "$(printf '%s' "$R" | jq -r '.body.access_token // empty')" ] || fail "login with an invalid TOTP returned a token"
-ok "login with an invalid TOTP is refused"
+ok "after enrollment the password alone is still refused (status $(printf '%s' "$R" | jq -r '.status'))"
+
+R="$(browser org-b bob login "$TOTP_SECRET" wrong)"
+if [ "$(printf '%s' "$R" | jq -r '.ok')" = "true" ] || [ -n "$(printf '%s' "$R" | jq -r '.token // empty')" ]; then
+  fail "login with an invalid TOTP code succeeded"
+fi
+ok "login with an invalid TOTP code is refused (stage $(printf '%s' "$R" | jq -r '.stage // "-"'))"
+
+R="$(browser org-b bob login "$TOTP_SECRET")"
+[ "$(printf '%s' "$R" | jq -r '.ok')" = "true" ] || { browser_diag "$R"; fail "a second MFA login with a valid TOTP code failed"; }
+ok "a second MFA login with a valid TOTP code succeeds (MFA is reproducible)"
 
 step "realm-per-organization isolation"
-R="$(login_totp org-b alice)"
-if [ "$(printf '%s' "$R" | jq -r '.status')" = "200" ]; then
-  fail "an org-a user obtained a token in the org-b realm (realm isolation broken)"
-fi
-ok "credentials of org-a do not work in the org-b realm (status $(printf '%s' "$R" | jq -r '.status'))"
-R="$(login_totp org-a bob)"
+R="$(login_password org-a bob)"
 if [ "$(printf '%s' "$R" | jq -r '.status')" = "200" ]; then
   fail "an org-b user obtained a token in the org-a realm (realm isolation broken)"
 fi
-ok "credentials of org-b do not work in the org-a realm (status $(printf '%s' "$R" | jq -r '.status'))"
+ok "org-b credentials do not work in the org-a realm (status $(printf '%s' "$R" | jq -r '.status'))"
+R="$(login_password org-b alice)"
+if [ "$(printf '%s' "$R" | jq -r '.status')" = "200" ]; then
+  fail "an org-a user obtained a token in the org-b realm (realm isolation broken)"
+fi
+ok "org-a credentials do not work in the org-b realm (status $(printf '%s' "$R" | jq -r '.status'))"
 
 step "break-glass administration"
 R="$(python3 "$ROOT/oidc.py" master "$BASE" admin "$ADMIN_PW")"
@@ -376,16 +526,16 @@ kc create identity-provider/instances -r org-b -f /tmp/idp.json >"$ROOT/idp.log"
   || fail "cannot add an external identity provider to the realm: $(tail -n 3 "$ROOT/idp.log")"
 kc get identity-provider/instances -r org-b --fields alias --format csv --noquotes 2>/dev/null | tr -d '\r' | grep -qx corp-oidc \
   || fail "the added identity provider is not listed in the realm"
-R="$(login_totp org-b bob)"
-[ "$(printf '%s' "$R" | jq -r '.status')" = "200" ] || fail "local login stopped working after adding an external identity provider"
+R="$(browser org-b bob login "$TOTP_SECRET")"
+[ "$(printf '%s' "$R" | jq -r '.ok')" = "true" ] || { browser_diag "$R"; fail "local MFA login stopped working after adding an external identity provider"; }
 kc delete identity-provider/instances/corp-oidc -r org-b >"$ROOT/idp2.log" 2>&1 \
   || fail "cannot remove the external identity provider: $(tail -n 3 "$ROOT/idp2.log")"
 if kc get identity-provider/instances/corp-oidc -r org-b >/dev/null 2>&1; then
   fail "the identity provider was not removed"
 fi
-R="$(login_totp org-b bob)"
-[ "$(printf '%s' "$R" | jq -r '.status')" = "200" ] || fail "local login stopped working after removing the external identity provider"
-ok "an external IdP can be added and removed as realm configuration without rebuilding the realm or breaking local login"
+R="$(browser org-b bob login "$TOTP_SECRET")"
+[ "$(printf '%s' "$R" | jq -r '.ok')" = "true" ] || { browser_diag "$R"; fail "local MFA login stopped working after removing the external identity provider"; }
+ok "an external IdP can be added and removed as realm configuration without rebuilding the realm or breaking local MFA login"
 
-printf 'B-07: PASS: realm-per-org, per-realm OIDC discovery, enforced TOTP, realm isolation, break-glass and IdP swap verified\n'
-printf 'B-07: RESIDUAL: the product core has no OIDC client (no go-oidc dependency), so application-side provider independence is NOT executed by this check; it covers the Keycloak side only\n'
+printf 'B-07: PASS: realm-per-org, per-realm OIDC discovery, enrolled TOTP MFA, realm isolation, break-glass and IdP swap verified\n'
+printf 'B-07: RESIDUAL: the product core has no OIDC client, so the "no code changes on IdP switch" claim is supported only by the absence of any Keycloak/OIDC dependency in control-plane-go/go.mod; application-level login through OIDC is not exercised.\n'
