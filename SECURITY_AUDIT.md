@@ -1,5 +1,12 @@
 # Security Audit Checklist
 
+- status: historical (без даты и SHA; не отражает текущее состояние)
+- last_verified: 2026-12-25
+
+> **Исторический документ.** Утверждения об отсутствии CSRF, rate-limit и gRPC-auth не соответствуют коду на
+> `9a83b5e`. Действующий перечень открытых проблем — [docs/SECURITY_BLOCKERS.md](docs/SECURITY_BLOCKERS.md);
+> модель безопасности — [docs/architecture/04-security.md](docs/architecture/04-security.md).
+
 ## 🔴 CRITICAL (Must Fix Before Production)
 
 - [x] TLS for all communications

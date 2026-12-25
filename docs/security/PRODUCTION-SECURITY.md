@@ -1,5 +1,17 @@
 # Production Security Hardening Guide
 
+- status: mixed (AS-IS ниже; TO-BE — в этом блоке)
+- applies_to: strategy-2027
+- last_verified: 2026-12-25
+
+> **TO-BE дополнения (strategy-2027):** модель доверия включает сторонних провайдеров и общую инфраструктуру.
+> Обязательно: двойная изоляция компаний; изоляция PostgreSQL отдельными базами и ролями (не `search_path`);
+> Valkey/Redis логические DB не считаются границей безопасности; OIDC + обязательная MFA; секреты только файлы/
+> OpenBao; неизменяемый аудит; независимый аварийный контур. Подробнее —
+> [../architecture/04-security.md](../architecture/04-security.md),
+> [../architecture/SHARED_INFRASTRUCTURE.md](../architecture/SHARED_INFRASTRUCTURE.md),
+> [../LICENSE_POLICY.md](../LICENSE_POLICY.md).
+
 ## 🔒 Безопасность облачного развертывания
 
 ### Настройки Control Plane

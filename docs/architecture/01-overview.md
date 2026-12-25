@@ -1,148 +1,70 @@
-# Архитектурный обзор UnifiedOps
+# Архитектурный обзор UnifiedOps (TO-BE, strategy-2027)
 
-## Введение
+- status: TO-BE
+- applies_to: strategy-2027
+- last_verified: 2026-12-25
+- owner: architecture
 
-UnifiedOps — это open-source платформа для управления ИТ-инфраструктурой, которая объединяет традиционные инструменты DevOps/SRE с возможностями искусственного интеллекта для автоматического анализа и исправления проблем.
+> Предыдущая версия этого документа описывала архитектуру (SaltStack, GLPI-агенты, Redis, AI-plane), которой в коде
+> нет. Она заменена настоящим описанием; исходный текст доступен в истории git.
 
-## Цели и задачи
+## 1. Что такое UnifiedOps
 
-### Основная цель
+UnifiedOps — модульная интеграционная и управляющая платформа для SMB и MSP: единая модель компаний, активов,
+инцидентов и действий; исполнение делегируется зрелым open-source продуктам; ценность — в связях, оркестрации,
+безопасности и едином окне.
 
-Создать единую платформу, которая **не просто мониторит инфраструктуру, а активно участвует в её поддержке** через цикл:
+**Принцип:** Reuse First → Integration First → Build Last (`docs/REUSE_POLICY.md`).
 
-> **Observe → Understand → Decide → Act → Verify**
+## 2. Слои
 
-### Ключевые задачи
+| Слой | Состав | Кто владеет данными |
+|---|---|---|
+| **Core** (собственная разработка) | tenancy + RBAC + аудит; реестр провайдеров и capabilities; реестр активов и реконсиляция; инциденты и действия; автодокументация; AI Policy Gateway; Web UI | организации, политики, права, внутренние ID, связи, аудит |
+| **Adapters** | по одному пакету на продукт в приоритетных областях | — |
+| **Providers** | MeshCentral, Zabbix, GLPI, Wazuh, Trivy, Restic/Kopia, osquery/Fleet | устройства, метрики, заявки, события, находки, бэкапы |
+| **Shared Infrastructure Services** | PostgreSQL, MariaDB, Valkey, Keycloak/OIDC, OpenBao, S3, прокси, PKI, OTel/VM/Loki, LiteLLM | инфраструктурные данные каждого продукта |
+| **Automation** | Ansible + AWX/Semaphore | исполнение операций |
 
-1. **Inventory Management** — автоматический сбор и актуализация данных об инфраструктуре
-2. **Observability** — сбор метрик, логов и трейсов
-3. **Configuration Management** — управление конфигурацией хостов
-4. **Remote Execution** — выполнение команд и задач на удаленных хостах
-5. **AI Investigation** — интеллектуальный анализ проблем с помощью LLM
-6. **Automated Remediation** — автоматическое исправление типовых проблем
-7. **Audit & Compliance** — аудит всех операций и проверка соответствия политикам
-8. **Multi-tenancy** — поддержка нескольких организаций/команд
+## 3. Ключевые принципы
 
-## Принципы проектирования
+1. Провайдеры заменяемы: минимальные контракты, capabilities, несколько экземпляров, маршрутизация (`docs/architecture/PROVIDERS.md`).
+2. Внутренние идентификаторы первичны; внешние — только `provider_ref` (ADR-0010).
+3. Данные продуктов не копируются в UnifiedOps; чтение — по API с TTL и признаком свежести.
+4. Общая инфраструктура по умолчанию, выделенная — по обоснованию (ADR-0015, `docs/architecture/SHARED_INFRASTRUCTURE.md`).
+5. OIDC — стандарт идентификации, Keycloak — рекомендованный и заменяемый IdP, MFA обязательна (ADR-0011).
+6. ИИ — обязательное направление, но необязательная зависимость; v1 — read-only (ADR-0012).
+7. Автодокументация организаций и самоуправление платформы — обязательные направления (ADR-0013, ADR-0014).
+8. Kubernetes не требуется ядру; профили — модульные (`docs/architecture/INSTALL_PROFILES.md`).
 
-### 1. Не изобретать велосипед
+## 4. Потоки
 
-Максимально использовать существующие зрелые open-source проекты:
-- SaltStack для remote execution
-- GLPI для CMDB/inventory
-- OpenTelemetry для observability
-- Prometheus/Loki для хранения метрик/логов
-
-**Наша зона ответственности**: оркестрация, интеграция, AI-анализ, автоматизация.
-
-### 2. Четкое разделение ответственности
-
-Каждый компонент делает свою работу:
-- **Control Plane** — управление, оркестрация, API
-- **Infra Agent** — node controller, не универсальный исполнитель
-- **Специализированные агенты** — Salt Minion, OTel Collector, GLPI Agent
-
-### 3. API-first подход
-
-Все функции доступны через REST API и/или gRPC. UI — это просто клиент API.
-
-### 4. Безопасность по умолчанию
-
-- mTLS для всех коммуникаций
-- Approval workflows для критичных операций
-- Полный audit trail
-- Multi-tenancy isolation
-
-## High-Level архитектура
-
-```text
-┌──────────────────────────────────────────────────────────────┐
-│                        AI/SRE PLATFORM                        │
-├──────────────────────────────────────────────────────────────┤
-│                                                               │
-│  ┌────────────────┐            ┌──────────────────┐         │
-│  │  CONTROL PLANE │            │    AI PLANE      │         │
-│  │                │            │                  │         │
-│  │  - REST API    │            │  - HolmesGPT     │         │
-│  │  - gRPC Server │            │  - Ollama        │         │
-│  │  - Job Queue   │            │  - Investigation │         │
-│  │  - PostgreSQL  │            │  - Remediation   │         │
-│  │  - Redis       │            │    Suggestions   │         │
-│  │  - Policy Eng. │            │                  │         │
-│  └────────┬───────┘            └──────────┬───────┘         │
-│           │                                │                 │
-└───────────┼────────────────────────────────┼─────────────────┘
-            │                                │
-            │      Integration Layer         │
-            │                                │
-     ┌──────┴──────┬──────────┬──────────┬──┴─────┐
-     │             │          │          │        │
-     v             v          v          v        v
-  ┌─────┐      ┌─────┐   ┌──────┐   ┌──────┐ ┌──────┐
-  │GLPI │      │Salt │   │ OTel │   │Prom. │ │ Loki │
-  │CMDB │      │Exec.│   │Coll. │   │Metr. │ │ Logs │
-  └──┬──┘      └──┬──┘   └───┬──┘   └───┬──┘ └───┬──┘
-     │            │           │          │        │
-     └────────────┴───────────┴──────────┴────────┘
-                             │
-                    ┌────────┴────────┐
-                    │   INFRA AGENT   │
-                    │  (Node Ctrl.)   │
-                    └────────┬────────┘
-                             │
-              ┌──────────────┼──────────────┐
-              │              │              │
-              v              v              v
-         ┌────────┐     ┌────────┐    ┌─────────┐
-         │  Salt  │     │  OTel  │    │  GLPI   │
-         │ Minion │     │ Agent  │    │  Agent  │
-         └────────┘     └────────┘    └─────────┘
-              │              │              │
-         ┌────┴──────────────┴──────────────┴────┐
-         │           HOST (Linux/Windows)        │
-         └──────────────────────────────────────┘
+```
+Пользователь → UI/API (Core) → проверка прав/изоляции → провайдер (API/SDK/CLI/MCP) → результат → аудит
+Агент (bootstrap/policy) → установка/обновление оригинальных агентов (Ansible/AWX или локально)
+Сигнал провайдера → инцидент → тикет (Service Desk) → действие (RMM/Automation) → проверка → документация → аудит
+Метрики/логи → OTel/VM → чтение по запросу (не копируются в БД UnifiedOps)
 ```
 
-## Ключевые потоки данных
+## 5. Изоляция и безопасность (кратко)
 
-### 1. Agent Registration & Heartbeat
-```
-Host → Infra Agent → Control Plane → Certificate Authority
-                   ↓
-            mTLS Connection established
-                   ↓
-            Periodic Heartbeat
-```
+- Двойная изоляция: scope в UnifiedOps + нативный scope продукта; при сомнении в модели доступа — отдельный
+  экземпляр на организацию.
+- Аудит append-only; MFA и step-up; секреты только в файлах/OpenBao; mTLS/PKI; подписанные релизы; SBOM.
+- Подтверждённые дефекты текущей реализации остаются открытыми до исправления (`docs/SECURITY_BLOCKERS.md`).
 
-### 2. Inventory Collection
-```
-Host → Infra Agent → Collect HW/OS/SW info
-                   → Send to Control Plane
-                   → Control Plane → GLPI CMDB
-```
+## 6. Документы
 
-### 3. Observability
-```
-Host → OTel Agent → OTel Collector → Prometheus (metrics)
-                                   → Loki (logs)
-```
-
-### 4. Job Execution
-```
-User/System → Control Plane API → Job Queue (Redis)
-                                → Distribute to Agents
-                                → Infra Agent → Salt Minion
-                                → Execute Command
-                                → Report Result
-```
-
-### 5. AI Investigation & Remediation
-```
-Alert → Control Plane → Collect Context (metrics, logs, inventory)
-                     → HolmesGPT/Ollama → Analyze
-                     → Generate Remediation Plan
-                     → (if approved) Execute via Salt
-                     → Verify Result
-                     → Close Alert
-```
-
+| Тема | Документ |
+|---|---|
+| Провайдеры и контракты | `docs/architecture/PROVIDERS.md` |
+| Общая инфраструктура | `docs/architecture/SHARED_INFRASTRUCTURE.md` |
+| Профили установки | `docs/architecture/INSTALL_PROFILES.md` |
+| Совместимость версий | `docs/COMPATIBILITY_MATRIX.md` |
+| Политика переиспользования | `docs/REUSE_POLICY.md` |
+| Лицензии | `docs/LICENSE_POLICY.md` |
+| ИИ | `docs/ARCHITECTURE_AI.md` |
+| Документация организаций | `docs/DOCUMENTATION_MODEL.md` |
+| Потоки данных | `docs/architecture/03-data-flow.md` |
+| Безопасность | `docs/architecture/04-security.md` |
+| Решения | `memory-bank/decisions/ADR-0009…0015` |
