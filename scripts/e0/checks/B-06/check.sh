@@ -205,12 +205,12 @@ nb = pynetbox.api(os.environ["BASE"], token=os.environ["TOKEN"])
 devices = sorted(d.name for d in nb.dcim.devices.all())
 prefixes = sorted(str(p.prefix) for p in nb.ipam.prefixes.all())
 vlans = sorted(v.vid for v in nb.ipam.vlans.all())
-one = list(nb.dcim.devices.filter(limit=1))
-print("pynetbox", pynetbox.__version__, "devices:", devices, "prefixes:", prefixes, "vlans:", vlans)
+counts = (nb.dcim.devices.count(), nb.ipam.prefixes.count(), nb.ipam.vlans.count())
+print("pynetbox", pynetbox.__version__, "devices:", devices, "prefixes:", prefixes, "vlans:", vlans, "counts:", counts)
 assert devices == ["e0-device-1", "e0-device-2"], devices
 assert "10.86.0.0/24" in prefixes, prefixes
 assert 110 in vlans, vlans
-assert len(one) == 1, "limit=1 through the official client returned %d" % len(one)
+assert counts == (2, 1, 1), "unexpected object counts through the official client: %r" % (counts,)
 print("OFFICIAL_CLIENT_OK")
 PY
 [ "${PIPESTATUS[0]}" = "0" ] || fail "official client scenario failed"

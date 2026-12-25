@@ -183,19 +183,34 @@ export GOBIN="$WORK/bin"
 mkdir -p "$WORK/bin" "$WORK/gomod/generated"
 cp -a scripts/e0/checks/B-02/gomod/. "$WORK/gomod/"
 export GOFLAGS="-mod=mod"
-go install github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.4.1 >/dev/null 2>&1 \
-  || fail "cannot install oapi-codegen v2.4.1"
-oapi_version=$("$WORK/bin/oapi-codegen" --version | head -1)
-rep "generator: ${oapi_version}"
-"$WORK/bin/oapi-codegen" -generate types,client -package generated \
-  -o "$WORK/gomod/generated/client.gen.go" "$SCHEMA" || fail "oapi-codegen failed on the NetBox OpenAPI document"
+GEN_VERSION=""
+for gen_candidate in v2.9.0 v2.7.2; do
+  say "trying oapi-codegen ${gen_candidate}"
+  if ! go install "github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@${gen_candidate}" >/dev/null 2>&1; then
+    say "cannot install oapi-codegen ${gen_candidate}; trying the next version"
+    continue
+  fi
+  oapi_version=$("$WORK/bin/oapi-codegen" --version | head -1)
+  rep "generator: ${oapi_version}"
+  if ! "$WORK/bin/oapi-codegen" -generate types,client -package generated \
+      -o "$WORK/gomod/generated/client.gen.go" "$SCHEMA" 2> "$WORK/gen.err"; then
+    say "oapi-codegen ${gen_candidate} rejected the NetBox document: $(tail -2 "$WORK/gen.err")"
+    continue
+  fi
+  if ( cd "$WORK/gomod" && go mod tidy >/dev/null 2>&1 && go build -o "$WORK/bin/b02probe" . 2> "$WORK/build.err" ); then
+    GEN_VERSION="$gen_candidate"
+    break
+  fi
+  say "generated code from ${gen_candidate} does not compile: $(tail -3 "$WORK/build.err")"
+done
+[ -n "$GEN_VERSION" ] || fail "no supported oapi-codegen version produced a compilable client from the NetBox OpenAPI document"
+rep "generator version accepted: ${GEN_VERSION}"
 generated_size=$(wc -c < "$WORK/gomod/generated/client.gen.go")
 generated_ops=$(grep -cE '^func \(c \*Client\) [A-Za-z0-9]+\(' "$WORK/gomod/generated/client.gen.go" || true)
 rep "generated client: ${generated_size} bytes, ${generated_ops} client operations, typed models included"
 [ "${generated_ops:-0}" -ge 50 ] || fail "generated client exposes only ${generated_ops} operations"
 
 say "compiling the generated client and running the contract probe"
-( cd "$WORK/gomod" && go build -o "$WORK/bin/b02probe" . ) || fail "the generated client does not compile"
 NETBOX_BASE="$BASE" NETBOX_TOKEN="$TOKEN" "$WORK/bin/b02probe" > "$WORK/probe.log" 2>&1
 probe_rc=$?
 cat "$WORK/probe.log" | tee -a "$REPORT"
