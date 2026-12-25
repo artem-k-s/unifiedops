@@ -140,13 +140,38 @@ def pick_form(html_text):
     return None, None
 
 
-def extract_secret(html_text):
-    match = re.search(r'name="totpSecret"[^>]*value="([^"]+)"', html_text, re.I)
-    if not match:
-        match = re.search(r'id="kc-totp-secret-key"[^>]*>\s*([A-Z2-7 ]+?)\s*<', html_text, re.I)
-    if not match:
-        return ""
-    return re.sub(r"\s+", "", html_lib.unescape(match.group(1)))
+def normalize_secret(raw):
+    """Return base32 candidates derived from a raw secret string, best first."""
+    candidates = []
+    for text in (raw, urllib.parse.unquote(raw)):
+        cleaned = html_lib.unescape(text)
+        cleaned = re.sub(r"\s+", "", cleaned).upper().rstrip("=")
+        cleaned = re.sub(r"[^A-Z2-7]", "", cleaned)
+        if cleaned and cleaned not in candidates:
+            candidates.append(cleaned)
+    return candidates
+
+
+def secret_candidates(fields, html_text):
+    """Collect every plausible place where Keycloak exposes the TOTP secret."""
+    raws = []
+    if fields and fields.get("totpSecret"):
+        raws.append(fields["totpSecret"])
+    for match in re.finditer(r'name="totpSecret"[^>]*value="([^"]+)"', html_text, re.I):
+        raws.append(match.group(1))
+    for match in re.finditer(r'id="kc-totp-secret-key"[^>]*>\s*([A-Za-z2-7 =\s]+?)\s*<', html_text, re.I):
+        raws.append(match.group(1))
+    candidates = []
+    for raw in raws:
+        for candidate in normalize_secret(raw):
+            if candidate not in candidates:
+                candidates.append(candidate)
+    return candidates
+
+
+def manual_url(html_text):
+    match = re.search(r'id="mode-manual"[^>]*href="([^"]+)"', html_text, re.I)
+    return html_lib.unescape(match.group(1)) if match else ""
 
 
 def error_text(html_text):
@@ -161,7 +186,9 @@ def error_text(html_text):
 
 
 def totp_code(secret, offset=0):
-    key = base64.b32decode(re.sub(r"\s+", "", secret).upper())
+    value = re.sub(r"\s+", "", secret).upper().rstrip("=")
+    value += "=" * ((8 - len(value) % 8) % 8)
+    key = base64.b32decode(value)
     counter = int(time.time()) // 30 + offset
     digest = hmac.new(key, struct.pack(">Q", counter), hashlib.sha1).digest()
     start = digest[-1] & 15
@@ -195,6 +222,9 @@ def code_from_location(location):
 
 def browser_login(base, realm, client_id, client_secret, redirect_uri, username, password, flow, totp_secret, flag):
     steps = []
+    pending_secrets = []
+    all_secrets = []
+    attempts = []
     # Keycloak treats localhost as a secure context and therefore marks its auth
     # cookies (AUTH_SESSION_ID, KC_RESTART) as Secure. The default cookie policy
     # refuses to send Secure cookies over plain HTTP, so the login POST would be
@@ -219,7 +249,7 @@ def browser_login(base, realm, client_id, client_secret, redirect_uri, username,
     if status != 200:
         return {"ok": False, "stage": "auth", "error": "authorization endpoint returned %d" % status, "steps": steps, "cookies": jar_names()}
 
-    for _ in range(6):
+    for _ in range(16):
         action, fields = pick_form(body)
         if action is None:
             return {
@@ -237,18 +267,32 @@ def browser_login(base, realm, client_id, client_secret, redirect_uri, username,
             fields["password"] = password
         elif "totp" in fields:
             kind = "configure-totp"
-            secret = extract_secret(body)
-            if not secret:
-                return {
-                    "ok": False,
-                    "stage": "configure-totp",
-                    "error": "TOTP secret is not present on the configuration page",
-                    "steps": steps,
-                    "cookies": jar_names(),
-                }
-            fields["totp"] = totp_code(secret)
+            if not pending_secrets:
+                pending_secrets = secret_candidates(fields, body)
+                manual = manual_url(body)
+                if manual:
+                    manual_status, _, manual_body = fetch(opener, urllib.parse.urljoin(base, manual))
+                    steps.append("manual:%d" % manual_status)
+                    manual_form, manual_fields = pick_form(manual_body)
+                    for candidate in secret_candidates(manual_fields, manual_body):
+                        if candidate not in pending_secrets:
+                            pending_secrets.append(candidate)
+                    if pending_secrets and manual_form is not None:
+                        action, fields, body = manual_form, dict(manual_fields), manual_body
+                all_secrets = list(pending_secrets)
+                if not pending_secrets:
+                    return {
+                        "ok": False,
+                        "stage": "configure-totp",
+                        "error": "TOTP secret is not present on the configuration page",
+                        "steps": steps,
+                        "cookies": jar_names(),
+                    }
+            fields = dict(fields)
+            fields["totp"] = totp_code(pending_secrets[0])
             fields["userLabel"] = "e0-harness"
-            totp_secret = secret
+            totp_secret = pending_secrets[0]
+            attempts.append({"secret_length": len(totp_secret)})
         elif "otp" in fields:
             kind = "otp"
             if not totp_secret:
@@ -302,6 +346,23 @@ def browser_login(base, realm, client_id, client_secret, redirect_uri, username,
                 "stage": "otp",
                 "error": error_text(body) or "invalid TOTP code was rejected",
                 "steps": steps,
+                "cookies": jar_names(),
+            }
+        if kind == "configure-totp":
+            # A rejected code re-renders the enrollment page; try the next
+            # candidate secret before giving up.
+            if pending_secrets and pending_secrets[0] == totp_secret:
+                pending_secrets.pop(0)
+            if pending_secrets:
+                steps.append("retry-secret")
+                continue
+            return {
+                "ok": False,
+                "stage": "configure-totp",
+                "error": error_text(body) or "all TOTP secret candidates were rejected",
+                "steps": steps,
+                "attempts": attempts,
+                "secret_lengths": [len(item) for item in all_secrets],
                 "cookies": jar_names(),
             }
         message = error_text(body)
@@ -363,12 +424,13 @@ browser() { # realm user flow [totp_secret] [flag]
   python3 "$ROOT/oidc.py" browser "$BASE" "$1" e0-app "$CLIENT_SECRET" "$BASE/callback" "$2" "$USER_PW" "$3" "${4:-}" "${5:-}"
 }
 browser_diag() {
-  printf 'B-07: -- flow stage=%s error=%s steps=%s page_error=%s cookies=%s\n' \
+  printf 'B-07: -- flow stage=%s error=%s steps=%s page_error=%s cookies=%s secret_lengths=%s\n' \
     "$(printf '%s' "$1" | jq -r '.stage // "-"')" \
     "$(printf '%s' "$1" | jq -r '.error // "-"')" \
     "$(printf '%s' "$1" | jq -c '.steps // []')" \
     "$(printf '%s' "$1" | jq -r '.page_error // "-"')" \
-    "$(printf '%s' "$1" | jq -c '.cookies // []')"
+    "$(printf '%s' "$1" | jq -c '.cookies // []')" \
+    "$(printf '%s' "$1" | jq -c '.secret_lengths // []')"
 }
 
 step "starting Keycloak (${IMG})"
