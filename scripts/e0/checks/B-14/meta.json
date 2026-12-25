@@ -6,6 +6,6 @@
     "depends_on":  [
 
                    ],
-    "pass_criteria":  "По критериям docs/E0_PLAN.md для этой проверки",
-    "implementation_status":  "stub"
+    "pass_criteria":  "Офлайн-гейт scripts/e0/checks/B-14: LICENSE продукта = Apache-2.0; инвентаризация THIRD-PARTY.md (§1 зависимости, §2 образы, §3 обязанности) полна; каждая зависимость go.mod подтверждена h1-хэшем go.sum, классифицирована классом P и разрешённой лицензией; каждый образ поставки запиннен по @sha256:, совпадает с инвентарём по тегу и digest, класс P/C, для класса C указан source offer; модули и образы классов SA/NC, GPL/AGPL-импортов и запрещённых продуктов отсутствуют",
+    "implementation_status":  "implemented"
 }
