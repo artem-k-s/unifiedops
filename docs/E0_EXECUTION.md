@@ -38,6 +38,44 @@ Evidence каждой проверки сохраняется артефакто
 B-06: лимит увеличен владельцем до 8 минут (первый boot NetBox ~4 мин). B-18 и B-19 уже подтверждены evidence ARCH-19 (PR #84): повторный прогон не выполняется, статус `REUSED_VERIFIED` со
 ссылкой на run 51786393296; при изменении CI-инструментов проверка выполняется повторно.
 
+### 2.1 Фактические статусы после двух циклов (2026-12-25)
+
+Источники: поток A — run 51794659150 (SHA `d4b8651`), поток B — run 51794596296 (SHA `97299ba`), поток C — run
+51791785857 (SHA `f5c2cdb`); статусы сверены с артефактами `e0-evidence-<ID>` и `e0-summary` этих прогонов.
+
+| Проверка | Статус | Evidence / основание |
+|---|---|---|
+| B-01 River | `REQUIRED_PENDING` | River не реализован (нет зависимости, worker-режима, river-схемы); `blocked_reason` в `meta.json` |
+| B-02 SDK из OpenAPI | `REQUIRED_PENDING` | в репозитории нет machine-readable OpenAPI; генератор только protobuf/gRPC |
+| B-03 MeshCentral | `REQUIRED_PENDING` | контейнер разворачивается (TLS UI, `/health.ashx` 200, digest), но нужна вторая машина с агентом и admin-аккаунт |
+| B-04 Zabbix API | `EXECUTED_PASS` | login, `host.create` (2), pagination/ordering, maintenance create/get/delete, `problem.get`, деградация и восстановление (findings: `offset` игнорируется — нужен keyset-paging) |
+| B-05 GLPI | `EXECUTED_PASS` | auto-install, application token, Computer, Ticket с ITIL-полями, связь Item_Ticket Computer↔Ticket, read-back |
+| B-06 NetBox | `EXECUTED_FAIL` | стенд поднялся, но REST API не готов за 240 с (первый boot ~271 с) — таймаут ожидания, не подтверждённый FAIL продукта; лимит поднят до 8 мин, окно ожидания в `check.sh` не изменено — нужен перепрогон после правки логики |
+| B-07 OIDC/MFA | `REQUIRED_PENDING` (не подтверждён прогоном) | evidence run 51794659150: `EXECUTED_FAIL` на шаге TOTP-входа (`invalid_grant`); в `main` статус изменён коммитом `7faac50`, который меняет и `B-07/check.sh` (`exit 2` вместо `fail`) — этот путь не исполнялся, нужен перепрогон |
+| B-08 SIS | `EXECUTED_PASS` | два PostgreSQL 16: изоляция ролей и БД, независимый restore одной БД, перенос по конфигурации, явная деградация |
+| B-09 Semaphore/Ansible | `EXECUTED_PASS` | cookie-сессия, project/template/inventory, task `success` с verifiable output, отказ raw command (HTTP 400) |
+| B-10 iTop вместо провайдера | `REQUIRED_PENDING` | нет provider-контракта, реестра провайдеров и адаптера iTop в коде |
+| B-11 Смена экземпляра | `REQUIRED_PENDING` | нет asset registry с `provider_ref`, natural-key reconciliation и маршрутизации по scope |
+| B-12 Tenant isolation | `EXECUTED_PASS` | сборка control plane, продакшн-схема, 18 негативных тестов (0 обходов, 0 skip); провайдерский уровень — pending вместе с адаптерами |
+| B-13 Отказоустойчивость интеграций | `REQUIRED_PENDING` | провайдерских адаптеров в репозитории нет — отказ инжектировать некуда |
+| B-14 Лицензии/NOTICE | `EXECUTED_PASS` | офлайн-гейт `scripts/e0/checks/B-14/` + `THIRD-PARTY.md` (48 зависимостей, 8 образов, классы P/C) |
+| B-15 Установка/обновление/бэкап/восстановление | `REQUIRED_PENDING` | нужен чистый хост и полный стек с измерением RTO/RPO и проверкой отката |
+| B-16 Потребление ресурсов | `REQUIRED_PENDING` | частичное измерение стендовых контейнеров Zabbix/GLPI/NetBox/Keycloak как входные данные; бюджеты профилей не утверждены |
+| B-17 ИИ read-only | `REQUIRED_PENDING` | нет AI-интеграции (LiteLLM, цитаты источников, бюджет, аудит вызовов) |
+| B-18 Impact Analysis | `REUSED_VERIFIED` | evidence ARCH-19, run 51786393296 |
+| B-19 Verified Evidence reuse | `REUSED_VERIFIED` | evidence ARCH-19, run 51786393296 |
+| B-20 Независимый архив аудита | `EXECUTED_PASS` | S3-стенд с Object Lock (SeaweedFS, digest в evidence): append-only хеш-цепочка, retention/legal hold, отказ удаления, детект подмены, restore-drill 15 событий |
+
+Сводка: `EXECUTED_PASS` — 7 (B-04, B-05, B-08, B-09, B-12, B-14, B-20); `EXECUTED_FAIL` — 1 (B-06, таймаут
+стенда); `REQUIRED_PENDING` — 10; `REUSED_VERIFIED` — 2. Итоговый прогон потока A: 6 runner minutes, потока B:
+10 runner minutes, потока C: 0 (проверки уложились в секунды).
+
+Оговорки по провенансу evidence: `REQUIRED_PENDING` — не PASS. Evidence привязано к SHA ветки прогона; после
+прогона в `main` попали только meta-правки (`evidence_run`, `blocked_reason`, лимит B-06), кроме B-07, где
+коммит `7faac50` меняет и исполняемую логику — поэтому B-07 в `main` считается не подтверждённым до перепрогона.
+Стенды используют `:latest` (MeshCentral, SeaweedFS) с зафиксированным в evidence digest — для повторяемости
+рекомендуется пиннинг по digest в `check.sh`.
+
 ## 3. Правила
 
 1. Проверки выполняются **только** в облачных runners; нативные прогоны — по отдельному разрешению владельца.
@@ -49,6 +87,9 @@ B-06: лимит увеличен владельцем до 8 минут (пер
 6. Результат проверки фиксируется в #86 (статус, run id, ссылка на evidence) и в `docs/E0_PLAN.md` при изменении
    вывода.
 7. Пропуск не считается PASS: `REQUIRED_PENDING` — не выполненная проверка.
+8. Изменение исполняемой логики `check.sh` после прогона инвалидирует статус проверки: нужен перепрогон.
+   Meta-only правки (`evidence_run`, `blocked_reason`, лимиты runner minutes) допустимы без прогона, но не
+   превращают `EXECUTED_FAIL` в PASS и фиксируются в #86.
 
 ## 4. Что делать потоку
 
@@ -66,16 +107,14 @@ B-06: лимит увеличен владельцем до 8 минут (пер
 - Переиспользование evidence между запусками E0 не включено; ссылка на предыдущий run допустима только как
   `REUSED_VERIFIED` с доказанной неизменностью входов.
 
-## 6. Статус проверок потока C (Delivery & QA)
+## 6. Блокеры B-15 и B-16 (поток C)
 
-| Проверка | Статус | Основание |
-|---|---|---|
-| B-14 Лицензии/NOTICE/модель поставки | `EXECUTED_PASS` | офлайн-гейт `scripts/e0/checks/B-14/` (LICENSE, `THIRD-PARTY.md`, версии + `h1:` из `go.sum`, digest образов, классы P/C/SA/NC); сеть и Docker не используются |
-| B-15 Установка/обновление/бэкап/восстановление | `REQUIRED_PENDING` | нужен полный стек и чистый хост для измерения RTO/RPO и проверки откатa; сценарии `tests/deployment/*` входят в отдельный deployment-прогон `quality.yml` |
-| B-16 Потребление ресурсов Minimal/Standard | `REQUIRED_PENDING` | нужны утверждённые бюджеты RAM/CPU и стенд со сбором метрик; значения профилей в `docs/architecture/INSTALL_PROFILES.md` — `PROPOSED (E0)` |
-| B-18 Impact Analysis | `REUSED_VERIFIED` | evidence ARCH-19, run 51786393296 |
-| B-19 Verified Evidence reuse | `REUSED_VERIFIED` | evidence ARCH-19, run 51786393296 |
+Статусы — в §2.1. `REQUIRED_PENDING` — невыполненная проверка, а не PASS:
 
-`REQUIRED_PENDING` — невыполненная проверка, а не PASS: B-15 и B-16 остаются блокерами до решения владельца о
-full-stack стенде/native runner и утверждении бюджетов ресурсов. Инвентаризация поставки для B-14 — `THIRD-PARTY.md`
-(классификация P/C/SA/NC и обязанности по модели поставки).
+- **B-15:** нужен чистый хост и полный стек (PostgreSQL, собранный Control Plane, PKI, каталог бэкапа) с измерением
+  RTO/RPO и проверкой отката; переиспользуемые сценарии `tests/deployment/*` — отдельный deployment-прогон
+  `quality.yml`, а не одна проверка в `e0.yml`.
+- **B-16:** нужны утверждённые владельцем бюджеты RAM/CPU и стенд профиля с окном нагрузки. Сделано частичное
+  измерение (`measure.py`): фактические cgroup-метрики контейнеров Zabbix 7.0, GLPI 10.0.28, NetBox v4.7.8,
+  Keycloak 26.8.4 (версии из проверок A/B), отчёт — `e0-evidence/B-16-measurement.md`. Это входные данные для
+  бюджетов, а не подтверждение профилей Minimal/Standard.
