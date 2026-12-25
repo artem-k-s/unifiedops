@@ -1029,3 +1029,14 @@ FIX-F02 HIGH safety requirement: fixed_version is report text, not verified avai
 FIX-F03 MEDIUM VERIFIED: no explicit scan age/provenance filter in visible query; host fingerprint equality does not prove freshness. Include stale/unknown flags and prevent unverified automatic remediation.
 FIX-F04 MEDIUM: materialized visible/grouped sets and per-host package aggregation before pagination can be costly; benchmark 1000 endpoints, indexes/EXPLAIN, bounded queries.
 PROPOSED existing issues45/46/24/30: separate advisory candidates from executable typed patch plans; Windows and Linux platform adapters, Docker rebuild/redeploy not in-container patch, staged rollout and failure stop. No tests or implementation. Automation excluded.
+
+
+## 40. Asset catalog and detail semantics
+Baseline 9a83b5ebb2ab4b84a53aee04cc5a9e28e8a3c63c. Complete reads control-plane-go/internal/database/asset_catalog.go L1–87 and asset_detail.go L1–77 (164 numbered lines).
+CAT-F01 VERIFIED positive: catalog L44–59 tenant/org/agent/kind/search/observation filters, keyset pagination on observed_at/id; L81–86 explicit tenant/org consistency joins. Detail L41–57 scoped active asset and same-agent/org/tenant relationship peers, paginated 50.
+CAT-F02 MEDIUM: latest snapshot equality L46,55–56 and detail L60 is not freshness or completeness; distinguish last observation, receive time, collector omission, offline and retired. Existing INV-F06 applies. No confirmed retirement defect.
+CAT-F03 MEDIUM: mutable observed_at keyset can skip or repeat records during concurrent collection; define live browsing semantics, stable snapshot/export for reports. Handler limit/cursor validation not verified.
+CAT-F04 MEDIUM: substring lower/strpos search L53 and materialized relationship count detail L42–65 may be costly at scale. Verify indexes and EXPLAIN with representative 1000 endpoints; no measured regression.
+CAT-F05 MEDIUM: same-agent peer restriction L53 prevents cross-agent relationships in this detail query; preserve security boundary now, design explicit organization-scoped identity reconciliation for topology and duplicate observations across VMware/SNMP/agent providers. No cross-agent exposure.
+CAT-F06 MEDIUM: detail L61–63 reports existence of scan/SBOM, not freshness/provenance; expose distinct states. Raw external_id/attributes L38,60 require field sensitivity and size review before UI/export.
+PROPOSED: preserve existing catalog, keyset pagination and scoped joins; extend existing inventory issue20 with coverage/identity/freshness semantics and issue69 with scale evidence. No new issues, tests or product changes. Automation excluded.
