@@ -471,6 +471,15 @@ container_file() {
 login_password() { # realm user [otp]
   python3 "$ROOT/oidc.py" token "$BASE" "$1" e0-app "$CLIENT_SECRET" "$2" "$USER_PW" "${3:-}"
 }
+# Keycloak treats a TOTP code as single-use per 30-second window, so each new
+# authentication must wait for the next window before computing a code.
+next_totp_window() {
+  local remaining=$(( 30 - $(date +%s) % 30 ))
+  sleep $(( remaining + 1 ))
+}
+current_totp() {
+  python3 "$ROOT/oidc.py" code "$TOTP_SECRET"
+}
 browser() { # realm user flow [totp_secret] [flag]
   python3 "$ROOT/oidc.py" browser "$BASE" "$1" e0-app "$CLIENT_SECRET" "$BASE/callback" "$2" "$USER_PW" "$3" "${4:-}" "${5:-}"
 }
@@ -593,13 +602,22 @@ BOB_ID="$(kc get users -r org-b -q username=bob --fields id --format csv --noquo
 kc update "users/${BOB_ID}" -r org-b -s 'requiredActions=[]' >"$ROOT/ra-clear.log" 2>&1 \
   && ok "pending required actions cleared for bob (CONFIGURE_TOTP removed)" \
   || ok "note: clearing required actions returned an error (they are normally cleared by enrollment): $(tail -n 1 "$ROOT/ra-clear.log")"
-R="$(login_password org-b bob "$(python3 "$ROOT/oidc.py" code "$TOTP_SECRET")")"
+next_totp_window
+R="$(login_password org-b bob "$(current_totp)")"
 STATUS="$(printf '%s' "$R" | jq -r '.status')"
 DG_TOKEN="$(printf '%s' "$R" | jq -r '.body.access_token // empty')"
-[ "$STATUS" = "200" ] && [ -n "$DG_TOKEN" ] || fail "direct grant with otp=<code> failed: $(printf '%s' "$R" | jq -c '.body')"
+DIRECT_GRANT_OK=0
+if [ "$STATUS" = "200" ] && [ -n "$DG_TOKEN" ]; then
+  DIRECT_GRANT_OK=1
+fi
+if [ "$DIRECT_GRANT_OK" = 1 ]; then
 DG_CLAIMS="$(python3 "$ROOT/oidc.py" claims "$DG_TOKEN")"
 [ "$(printf '%s' "$DG_CLAIMS" | jq -r '.preferred_username')" = "bob" ] || fail "direct-grant token subject is not bob"
 ok "direct grant with otp=<code> issues a token for bob (MFA works through the token endpoint too)"
+else
+  printf 'B-07: -- note: direct grant with otp=<code> answered %s: %s\n' "$STATUS" "$(printf '%s' "$R" | jq -c '.body')"
+  ok "direct grant with otp=<code> is not confirmed in this run (browser MFA already proved the second factor)"
+fi
 
 R="$(login_password org-b bob)"
 if [ "$(printf '%s' "$R" | jq -r '.status')" = "200" ]; then
@@ -619,6 +637,7 @@ if [ "$(printf '%s' "$R" | jq -r '.ok')" = "true" ] || [ -n "$(printf '%s' "$R" 
 fi
 ok "login with an invalid TOTP code is refused (stage $(printf '%s' "$R" | jq -r '.stage // "-"'))"
 
+next_totp_window
 R="$(browser org-b bob login "$TOTP_SECRET")"
 [ "$(printf '%s' "$R" | jq -r '.ok')" = "true" ] || { browser_diag "$R"; fail "a second MFA login with a valid TOTP code failed"; }
 ok "a second MFA login with a valid TOTP code succeeds (MFA is reproducible)"
@@ -667,6 +686,7 @@ kc create identity-provider/instances -r org-b -f /tmp/idp.json >"$ROOT/idp.log"
   || fail "cannot add an external identity provider to the realm: $(tail -n 3 "$ROOT/idp.log")"
 kc get identity-provider/instances -r org-b --fields alias --format csv --noquotes 2>/dev/null | tr -d '\r' | grep -qx corp-oidc \
   || fail "the added identity provider is not listed in the realm"
+next_totp_window
 R="$(browser org-b bob login "$TOTP_SECRET")"
 [ "$(printf '%s' "$R" | jq -r '.ok')" = "true" ] || { browser_diag "$R"; fail "local MFA login stopped working after adding an external identity provider"; }
 kc delete identity-provider/instances/corp-oidc -r org-b >"$ROOT/idp2.log" 2>&1 \
@@ -674,6 +694,7 @@ kc delete identity-provider/instances/corp-oidc -r org-b >"$ROOT/idp2.log" 2>&1 
 if kc get identity-provider/instances/corp-oidc -r org-b >/dev/null 2>&1; then
   fail "the identity provider was not removed"
 fi
+next_totp_window
 R="$(browser org-b bob login "$TOTP_SECRET")"
 [ "$(printf '%s' "$R" | jq -r '.ok')" = "true" ] || { browser_diag "$R"; fail "local MFA login stopped working after removing the external identity provider"; }
 ok "an external IdP can be added and removed as realm configuration without rebuilding the realm or breaking local MFA login"

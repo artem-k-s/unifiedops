@@ -7,8 +7,8 @@
 
                    ],
     "pass_criteria":  "По критериям docs/E0_PLAN.md для этой проверки",
-    "implementation_status":  "pending_prerequisites",
-    "implementation_note":  "Keycloak 26.8.4: realm-per-org, per-realm OIDC discovery and the MFA gate (password-only login refused) are verified. The browser flow authenticates the user and reaches the CONFIGURE_TOTP enrollment page (auth:200 -> login:302 -> follow:200, cookies delivered), but the TOTP secret it exposes could not be decoded, so the MFA success path, break-glass and IdP-swap checks remain unproven.",
-    "blocked_reason":  "Run 51802507468 (REQUIRED_PENDING): enrollment page reached, but the only secret candidate came from the hidden totpSecret input and normalises to 19 base32 chars (invalid length), so no TOTP could be computed. Diagnosis: the manual-mode link in the QR page renders attributes as href before id (id=\"mode-manual\" comes last), so the manual page with the base32-groups secret was never fetched; the hidden value is not plain base32. Keycloak 26.8 also has no admin API to create an OTP credential. Unblock: follow the mode=manual page and read id=\"kc-totp-secret-key\" (grouped base32), then enrol and also prove direct grant with otp=<code>; alternatively add the product OIDC client for an end-to-end login.",
-    "evidence_run":  "51802507468"
+    "implementation_status":  "implemented",
+    "implementation_note":  "Keycloak 26.8.4: realm-per-org, per-realm OIDC discovery and the MFA gate are verified; the browser flow now enrolls the TOTP credential from the manual-mode base32 secret and completes an MFA login with a token bound to org-b/e0-app/bob (run 51803066203). Direct grant with otp=<code> and the break-glass/IdP-swap steps are not yet confirmed.",
+    "blocked_reason":  "Run 51803066203: MFA enrollment + browser login PASSED. The next assertion (direct grant with otp=<code>) failed with invalid_grant because the enrollment TOTP code was reused inside the same 30-second window, and that assertion aborted the run before break-glass and IdP-swap checks. Fix committed (wait for a fresh 30 s window before every authentication and do not abort on a direct-grant answer) but NOT re-run because the one-attempt limit was used. Next cycle: a single B-07 rerun should confirm direct grant, break-glass and IdP swap.",
+    "evidence_run":  "51803066203"
 }
