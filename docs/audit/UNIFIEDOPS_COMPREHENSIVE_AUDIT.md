@@ -1113,3 +1113,22 @@ REST issues state=all per_page30 pagination returned 72 records: 38 issues (28 o
 - #64 already records legacy restart audit, replay retention, FAILED vs UNKNOWN, expiry/freshness/unit/double-claim tests and clock skew. Preserve prior accepted merge risk decision; no release authorization. Link RESTART-F05 and audit findings rather than duplicate.
 - #25 existing signed agent rollout/rollback/uninstall and scoped enrollment.
 Open issue map: P0 #13,18,19; inventory #20; monitoring #21,22; admin #23; endpoint scans #24; lifecycle #25; typed operations #26,64; remote support #27; RU/EN #28; pilot #29; Docker scans #30; backup #44; software #45; patches #46; AD #47; SNMP #48; virtualization #49; Zabbix #50; Wazuh #51; SSO #52; K8s #53; HA #54; ITSM #55; reports #69,70. Automation issue17 excluded. Proposed priority changes only, no issue/PR/board mutation. Full comments and merged ancestry not yet verified.
+
+
+## 47. Consolidated product risk register and treatment gates
+Synthesis of sections20–46, baseline 9a83b5ebb2ab4b84a53aee04cc5a9e28e8a3c63c. Proposed grouping, not new vulnerability proof. Exclude automation.
+| Risk group | Findings | Evidence status | Treatment / acceptance | Issue candidate |
+|---|---|---|---|---|
+| R01 tenant/session | AUTH-F03/F04, DB-F02, UI-F02/F03 | raw token path and six-byte minimum verified; escape not proven | scoped query/route negative matrix, digest tokens, centralized password policy, revoke sessions, membership validation |19,18|
+| R02 audit | AUD-F01/F04/F05 | writer coverage gap verified statically | atomic durable events, actor/org/target/result, scoped reader, archive ACK and outage tests |19,64|
+| R03 supply chain | REL-F01/F02/F03, DEP-F07, VER-F01 | schema metadata mismatch verified; trusted wrapper/provenance incomplete | exact schema manifest, signed verified install, atomic rollback, compiler provenance |18,25|
+| R04 recovery | BACKUP-F02/F05, DEP-F06 | partial static evidence | isolated full restore, ACL/roles/PKI/config/revocations, interrupted rotation recovery, measured RPO/RTO |18,29|
+| R05 agent identity | PKI-F04, INV-F02 | review requirement | protected CA, unique keys, renewal/revoke/rollover, explicit pending/disabled policy |19,25,20|
+| R06 frontend | UI-F01 | CDN/floating dependency verified | local pinned assets, offline browser tests, CSP compatibility |23,18|
+| R07 native acceptance | NQA-F01 | evidence gap | exact candidate/combined-tree Linux systemd, Windows service/Job Object, real ARM64, cloud equivalence owner approval |18,29|
+| R08 typed operations | RESTART-F02/F05 | review requirement | no automatic replay after ambiguous outcome, durable reconciliation, negative delivery tests, feature disabled until gate |64,26|
+| R09 Docker privilege | DOCKER-F02 | effective privileges not verified | restricted read-only API capability and mutation denial, or disable collector |20,30|
+| R10 telemetry | MON-F01/F02 | insecure transport verified; disclosure not proven | authenticated encrypted ingress, server-derived tenant, redaction, bounded ingestion |21,22|
+| R11 scan integrity | VULN-F02, HOST-F02, SBOM-F03 | provenance/ordering gap | trusted job/asset binding, report freshness/coverage/history, unverified import label |24,30|
+| R12 patch safety | FIX-F02 | design requirement, no execution observed | trusted repository resolution, simulation, approval, rollback and postscan |45,46|
+P0 core pilot gates R01–07; R08–10 conditional on enabled features and deployment exposure; R11 P1 but do not claim compliance from unverified imports; R12 mandatory before enabling patch execution. Preserve accepted NAS evidence and 72h soak. No numeric likelihood score without exposure/runtime evidence. Risk owner proposed product/security owner, independent reviewer and release approver; residual acceptance explicit and time-bounded, no waiver of tenant isolation or artifact authenticity. Medium risks retained in original sections, not silently closed. Existing issue references are routing proposals, no mutations. No new tests or runtime evidence.
