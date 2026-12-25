@@ -949,3 +949,18 @@ BACKUP-F06 MEDIUM: postgres-snapshot L33–43 standalone backup is plaintext wit
 BACKUP-F07 MEDIUM: pilot-lock L3–8 serializes cooperating local scripts via directory flock, not direct Docker/PG or other hosts. Document maintenance boundary and test interruption/recovery; cron L4 has no explicit alert delivery on failure.
 REL-F01 refinement VERIFIED: pilot-archive L6–14 explicitly checks migration027 digest and includes it in source kit, while previously reviewed release manifest/verifier declare026. This confirms artifact contract inconsistency, not actual runtime schema. Inspect pilot.sh migration application next.
 No tests or product changes. Automation remains excluded.
+
+
+## 34. Production deployment and migration contract
+Baseline 9a83b5ebb2ab4b84a53aee04cc5a9e28e8a3c63c. Complete reads go-deployment/docker-compose.production.yml L1–92 and ops/pilot.sh L1–82 (174 numbered lines).
+DEP-F01 VERIFIED positive: Compose L2–10 read-only root filesystem, all capabilities dropped, no-new-privileges, PID limit, bounded logs; L18/43 nonroot users; PG no published port; CP L55–63 production TLS/mTLS enabled, L75–76 loopback defaults. Runtime config not verified.
+DEP-F02 MEDIUM VERIFIED: L53 database sslmode=disable on internal Compose network. Acceptable only with documented single-host trust boundary; require TLS for external DB/multi-host/HA. No explicit internal network isolation beyond default Compose network.
+DEP-F03 MEDIUM VERIFIED: L56 telemetry disabled in pilot profile; readiness and bounded logs exist but operational metrics/alerts absent from this profile. Add optional secure observability profile and verify no sensitive labels.
+DEP-F04 MEDIUM: no explicit CPU/memory limits in this profile, consistent with prior pilot measurement-first policy. Measure capacity and define customer sizing; do not impose arbitrary limits.
+DEP-F05 MEDIUM PARTIALLY VERIFIED: pilot.sh L9–19 requires secret files0444 within0700 parent and verifies cert/key; Compose L70–72 exports PGPASSWORD. Host directory protection and container mount scope matter; inspect effective permissions and process visibility. No secret exposure established.
+DEP-F06 HIGH recovery review: pilot.sh L37–48 rotates password file before database password update; interruption may leave mismatched credentials. Add recoverable rotation transaction/journal and test container recreation/mount refresh. Do not execute rotation.
+DEP-F07 HIGH release contract: pilot.sh L20–26 chooses packaged build based on local release.sha256 and checks digest, not signature itself. Require trusted verifier provenance before production activation, distinguish source-only pilot mode.
+DEP-F08 VERIFIED positive: migrate-027 L59–78 stops CP, checks PG15 and expected schema objects, backs up, joins migration and role policy in one transaction. Confirms 027 is explicitly supported by installer; REL-F01 manifest026 mismatch remains. Migration is explicit, not proof it has run.
+DEP-F09 MEDIUM: schema detection L52–69 uses object presence rather than full ordered migration ledger/checksum; shell joins SQL using exact textual boundaries L74–78. Propose authoritative schema version/checksum ledger, drift detection, upgrade matrix and rollback compatibility tests. Preserve current atomicity.
+DEP-F10 MEDIUM: compose passthrough L8/36 bypasses maintenance lock; stopped() L30–34 is point-in-time. Document operator trust and prevent concurrent start during migration via controlled lifecycle wrapper.
+No tests, deployment or infrastructure changes. Automation excluded. Next product migration tests, Dockerfiles and PKI.
