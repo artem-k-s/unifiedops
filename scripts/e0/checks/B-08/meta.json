@@ -1,0 +1,11 @@
+{
+    "id":  "B-08",
+    "stream":  "A",
+    "title":  "SIS: изоляция БД и ролей, независимый restore, поведение при отказе",
+    "runner_minutes_limit":  20,
+    "depends_on":  [
+
+                   ],
+    "pass_criteria":  "По критериям docs/E0_PLAN.md для этой проверки",
+    "implementation_status":  "stub"
+}

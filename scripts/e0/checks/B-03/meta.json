@@ -1,0 +1,11 @@
+{
+    "id":  "B-03",
+    "stream":  "B",
+    "title":  "MeshCentral: сессия, TTL, отзыв, NAT, ограничения оболочки",
+    "runner_minutes_limit":  20,
+    "depends_on":  [
+
+                   ],
+    "pass_criteria":  "По критериям docs/E0_PLAN.md для этой проверки",
+    "implementation_status":  "stub"
+}

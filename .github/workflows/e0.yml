@@ -1,0 +1,133 @@
+name: E0 verification
+
+# Cloud-only practical verification of the E0 checks (issue #86).
+# Native runners are NOT used and must not be enabled without owner permission.
+
+on:
+  workflow_dispatch:
+    inputs:
+      checks:
+        description: "Comma-separated check ids, e.g. B-01,B-07 (empty = all)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e0-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  PYTHONUNBUFFERED: "1"
+
+jobs:
+  prepare:
+    name: Select checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      ids: ${{ steps.sel.outputs.ids }}
+      matrix: ${{ steps.sel.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Validate registry and select checks
+        id: sel
+        run: |
+          set -euo pipefail
+          python3 scripts/e0/selftest.py
+          python3 scripts/e0/select.py "${{ inputs.checks }}" >> "$GITHUB_OUTPUT"
+
+  verify:
+    name: E0 ${{ matrix.check }}
+    needs: prepare
+    if: needs.prepare.outputs.matrix != '[]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        check: ${{ fromJSON(needs.prepare.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Run check
+        env:
+          CHECK_ID: ${{ matrix.check }}
+        run: bash scripts/e0/run-check.sh "${CHECK_ID}"
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: e0-evidence-${{ matrix.check }}
+          path: e0-evidence/
+          retention-days: 30
+          if-no-files-found: warn
+
+  summary:
+    name: E0 summary
+    needs: [prepare, verify]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        continue-on-error: true
+        with:
+          pattern: e0-evidence-*
+          path: e0-evidence
+          merge-multiple: true
+      - name: Aggregate results
+        env:
+          REQUESTED: ${{ needs.prepare.outputs.ids }}
+        run: |
+          set -euo pipefail
+          mkdir -p e0-evidence
+          python3 - <<'PY'
+          import json, os, pathlib
+          requested = [item for item in os.environ.get("REQUESTED", "").split(",") if item]
+          rows, missing, failed = [], [], []
+          for check_id in requested:
+              path = pathlib.Path("e0-evidence") / f"{check_id}.json"
+              if not path.exists():
+                  missing.append(check_id)
+                  rows.append(f"| {check_id} | REQUIRED_PENDING | - | - |")
+                  continue
+              data = json.loads(path.read_text(encoding="utf-8"))
+              status = data.get("status", "INVALIDATED")
+              if status == "EXECUTED_FAIL":
+                  failed.append(check_id)
+              rows.append(f"| {check_id} | {status} | {data.get('duration_seconds', '-')} | {data.get('runner_minutes', '-')} |")
+          total_minutes = 0
+          for check_id in requested:
+              path = pathlib.Path("e0-evidence") / f"{check_id}.json"
+              if path.exists():
+                  total_minutes += int(json.loads(path.read_text(encoding="utf-8")).get("runner_minutes", 0))
+          lines = ["### E0 verification", "", "| Check | Status | Seconds | Runner minutes |", "|---|---|---|---|"] + rows
+          lines += ["", f"Requested: {len(requested)}; missing: {len(missing)}; failed: {len(failed)}", f"Runner minutes this run: {total_minutes}"]
+          summary = "\n".join(lines) + "\n"
+          pathlib.Path("e0-summary.md").write_text(summary, encoding="utf-8")
+          print(summary)
+          if missing or failed:
+              print("E0 is not complete: missing or failed checks present")
+              raise SystemExit(1)
+          PY
+      - name: Upload summary
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: e0-summary
+          path: e0-summary.md
+          retention-days: 30
+          if-no-files-found: warn
+      - name: Publish summary
+        if: always()
+        run: cat e0-summary.md >> "$GITHUB_STEP_SUMMARY" || true

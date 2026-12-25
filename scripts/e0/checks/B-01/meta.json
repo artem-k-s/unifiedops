@@ -1,0 +1,11 @@
+{
+    "id":  "B-01",
+    "stream":  "A",
+    "title":  "River: идемпотентность, повторы, отмена, восстановление, изоляция организаций",
+    "runner_minutes_limit":  20,
+    "depends_on":  [
+
+                   ],
+    "pass_criteria":  "По критериям docs/E0_PLAN.md для этой проверки",
+    "implementation_status":  "stub"
+}

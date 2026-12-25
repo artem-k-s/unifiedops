@@ -1,0 +1,11 @@
+{
+    "id":  "B-13",
+    "stream":  "A",
+    "title":  "Деградация интеграций без тихой нормы",
+    "runner_minutes_limit":  10,
+    "depends_on":  [
+
+                   ],
+    "pass_criteria":  "По критериям docs/E0_PLAN.md для этой проверки",
+    "implementation_status":  "stub"
+}
