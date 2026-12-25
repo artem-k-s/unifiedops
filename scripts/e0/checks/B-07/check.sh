@@ -158,36 +158,12 @@ login_totp() {
   printf '%s' "$response"
 }
 
-step "starting Keycloak (${IMG})"
-docker pull -q "$IMG" >/dev/null 2>"$ROOT/pull.err" || fail "cannot pull ${IMG}: $(tail -n 2 "$ROOT/pull.err")"
-docker run -d --name "$KC" -p "${PORT}:8080" \
-  -e KC_BOOTSTRAP_ADMIN_USERNAME=admin \
-  -e KC_BOOTSTRAP_ADMIN_PASSWORD="$ADMIN_PW" \
-  "$IMG" start-dev --http-port=8080 >/dev/null 2>&1 || fail "cannot start Keycloak"
-
-READY=0
-for i in $(seq 1 90); do
-  if curl -sf --max-time 3 "${BASE}/health/ready" >/dev/null 2>&1 || curl -sf --max-time 3 "${BASE}/realms/master" >/dev/null 2>&1; then
-    READY=1
-    break
-  fi
-  sleep 2
-done
-if [ "$READY" != 1 ]; then
-  docker logs --tail 40 "$KC" 2>&1 || true
-  fail "Keycloak did not become ready"
-fi
-ok "Keycloak is ready on ${BASE}"
-
-step "creating two organization realms"
-kc config credentials --server http://127.0.0.1:8080 --realm master --user admin --password "$ADMIN_PW" >"$ROOT/cred.log" 2>&1 \
-  || fail "cannot authenticate the admin CLI: $(tail -n 3 "$ROOT/cred.log")"
-kc create realms -s realm=org-a -s enabled=true >"$ROOT/realm.log" 2>&1 \
-  || fail "cannot create realm org-a: $(tail -n 3 "$ROOT/realm.log")"
-
-# org-b is created from a realm import: the OIDC client and a user with a TOTP
-# credential are part of the realm configuration, exactly like a realm export.
-container_file /tmp/realm-b.json <<JSON
+step "preparing the second organization realm as an import file"
+# Keycloak's admin import endpoints reject the request body on this stand, so the
+# realm, its OIDC client and a user with a TOTP credential are seeded through the
+# documented --import-realm mechanism (the same realm export/import format).
+mkdir -p "$ROOT/import"
+cat >"$ROOT/import/org-b.json" <<JSON
 {
   "realm": "org-b",
   "enabled": true,
@@ -219,8 +195,37 @@ container_file /tmp/realm-b.json <<JSON
   ]
 }
 JSON
-kc create realms -f /tmp/realm-b.json >"$ROOT/realm-b.log" 2>&1 \
-  || fail "cannot import realm org-b with its client and MFA user: $(tail -n 3 "$ROOT/realm-b.log")"
+chmod 755 "$ROOT" "$ROOT/import"
+chmod 644 "$ROOT/import/org-b.json"
+
+step "starting Keycloak (${IMG}) with the realm import"
+docker pull -q "$IMG" >/dev/null 2>"$ROOT/pull.err" || fail "cannot pull ${IMG}: $(tail -n 2 "$ROOT/pull.err")"
+docker run -d --name "$KC" -p "${PORT}:8080" \
+  -v "$ROOT/import:/opt/keycloak/data/import:ro" \
+  -e KC_BOOTSTRAP_ADMIN_USERNAME=admin \
+  -e KC_BOOTSTRAP_ADMIN_PASSWORD="$ADMIN_PW" \
+  "$IMG" start-dev --http-port=8080 --import-realm >/dev/null 2>&1 || fail "cannot start Keycloak"
+
+READY=0
+for i in $(seq 1 90); do
+  if curl -sf --max-time 3 "${BASE}/health/ready" >/dev/null 2>&1 || curl -sf --max-time 3 "${BASE}/realms/master" >/dev/null 2>&1; then
+    READY=1
+    break
+  fi
+  sleep 2
+done
+if [ "$READY" != 1 ]; then
+  docker logs --tail 40 "$KC" 2>&1 || true
+  fail "Keycloak did not become ready"
+fi
+ok "Keycloak is ready on ${BASE}"
+
+step "creating two organization realms"
+kc config credentials --server http://127.0.0.1:8080 --realm master --user admin --password "$ADMIN_PW" >"$ROOT/cred.log" 2>&1 \
+  || fail "cannot authenticate the admin CLI: $(tail -n 3 "$ROOT/cred.log")"
+kc create realms -s realm=org-a -s enabled=true >"$ROOT/realm.log" 2>&1 \
+  || fail "cannot create realm org-a: $(tail -n 3 "$ROOT/realm.log")"
+docker logs "$KC" 2>&1 | grep -iE 'import|realm' | tail -n 5 || true
 REALMS="$(kc get realms --fields realm --format csv --noquotes 2>/dev/null | tr -d '\r' | tr '\n' ' ')"
 case "$REALMS" in
   *org-a*) ;;
@@ -228,7 +233,7 @@ case "$REALMS" in
 esac
 case "$REALMS" in
   *org-b*) ;;
-  *) fail "realm org-b is missing: ${REALMS}" ;;
+  *) docker logs "$KC" 2>&1 | grep -iE 'import|error' | tail -n 20 || true; fail "realm org-b is missing after the realm import: ${REALMS}" ;;
 esac
 ok "realms org-a and org-b exist (realm-per-organization)"
 
