@@ -141,10 +141,15 @@ def pick_form(html_text):
 
 
 def normalize_secret(raw):
-    """Return base32 candidates derived from a raw secret string, best first."""
+    """Return base32 candidates for a raw secret string, best first.
+
+    The manual-mode page renders the secret as base32 groups separated by spaces;
+    tolerate spaces/dashes, lower case and absent '=' padding.
+    """
     candidates = []
     for text in (raw, urllib.parse.unquote(raw)):
         cleaned = html_lib.unescape(text)
+        cleaned = cleaned.replace("-", " ").replace("_", " ")
         cleaned = re.sub(r"\s+", "", cleaned).upper().rstrip("=")
         cleaned = re.sub(r"[^A-Z2-7]", "", cleaned)
         if cleaned and cleaned not in candidates:
@@ -155,11 +160,11 @@ def normalize_secret(raw):
 def secret_candidates(fields, html_text):
     """Collect every plausible place where Keycloak exposes the TOTP secret."""
     raws = []
+    for match in re.finditer(r'id="kc-totp-secret-key"[^>]*>\s*([A-Za-z2-7 =\-\s]+?)\s*<', html_text, re.I):
+        raws.append(match.group(1))
     if fields and fields.get("totpSecret"):
         raws.append(fields["totpSecret"])
     for match in re.finditer(r'name="totpSecret"[^>]*value="([^"]+)"', html_text, re.I):
-        raws.append(match.group(1))
-    for match in re.finditer(r'id="kc-totp-secret-key"[^>]*>\s*([A-Za-z2-7 =\s]+?)\s*<', html_text, re.I):
         raws.append(match.group(1))
     candidates = []
     for raw in raws:
@@ -186,7 +191,8 @@ def error_text(html_text):
 
 
 def totp_code(secret, offset=0):
-    value = re.sub(r"\s+", "", secret).upper().rstrip("=")
+    """RFC 6238 TOTP: HMAC-SHA1, 6 digits, 30 second step."""
+    value = re.sub(r"[\s\-]", "", secret).upper().rstrip("=")
     value += "=" * ((8 - len(value) % 8) % 8)
     key = base64.b32decode(value)
     counter = int(time.time()) // 30 + offset
@@ -220,11 +226,18 @@ def code_from_location(location):
     return codes[0] if codes else ""
 
 
+def token_from_response(token_response):
+    body = token_response.get("body", {})
+    if token_response.get("status") != 200 or not body.get("access_token"):
+        return None, body
+    return body["access_token"], body
+
+
 def browser_login(base, realm, client_id, client_secret, redirect_uri, username, password, flow, totp_secret, flag):
     steps = []
-    pending_secrets = []
-    all_secrets = []
-    attempts = []
+    seen_secrets = []
+    pending_configure = []
+    pending_otp = []
     # Keycloak treats localhost as a secure context and therefore marks its auth
     # cookies (AUTH_SESSION_ID, KC_RESTART) as Secure. The default cookie policy
     # refuses to send Secure cookies over plain HTTP, so the login POST would be
@@ -234,7 +247,10 @@ def browser_login(base, realm, client_id, client_secret, redirect_uri, username,
     policy.secure_protocols = ("http", "https", "wss")
     jar = http.cookiejar.CookieJar(policy)
     opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar), NoRedirect())
-    jar_names = lambda: sorted({cookie.name for cookie in jar})
+
+    def jar_names():
+        return sorted({cookie.name for cookie in jar})
+
     auth_url = base + "/realms/" + realm + "/protocol/openid-connect/auth?" + urllib.parse.urlencode(
         {
             "client_id": client_id,
@@ -247,19 +263,14 @@ def browser_login(base, realm, client_id, client_secret, redirect_uri, username,
     status, headers, body = fetch(opener, auth_url)
     steps.append("auth:%d" % status)
     if status != 200:
-        return {"ok": False, "stage": "auth", "error": "authorization endpoint returned %d" % status, "steps": steps, "cookies": jar_names()}
+        return {"ok": False, "stage": "auth", "error": "authorization endpoint returned %d" % status,
+                "steps": steps, "cookies": jar_names()}
 
-    for _ in range(16):
+    for _ in range(24):
         action, fields = pick_form(body)
         if action is None:
-            return {
-                "ok": False,
-                "stage": "form",
-                "error": "no login/TOTP form on the page",
-                "steps": steps,
-                "page_error": error_text(body),
-                "cookies": jar_names(),
-            }
+            return {"ok": False, "stage": "form", "error": "no login/TOTP form on the page",
+                    "steps": steps, "page_error": error_text(body), "cookies": jar_names()}
         fields = dict(fields)
         if "username" in fields:
             kind = "login"
@@ -267,46 +278,55 @@ def browser_login(base, realm, client_id, client_secret, redirect_uri, username,
             fields["password"] = password
         elif "totp" in fields:
             kind = "configure-totp"
-            if not pending_secrets:
-                pending_secrets = secret_candidates(fields, body)
+            if not pending_configure:
+                candidates = []
                 manual = manual_url(body)
                 if manual:
                     manual_status, _, manual_body = fetch(opener, urllib.parse.urljoin(base, manual))
                     steps.append("manual:%d" % manual_status)
                     manual_form, manual_fields = pick_form(manual_body)
-                    for candidate in secret_candidates(manual_fields, manual_body):
-                        if candidate not in pending_secrets:
-                            pending_secrets.append(candidate)
-                    if pending_secrets and manual_form is not None:
+                    candidates.extend(secret_candidates(manual_fields, manual_body))
+                    if manual_form is not None:
                         action, fields, body = manual_form, dict(manual_fields), manual_body
-                all_secrets = list(pending_secrets)
-                if not pending_secrets:
+                for candidate in secret_candidates(fields, body):
+                    if candidate not in candidates:
+                        candidates.append(candidate)
+                seen_secrets = list(candidates)
+                for secret in candidates:
+                    for offset in (0, -1, 1):
+                        try:
+                            totp_code(secret, offset)
+                        except Exception:
+                            continue
+                        pending_configure.append((secret, offset))
+                if not pending_configure:
                     return {
                         "ok": False,
                         "stage": "configure-totp",
-                        "error": "TOTP secret is not present on the configuration page",
+                        "error": "no decodable base32 TOTP secret on the enrollment page",
                         "steps": steps,
+                        "secret_lengths": [len(item) for item in seen_secrets],
                         "cookies": jar_names(),
                     }
-            fields = dict(fields)
-            fields["totp"] = totp_code(pending_secrets[0])
+            secret, offset = pending_configure[0]
+            fields["totp"] = totp_code(secret, offset)
             fields["userLabel"] = "e0-harness"
-            totp_secret = pending_secrets[0]
-            attempts.append({"secret_length": len(totp_secret)})
+            totp_secret = secret
         elif "otp" in fields:
             kind = "otp"
             if not totp_secret:
-                return {"ok": False, "stage": "otp", "error": "no TOTP secret available for this login", "steps": steps}
-            fields["otp"] = "000000" if flag == "wrong" else totp_code(totp_secret)
+                return {"ok": False, "stage": "otp", "error": "no TOTP secret available for this login",
+                        "steps": steps, "cookies": jar_names()}
+            if flag == "wrong":
+                fields["otp"] = "000000"
+            else:
+                if not pending_otp:
+                    pending_otp = [(totp_secret, offset) for offset in (0, -1, 1)]
+                secret, offset = pending_otp[0]
+                fields["otp"] = totp_code(secret, offset)
         else:
-            return {
-                "ok": False,
-                "stage": "form",
-                "error": "unrecognized form fields",
-                "steps": steps,
-                "fields": sorted(fields),
-                "cookies": jar_names(),
-            }
+            return {"ok": False, "stage": "form", "error": "unrecognized form fields",
+                    "steps": steps, "fields": sorted(fields), "cookies": jar_names()}
 
         status, headers, body = fetch(opener, html_lib.unescape(action), fields)
         steps.append("%s:%d" % (kind, status))
@@ -315,58 +335,47 @@ def browser_login(base, realm, client_id, client_secret, redirect_uri, username,
                 break
             location = header(headers, "Location")
             if not location:
-                return {"ok": False, "stage": kind, "error": "redirect without Location", "steps": steps, "cookies": jar_names()}
+                return {"ok": False, "stage": kind, "error": "redirect without Location",
+                        "steps": steps, "cookies": jar_names()}
             code = code_from_location(location)
             if code:
-                token_response = exchange_code(base, realm, client_id, client_secret, redirect_uri, code)
-                token_body = token_response.get("body", {})
-                if token_response.get("status") != 200 or not token_body.get("access_token"):
-                    return {
-                        "ok": False,
-                        "stage": "token",
-                        "error": "authorization code exchange failed",
-                        "steps": steps,
-                        "response": token_body,
-                    }
-                return {
-                    "ok": True,
-                    "token": token_body["access_token"],
-                    "claims": jwt_claims(token_body["access_token"]),
-                    "secret": totp_secret,
-                    "steps": steps,
-                    "flow": flow,
-                }
+                token, token_body = token_from_response(
+                    exchange_code(base, realm, client_id, client_secret, redirect_uri, code))
+                if token is None:
+                    return {"ok": False, "stage": "token", "error": "authorization code exchange failed",
+                            "steps": steps, "response": token_body}
+                return {"ok": True, "token": token, "claims": jwt_claims(token),
+                        "secret": totp_secret, "steps": steps, "flow": flow}
             status, headers, body = fetch(opener, urllib.parse.urljoin(base, location))
             steps.append("follow:%d" % status)
+
         if kind == "otp" and flag == "wrong":
             # Stop after the first rejected code so the stand records one failure,
             # not a burst that could trip brute-force detection.
-            return {
-                "ok": False,
-                "stage": "otp",
-                "error": error_text(body) or "invalid TOTP code was rejected",
-                "steps": steps,
-                "cookies": jar_names(),
-            }
+            return {"ok": False, "stage": "otp",
+                    "error": error_text(body) or "invalid TOTP code was rejected",
+                    "steps": steps, "cookies": jar_names()}
         if kind == "configure-totp":
-            # A rejected code re-renders the enrollment page; try the next
-            # candidate secret before giving up.
-            if pending_secrets and pending_secrets[0] == totp_secret:
-                pending_secrets.pop(0)
-            if pending_secrets:
-                steps.append("retry-secret")
+            if pending_configure:
+                pending_configure.pop(0)
+            if pending_configure:
+                steps.append("retry-totp")
                 continue
-            return {
-                "ok": False,
-                "stage": "configure-totp",
-                "error": error_text(body) or "all TOTP secret candidates were rejected",
-                "steps": steps,
-                "attempts": attempts,
-                "secret_lengths": [len(item) for item in all_secrets],
-                "cookies": jar_names(),
-            }
+            return {"ok": False, "stage": "configure-totp",
+                    "error": error_text(body) or "all TOTP secret/offset candidates were rejected",
+                    "steps": steps,
+                    "secret_lengths": [len(item) for item in seen_secrets],
+                    "cookies": jar_names()}
+        if kind == "otp" and pending_otp:
+            pending_otp.pop(0)
+            if pending_otp:
+                steps.append("retry-offset")
+                continue
+            return {"ok": False, "stage": "otp",
+                    "error": error_text(body) or "all TOTP offsets were rejected",
+                    "steps": steps, "cookies": jar_names()}
         message = error_text(body)
-        if message and kind in ("login", "otp", "configure-totp"):
+        if message and kind == "login":
             return {"ok": False, "stage": kind, "error": message, "steps": steps, "cookies": jar_names()}
     return {"ok": False, "stage": "loop", "error": "did not reach a token", "steps": steps, "cookies": jar_names()}
 
@@ -401,6 +410,11 @@ elif mode == "admin":
 elif mode == "claims":
     token = sys.argv[2]
     print(json.dumps(jwt_claims(token)))
+    sys.exit(0)
+elif mode == "code":
+    secret = sys.argv[2]
+    offset = int(sys.argv[3]) if len(sys.argv) > 3 else 0
+    print(totp_code(secret, offset))
     sys.exit(0)
 elif mode == "browser":
     base, realm, client_id, client_secret, redirect_uri, user, password, flow = sys.argv[2:10]
@@ -522,9 +536,9 @@ step "MFA enrollment and login through the Keycloak browser flow"
 R="$(browser org-b bob configure)"
 if [ "$(printf '%s' "$R" | jq -r '.ok')" != "true" ]; then
   browser_diag "$R"
-  echo "B-07: REQUIRED_PENDING: the MFA enrollment/login flow could not be completed on this stand."
-  echo "B-07: REQUIRED_PENDING: realm-per-org, per-realm discovery and the MFA gate are verified above, but the successful MFA login (and therefore break-glass/IdP steps) is unproven."
-  echo "B-07: REQUIRED_PENDING: the product has no OIDC client to log in with, and Keycloak 26.8 offers no admin API to create an OTP credential; seeding one through realm import does not produce a usable credential."
+  echo "B-07: REQUIRED_PENDING: the MFA success path could not be completed through Keycloak's browser flow (diagnostics above)."
+  echo "B-07: REQUIRED_PENDING: realm-per-org, per-realm OIDC discovery and the MFA gate are verified above, but the successful MFA login -- and therefore break-glass and IdP-swap checks -- remain unproven."
+  echo "B-07: REQUIRED_PENDING: Keycloak 26.8 exposes no admin API to create an OTP credential; the enrollment page secret must be extracted correctly, or the product needs an OIDC client for an end-to-end login."
   exit 2
 fi
 TOKEN="$(printf '%s' "$R" | jq -r '.token')"
@@ -536,11 +550,31 @@ CLAIMS="$(python3 "$ROOT/oidc.py" claims "$TOKEN")"
 [ -n "$TOTP_SECRET" ] || fail "the browser flow did not return the enrolled TOTP secret"
 ok "TOTP enrolled by Keycloak, login completed, token bound to org-b/e0-app/bob"
 
+step "direct grant with the otp parameter after clearing pending required actions"
+BOB_ID="$(kc get users -r org-b -q username=bob --fields id --format csv --noquotes 2>/dev/null | tr -d '\r' | head -n 1)"
+[ -n "$BOB_ID" ] || fail "cannot resolve the org-b user id"
+kc update "users/${BOB_ID}" -r org-b -s 'requiredActions=[]' >"$ROOT/ra-clear.log" 2>&1 \
+  && ok "pending required actions cleared for bob (CONFIGURE_TOTP removed)" \
+  || ok "note: clearing required actions returned an error (they are normally cleared by enrollment): $(tail -n 1 "$ROOT/ra-clear.log")"
+R="$(login_password org-b bob "$(python3 "$ROOT/oidc.py" code "$TOTP_SECRET")")"
+STATUS="$(printf '%s' "$R" | jq -r '.status')"
+DG_TOKEN="$(printf '%s' "$R" | jq -r '.body.access_token // empty')"
+[ "$STATUS" = "200" ] && [ -n "$DG_TOKEN" ] || fail "direct grant with otp=<code> failed: $(printf '%s' "$R" | jq -c '.body')"
+DG_CLAIMS="$(python3 "$ROOT/oidc.py" claims "$DG_TOKEN")"
+[ "$(printf '%s' "$DG_CLAIMS" | jq -r '.preferred_username')" = "bob" ] || fail "direct-grant token subject is not bob"
+ok "direct grant with otp=<code> issues a token for bob (MFA works through the token endpoint too)"
+
 R="$(login_password org-b bob)"
 if [ "$(printf '%s' "$R" | jq -r '.status')" = "200" ]; then
   fail "a user with an enrolled TOTP credential obtained a token without the second factor"
 fi
 ok "after enrollment the password alone is still refused (status $(printf '%s' "$R" | jq -r '.status'))"
+
+R="$(login_password org-b bob "000000")"
+if [ "$(printf '%s' "$R" | jq -r '.status')" = "200" ] || [ -n "$(printf '%s' "$R" | jq -r '.body.access_token // empty')" ]; then
+  fail "direct grant with an invalid otp code succeeded"
+fi
+ok "direct grant with an invalid otp code is refused (status $(printf '%s' "$R" | jq -r '.status'))"
 
 R="$(browser org-b bob login "$TOTP_SECRET" wrong)"
 if [ "$(printf '%s' "$R" | jq -r '.ok')" = "true" ] || [ -n "$(printf '%s' "$R" | jq -r '.token // empty')" ]; then
