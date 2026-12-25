@@ -31,7 +31,8 @@ component versions live in the Compatibility Matrix, security risks are recorded
 results are bound to the exact SHA and artifacts. Unfinished work, blockers and next steps are recorded in the Issue/PR, not
 only in conversation. Do not duplicate documentation, never commit secrets, customer data or sensitive logs, keep large
 artifacts in their designated storage with link, digest and provenance in the repository. A new AI agent must be able to
-continue from the repository alone.
+continue from the repository alone. Do not create a separate knowledge-management system or task database: the repository,
+GitHub Issues and GitHub Projects are the only canonical sources.
 
 ## Codex workflow
 This file owns project rules. Skills provide individual procedures. Start with the issue, the matching PLAN row and the current entry of memory-bank/activeContext.md. Expand only for a dependency, changed interface or failing check. Prefer low reasoning for mechanical edits, medium for bounded implementation and high for security, concurrency, migrations or releases. These are recommendations, not automatic model settings.
