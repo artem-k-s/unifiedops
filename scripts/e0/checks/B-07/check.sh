@@ -175,8 +175,15 @@ def secret_candidates(fields, html_text):
 
 
 def manual_url(html_text):
-    match = re.search(r'id="mode-manual"[^>]*href="([^"]+)"', html_text, re.I)
-    return html_lib.unescape(match.group(1)) if match else ""
+    """Return the href of the mode-manual link (attribute order is not fixed)."""
+    for match in re.finditer(r"<a\b[^>]*>", html_text, re.I):
+        tag = match.group(0)
+        if "mode-manual" not in tag:
+            continue
+        href = re.search(r'href="([^"]+)"', tag, re.I)
+        if href:
+            return html_lib.unescape(href.group(1))
+    return ""
 
 
 def error_text(html_text):
@@ -190,15 +197,39 @@ def error_text(html_text):
     return ""
 
 
-def totp_code(secret, offset=0):
+def otp_from_key(key, offset=0):
     """RFC 6238 TOTP: HMAC-SHA1, 6 digits, 30 second step."""
-    value = re.sub(r"[\s\-]", "", secret).upper().rstrip("=")
-    value += "=" * ((8 - len(value) % 8) % 8)
-    key = base64.b32decode(value)
     counter = int(time.time()) // 30 + offset
     digest = hmac.new(key, struct.pack(">Q", counter), hashlib.sha1).digest()
     start = digest[-1] & 15
     return "%06d" % ((struct.unpack(">I", digest[start:start + 4])[0] & 0x7FFFFFFF) % 1000000)
+
+
+def totp_code(secret, offset=0):
+    """Code from an unpadded base32 secret (spaces/dashes tolerated)."""
+    value = re.sub(r"[\s\-]", "", secret).upper().rstrip("=")
+    value += "=" * ((8 - len(value) % 8) % 8)
+    return otp_from_key(base64.b32decode(value), offset)
+
+
+def totp_code_raw(raw, offset=0):
+    """Fallback: use the raw secret string bytes as the HMAC key."""
+    return otp_from_key(raw.encode("utf-8"), offset)
+
+
+def canonical_secret(raw):
+    return base64.b32encode(raw.encode("utf-8")).decode().rstrip("=")
+
+
+def raw_secret_values(fields, html_text):
+    raws = []
+    for match in re.finditer(r'id="kc-totp-secret-key"[^>]*>\s*([^<]+?)\s*<', html_text, re.I):
+        raws.append(match.group(1))
+    if fields and fields.get("totpSecret"):
+        raws.append(fields["totpSecret"])
+    for match in re.finditer(r'name="totpSecret"[^>]*value="([^"]+)"', html_text, re.I):
+        raws.append(match.group(1))
+    return raws
 
 
 def jwt_claims(token):
@@ -279,39 +310,45 @@ def browser_login(base, realm, client_id, client_secret, redirect_uri, username,
         elif "totp" in fields:
             kind = "configure-totp"
             if not pending_configure:
-                candidates = []
                 manual = manual_url(body)
                 if manual:
+                    # The manual page renders the secret as grouped base32, which is
+                    # the authoritative source; the QR page only has a hidden input.
                     manual_status, _, manual_body = fetch(opener, urllib.parse.urljoin(base, manual))
                     steps.append("manual:%d" % manual_status)
                     manual_form, manual_fields = pick_form(manual_body)
-                    candidates.extend(secret_candidates(manual_fields, manual_body))
                     if manual_form is not None:
                         action, fields, body = manual_form, dict(manual_fields), manual_body
-                for candidate in secret_candidates(fields, body):
-                    if candidate not in candidates:
-                        candidates.append(candidate)
-                seen_secrets = list(candidates)
-                for secret in candidates:
-                    for offset in (0, -1, 1):
-                        try:
-                            totp_code(secret, offset)
-                        except Exception:
-                            continue
-                        pending_configure.append((secret, offset))
+                raws = raw_secret_values(fields, body)
+                seen_secrets = []
+                for raw in raws:
+                    for candidate in normalize_secret(raw):
+                        if candidate not in seen_secrets:
+                            seen_secrets.append(candidate)
+                        for offset in (0, -1, 1):
+                            try:
+                                totp_code(candidate, offset)
+                            except Exception:
+                                continue
+                            pending_configure.append(("base32", candidate, offset, candidate))
+                    stripped = raw.strip()
+                    if stripped:
+                        for offset in (0, -1, 1):
+                            pending_configure.append(("raw", stripped, offset, canonical_secret(stripped)))
                 if not pending_configure:
                     return {
                         "ok": False,
                         "stage": "configure-totp",
-                        "error": "no decodable base32 TOTP secret on the enrollment page",
+                        "error": "no usable TOTP secret on the enrollment page",
                         "steps": steps,
                         "secret_lengths": [len(item) for item in seen_secrets],
+                        "raw_lengths": [len(item) for item in raws],
                         "cookies": jar_names(),
                     }
-            secret, offset = pending_configure[0]
-            fields["totp"] = totp_code(secret, offset)
+            kind_secret, value, offset, canonical = pending_configure[0]
+            fields["totp"] = totp_code(value, offset) if kind_secret == "base32" else totp_code_raw(value, offset)
             fields["userLabel"] = "e0-harness"
-            totp_secret = secret
+            totp_secret = canonical
         elif "otp" in fields:
             kind = "otp"
             if not totp_secret:
