@@ -18,10 +18,16 @@ sql() { stack exec -T postgres psql -X -U aidevops -d "$1" -v ON_ERROR_STOP=1 -A
 reject() { if "$@" >"$work/negative.log" 2>&1; then echo "Unexpected success: $1" >&2; exit 1; fi; }
 cleanup() {
     local rc=$?
-    docker compose --env-file /dev/null -p "$COMPOSE_PROJECT_NAME" -f go-deployment/docker-compose.production.yml down --volumes || rc=1
+    local down=0
+    docker compose --env-file /dev/null -p "$COMPOSE_PROJECT_NAME" -f go-deployment/docker-compose.production.yml down --volumes || down=$?
     docker image rm "$COMPOSE_PROJECT_NAME-rollback:previous" >/dev/null 2>&1 || true
     rm -rf -- "$work"
-    exit "$rc"
+    # Never hide which side failed: the body status and the teardown status differ.
+    if (( rc != 0 || down != 0 )); then
+        echo "pilot-smoke teardown: body=$rc down=$down" >&2
+    fi
+    (( rc != 0 )) && exit "$rc"
+    exit "$down"
 }
 trap cleanup EXIT
 mkdir "$PILOT_DIR" "$BACKUP_DIR"
@@ -108,6 +114,9 @@ STUB
     before=$(sql aidevops "$history")
     [[ -n $before ]]
     reject pilot migrate-027
+    # 029 must refuse to run before 027: audit tables and the 027 schema are its precondition.
+    reject pilot migrate-029
+    grep -q 'Migration 027 is not applied yet' "$work/negative.log"
     # Deliberate role drift fails after DDL, before commit.
     sql aidevops "CREATE ROLE unifiedops_app LOGIN; GRANT pg_read_all_data TO unifiedops_app"
     PATH="$work/bin:$PATH" reject pilot migrate-027
@@ -130,6 +139,18 @@ STUB
     [[ $(sql recovery_026 "$history") == "$before" ]]
     sql recovery_026 "SELECT to_regclass('audit_events') IS NULL AND to_regclass('revoked_agent_keys') IS NOT NULL" | grep -qx t
     echo 'Upgrade 026 to 027, rollback on role drift, pre-upgrade restore and immutable history: PASS'
+    # 029 only adds nullable delivery columns and one partial index. Applied data,
+    # the audited history and the revoked-key list must be untouched by it.
+    PATH="$work/bin:$PATH" pilot migrate-029
+    sql aidevops "SELECT count(*) FROM information_schema.columns
+        WHERE table_schema='public' AND table_name='service_restart_requests'
+          AND column_name IN ('delivered_at','completed_at','outcome')" | grep -qx 3
+    sql aidevops "SELECT to_regclass('public.idx_service_restart_delivery') IS NOT NULL" | grep -qx t
+    PATH="$work/bin:$PATH" reject pilot migrate-029
+    grep -q 'Migration 029 is already applied' "$work/negative.log"
+    [[ $(sql aidevops "$history") == "$before" ]]
+    sql aidevops "SELECT count(*) FROM revoked_agent_keys WHERE spki_sha256=repeat('c',64)" | grep -qx 1
+    echo 'Upgrade 027 to 029 additive delivery columns without touching history: PASS'
     exit 0
 fi
 stack up -d --wait --build postgres

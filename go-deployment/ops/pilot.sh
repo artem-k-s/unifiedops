@@ -77,5 +77,24 @@ case ${1:-} in
             fail 'Unexpected transaction boundaries'
         db <<<"${ddl%COMMIT;}${policy#*$'\nBEGIN;'}"
         ;;
-    *) fail 'Usage: pilot.sh compose ... | role | rotate-app | migrate-026 | migrate-027' ;;
+    migrate-029)
+        stopped
+        migration=configs/migrations/029_service_restart_delivery.sql
+        [[ -s $migration ]] || fail 'Missing migration 029 in this kit'
+        # 029 is additive and must follow 027 exactly once: 027 must be applied and
+        # the delivery columns must not exist yet.
+        db -Atqc "SELECT to_regclass('public.audit_events') IS NOT NULL
+          AND to_regclass('public.audit_outbox') IS NOT NULL" | grep -qx t ||
+            fail 'Migration 027 is not applied yet: run migrate-027 before migrate-029'
+        db -Atqc "SELECT current_setting('server_version_num')::int / 10000 = 15
+          AND to_regclass('public.service_restart_requests') IS NOT NULL
+          AND NOT EXISTS (SELECT FROM information_schema.columns
+              WHERE table_schema = 'public' AND table_name = 'service_restart_requests'
+                AND column_name = 'delivered_at')" | grep -qx t ||
+            fail 'Migration 029 is already applied, service_restart_requests is missing, or this is not PostgreSQL 15'
+        bash ops/pilot-backup.sh backup
+        stopped
+        db <"$migration"
+        ;;
+    *) fail 'Usage: pilot.sh compose ... | role | rotate-app | migrate-026 | migrate-027 | migrate-029' ;;
 esac

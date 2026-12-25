@@ -22,6 +22,58 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+type ServiceRestartOutcome int32
+
+const (
+	ServiceRestartOutcome_SERVICE_RESTART_OUTCOME_UNSPECIFIED ServiceRestartOutcome = 0
+	ServiceRestartOutcome_SERVICE_RESTART_OUTCOME_SUCCEEDED   ServiceRestartOutcome = 1
+	ServiceRestartOutcome_SERVICE_RESTART_OUTCOME_FAILED      ServiceRestartOutcome = 2
+	ServiceRestartOutcome_SERVICE_RESTART_OUTCOME_UNKNOWN     ServiceRestartOutcome = 3
+)
+
+// Enum value maps for ServiceRestartOutcome.
+var (
+	ServiceRestartOutcome_name = map[int32]string{
+		0: "SERVICE_RESTART_OUTCOME_UNSPECIFIED",
+		1: "SERVICE_RESTART_OUTCOME_SUCCEEDED",
+		2: "SERVICE_RESTART_OUTCOME_FAILED",
+		3: "SERVICE_RESTART_OUTCOME_UNKNOWN",
+	}
+	ServiceRestartOutcome_value = map[string]int32{
+		"SERVICE_RESTART_OUTCOME_UNSPECIFIED": 0,
+		"SERVICE_RESTART_OUTCOME_SUCCEEDED":   1,
+		"SERVICE_RESTART_OUTCOME_FAILED":      2,
+		"SERVICE_RESTART_OUTCOME_UNKNOWN":     3,
+	}
+)
+
+func (x ServiceRestartOutcome) Enum() *ServiceRestartOutcome {
+	p := new(ServiceRestartOutcome)
+	*p = x
+	return p
+}
+
+func (x ServiceRestartOutcome) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (ServiceRestartOutcome) Descriptor() protoreflect.EnumDescriptor {
+	return file_api_proto_agent_proto_enumTypes[0].Descriptor()
+}
+
+func (ServiceRestartOutcome) Type() protoreflect.EnumType {
+	return &file_api_proto_agent_proto_enumTypes[0]
+}
+
+func (x ServiceRestartOutcome) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use ServiceRestartOutcome.Descriptor instead.
+func (ServiceRestartOutcome) EnumDescriptor() ([]byte, []int) {
+	return file_api_proto_agent_proto_rawDescGZIP(), []int{0}
+}
+
 type RegisterRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Hostname      string                 `protobuf:"bytes,1,opt,name=hostname,proto3" json:"hostname,omitempty"`
@@ -1753,6 +1805,198 @@ func (x *SNMPInterface) GetOperStatus() string {
 	return ""
 }
 
+type ClaimServiceRestartRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	AgentId       string                 `protobuf:"bytes,1,opt,name=agent_id,json=agentId,proto3" json:"agent_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ClaimServiceRestartRequest) Reset() {
+	*x = ClaimServiceRestartRequest{}
+	mi := &file_api_proto_agent_proto_msgTypes[24]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ClaimServiceRestartRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ClaimServiceRestartRequest) ProtoMessage() {}
+
+func (x *ClaimServiceRestartRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_api_proto_agent_proto_msgTypes[24]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ClaimServiceRestartRequest.ProtoReflect.Descriptor instead.
+func (*ClaimServiceRestartRequest) Descriptor() ([]byte, []int) {
+	return file_api_proto_agent_proto_rawDescGZIP(), []int{24}
+}
+
+func (x *ClaimServiceRestartRequest) GetAgentId() string {
+	if x != nil {
+		return x.AgentId
+	}
+	return ""
+}
+
+type SignedServiceRestart struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Payload       []byte                 `protobuf:"bytes,1,opt,name=payload,proto3" json:"payload,omitempty"`
+	Signature     []byte                 `protobuf:"bytes,2,opt,name=signature,proto3" json:"signature,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SignedServiceRestart) Reset() {
+	*x = SignedServiceRestart{}
+	mi := &file_api_proto_agent_proto_msgTypes[25]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SignedServiceRestart) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SignedServiceRestart) ProtoMessage() {}
+
+func (x *SignedServiceRestart) ProtoReflect() protoreflect.Message {
+	mi := &file_api_proto_agent_proto_msgTypes[25]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SignedServiceRestart.ProtoReflect.Descriptor instead.
+func (*SignedServiceRestart) Descriptor() ([]byte, []int) {
+	return file_api_proto_agent_proto_rawDescGZIP(), []int{25}
+}
+
+func (x *SignedServiceRestart) GetPayload() []byte {
+	if x != nil {
+		return x.Payload
+	}
+	return nil
+}
+
+func (x *SignedServiceRestart) GetSignature() []byte {
+	if x != nil {
+		return x.Signature
+	}
+	return nil
+}
+
+type ReportServiceRestartRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	AgentId       string                 `protobuf:"bytes,1,opt,name=agent_id,json=agentId,proto3" json:"agent_id,omitempty"`
+	JobId         string                 `protobuf:"bytes,2,opt,name=job_id,json=jobId,proto3" json:"job_id,omitempty"`
+	Outcome       ServiceRestartOutcome  `protobuf:"varint,3,opt,name=outcome,proto3,enum=agent.v1.ServiceRestartOutcome" json:"outcome,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReportServiceRestartRequest) Reset() {
+	*x = ReportServiceRestartRequest{}
+	mi := &file_api_proto_agent_proto_msgTypes[26]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReportServiceRestartRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReportServiceRestartRequest) ProtoMessage() {}
+
+func (x *ReportServiceRestartRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_api_proto_agent_proto_msgTypes[26]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReportServiceRestartRequest.ProtoReflect.Descriptor instead.
+func (*ReportServiceRestartRequest) Descriptor() ([]byte, []int) {
+	return file_api_proto_agent_proto_rawDescGZIP(), []int{26}
+}
+
+func (x *ReportServiceRestartRequest) GetAgentId() string {
+	if x != nil {
+		return x.AgentId
+	}
+	return ""
+}
+
+func (x *ReportServiceRestartRequest) GetJobId() string {
+	if x != nil {
+		return x.JobId
+	}
+	return ""
+}
+
+func (x *ReportServiceRestartRequest) GetOutcome() ServiceRestartOutcome {
+	if x != nil {
+		return x.Outcome
+	}
+	return ServiceRestartOutcome_SERVICE_RESTART_OUTCOME_UNSPECIFIED
+}
+
+type ReportServiceRestartResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReportServiceRestartResponse) Reset() {
+	*x = ReportServiceRestartResponse{}
+	mi := &file_api_proto_agent_proto_msgTypes[27]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReportServiceRestartResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReportServiceRestartResponse) ProtoMessage() {}
+
+func (x *ReportServiceRestartResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_api_proto_agent_proto_msgTypes[27]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReportServiceRestartResponse.ProtoReflect.Descriptor instead.
+func (*ReportServiceRestartResponse) Descriptor() ([]byte, []int) {
+	return file_api_proto_agent_proto_rawDescGZIP(), []int{27}
+}
+
 var File_api_proto_agent_proto protoreflect.FileDescriptor
 
 const file_api_proto_agent_proto_rawDesc = "" +
@@ -1914,11 +2158,28 @@ const file_api_proto_agent_proto_rawDesc = "" +
 	"\x10hardware_address\x18\x06 \x01(\tR\x0fhardwareAddress\x12!\n" +
 	"\fadmin_status\x18\a \x01(\tR\vadminStatus\x12\x1f\n" +
 	"\voper_status\x18\b \x01(\tR\n" +
-	"operStatus2\xe2\x01\n" +
+	"operStatus\"7\n" +
+	"\x1aClaimServiceRestartRequest\x12\x19\n" +
+	"\bagent_id\x18\x01 \x01(\tR\aagentId\"N\n" +
+	"\x14SignedServiceRestart\x12\x18\n" +
+	"\apayload\x18\x01 \x01(\fR\apayload\x12\x1c\n" +
+	"\tsignature\x18\x02 \x01(\fR\tsignature\"\x8a\x01\n" +
+	"\x1bReportServiceRestartRequest\x12\x19\n" +
+	"\bagent_id\x18\x01 \x01(\tR\aagentId\x12\x15\n" +
+	"\x06job_id\x18\x02 \x01(\tR\x05jobId\x129\n" +
+	"\aoutcome\x18\x03 \x01(\x0e2\x1f.agent.v1.ServiceRestartOutcomeR\aoutcome\"\x1e\n" +
+	"\x1cReportServiceRestartResponse*\xb0\x01\n" +
+	"\x15ServiceRestartOutcome\x12'\n" +
+	"#SERVICE_RESTART_OUTCOME_UNSPECIFIED\x10\x00\x12%\n" +
+	"!SERVICE_RESTART_OUTCOME_SUCCEEDED\x10\x01\x12\"\n" +
+	"\x1eSERVICE_RESTART_OUTCOME_FAILED\x10\x02\x12#\n" +
+	"\x1fSERVICE_RESTART_OUTCOME_UNKNOWN\x10\x032\xa6\x03\n" +
 	"\fAgentService\x12A\n" +
 	"\bRegister\x12\x19.agent.v1.RegisterRequest\x1a\x1a.agent.v1.RegisterResponse\x12D\n" +
 	"\tHeartbeat\x12\x1a.agent.v1.HeartbeatRequest\x1a\x1b.agent.v1.HeartbeatResponse\x12I\n" +
-	"\x0fReportInventory\x12\x19.agent.v1.InventoryReport\x1a\x1b.agent.v1.InventoryResponseB:Z8github.com/ai-devops/platform/api/proto/agent/v1;agentv1b\x06proto3"
+	"\x0fReportInventory\x12\x19.agent.v1.InventoryReport\x1a\x1b.agent.v1.InventoryResponse\x12[\n" +
+	"\x13ClaimServiceRestart\x12$.agent.v1.ClaimServiceRestartRequest\x1a\x1e.agent.v1.SignedServiceRestart\x12e\n" +
+	"\x14ReportServiceRestart\x12%.agent.v1.ReportServiceRestartRequest\x1a&.agent.v1.ReportServiceRestartResponseB:Z8github.com/ai-devops/platform/api/proto/agent/v1;agentv1b\x06proto3"
 
 var (
 	file_api_proto_agent_proto_rawDescOnce sync.Once
@@ -1932,71 +2193,82 @@ func file_api_proto_agent_proto_rawDescGZIP() []byte {
 	return file_api_proto_agent_proto_rawDescData
 }
 
-var file_api_proto_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 26)
+var file_api_proto_agent_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
+var file_api_proto_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 30)
 var file_api_proto_agent_proto_goTypes = []any{
-	(*RegisterRequest)(nil),       // 0: agent.v1.RegisterRequest
-	(*RegisterResponse)(nil),      // 1: agent.v1.RegisterResponse
-	(*ServerConfig)(nil),          // 2: agent.v1.ServerConfig
-	(*HeartbeatRequest)(nil),      // 3: agent.v1.HeartbeatRequest
-	(*HeartbeatResponse)(nil),     // 4: agent.v1.HeartbeatResponse
-	(*InventoryReport)(nil),       // 5: agent.v1.InventoryReport
-	(*Hardware)(nil),              // 6: agent.v1.Hardware
-	(*OperatingSystem)(nil),       // 7: agent.v1.OperatingSystem
-	(*InventoryResponse)(nil),     // 8: agent.v1.InventoryResponse
-	(*ServiceInventory)(nil),      // 9: agent.v1.ServiceInventory
-	(*DiscoveredService)(nil),     // 10: agent.v1.DiscoveredService
-	(*PackageInventory)(nil),      // 11: agent.v1.PackageInventory
-	(*InstalledPackage)(nil),      // 12: agent.v1.InstalledPackage
-	(*DockerInventory)(nil),       // 13: agent.v1.DockerInventory
-	(*DockerEngine)(nil),          // 14: agent.v1.DockerEngine
-	(*DockerContainer)(nil),       // 15: agent.v1.DockerContainer
-	(*DockerImage)(nil),           // 16: agent.v1.DockerImage
-	(*NetworkInventory)(nil),      // 17: agent.v1.NetworkInventory
-	(*LocalNetworkInterface)(nil), // 18: agent.v1.LocalNetworkInterface
-	(*VMwareInventory)(nil),       // 19: agent.v1.VMwareInventory
-	(*VMwareHost)(nil),            // 20: agent.v1.VMwareHost
-	(*VMwareVirtualMachine)(nil),  // 21: agent.v1.VMwareVirtualMachine
-	(*SNMPInventory)(nil),         // 22: agent.v1.SNMPInventory
-	(*SNMPInterface)(nil),         // 23: agent.v1.SNMPInterface
-	nil,                           // 24: agent.v1.RegisterRequest.MetadataEntry
-	nil,                           // 25: agent.v1.HeartbeatRequest.MetricsEntry
-	(*timestamppb.Timestamp)(nil), // 26: google.protobuf.Timestamp
+	(ServiceRestartOutcome)(0),           // 0: agent.v1.ServiceRestartOutcome
+	(*RegisterRequest)(nil),              // 1: agent.v1.RegisterRequest
+	(*RegisterResponse)(nil),             // 2: agent.v1.RegisterResponse
+	(*ServerConfig)(nil),                 // 3: agent.v1.ServerConfig
+	(*HeartbeatRequest)(nil),             // 4: agent.v1.HeartbeatRequest
+	(*HeartbeatResponse)(nil),            // 5: agent.v1.HeartbeatResponse
+	(*InventoryReport)(nil),              // 6: agent.v1.InventoryReport
+	(*Hardware)(nil),                     // 7: agent.v1.Hardware
+	(*OperatingSystem)(nil),              // 8: agent.v1.OperatingSystem
+	(*InventoryResponse)(nil),            // 9: agent.v1.InventoryResponse
+	(*ServiceInventory)(nil),             // 10: agent.v1.ServiceInventory
+	(*DiscoveredService)(nil),            // 11: agent.v1.DiscoveredService
+	(*PackageInventory)(nil),             // 12: agent.v1.PackageInventory
+	(*InstalledPackage)(nil),             // 13: agent.v1.InstalledPackage
+	(*DockerInventory)(nil),              // 14: agent.v1.DockerInventory
+	(*DockerEngine)(nil),                 // 15: agent.v1.DockerEngine
+	(*DockerContainer)(nil),              // 16: agent.v1.DockerContainer
+	(*DockerImage)(nil),                  // 17: agent.v1.DockerImage
+	(*NetworkInventory)(nil),             // 18: agent.v1.NetworkInventory
+	(*LocalNetworkInterface)(nil),        // 19: agent.v1.LocalNetworkInterface
+	(*VMwareInventory)(nil),              // 20: agent.v1.VMwareInventory
+	(*VMwareHost)(nil),                   // 21: agent.v1.VMwareHost
+	(*VMwareVirtualMachine)(nil),         // 22: agent.v1.VMwareVirtualMachine
+	(*SNMPInventory)(nil),                // 23: agent.v1.SNMPInventory
+	(*SNMPInterface)(nil),                // 24: agent.v1.SNMPInterface
+	(*ClaimServiceRestartRequest)(nil),   // 25: agent.v1.ClaimServiceRestartRequest
+	(*SignedServiceRestart)(nil),         // 26: agent.v1.SignedServiceRestart
+	(*ReportServiceRestartRequest)(nil),  // 27: agent.v1.ReportServiceRestartRequest
+	(*ReportServiceRestartResponse)(nil), // 28: agent.v1.ReportServiceRestartResponse
+	nil,                                  // 29: agent.v1.RegisterRequest.MetadataEntry
+	nil,                                  // 30: agent.v1.HeartbeatRequest.MetricsEntry
+	(*timestamppb.Timestamp)(nil),        // 31: google.protobuf.Timestamp
 }
 var file_api_proto_agent_proto_depIdxs = []int32{
-	24, // 0: agent.v1.RegisterRequest.metadata:type_name -> agent.v1.RegisterRequest.MetadataEntry
-	2,  // 1: agent.v1.RegisterResponse.server_config:type_name -> agent.v1.ServerConfig
-	26, // 2: agent.v1.HeartbeatRequest.timestamp:type_name -> google.protobuf.Timestamp
-	25, // 3: agent.v1.HeartbeatRequest.metrics:type_name -> agent.v1.HeartbeatRequest.MetricsEntry
-	26, // 4: agent.v1.HeartbeatResponse.server_time:type_name -> google.protobuf.Timestamp
-	26, // 5: agent.v1.InventoryReport.collected_at:type_name -> google.protobuf.Timestamp
-	6,  // 6: agent.v1.InventoryReport.hardware:type_name -> agent.v1.Hardware
-	7,  // 7: agent.v1.InventoryReport.operating_system:type_name -> agent.v1.OperatingSystem
-	9,  // 8: agent.v1.InventoryReport.service_inventory:type_name -> agent.v1.ServiceInventory
-	11, // 9: agent.v1.InventoryReport.package_inventory:type_name -> agent.v1.PackageInventory
-	13, // 10: agent.v1.InventoryReport.docker_inventory:type_name -> agent.v1.DockerInventory
-	17, // 11: agent.v1.InventoryReport.network_inventory:type_name -> agent.v1.NetworkInventory
-	19, // 12: agent.v1.InventoryReport.vmware_inventory:type_name -> agent.v1.VMwareInventory
-	22, // 13: agent.v1.InventoryReport.snmp_inventory:type_name -> agent.v1.SNMPInventory
-	10, // 14: agent.v1.ServiceInventory.services:type_name -> agent.v1.DiscoveredService
-	12, // 15: agent.v1.PackageInventory.packages:type_name -> agent.v1.InstalledPackage
-	14, // 16: agent.v1.DockerInventory.engine:type_name -> agent.v1.DockerEngine
-	15, // 17: agent.v1.DockerInventory.containers:type_name -> agent.v1.DockerContainer
-	16, // 18: agent.v1.DockerInventory.images:type_name -> agent.v1.DockerImage
-	18, // 19: agent.v1.NetworkInventory.interfaces:type_name -> agent.v1.LocalNetworkInterface
-	20, // 20: agent.v1.VMwareInventory.hosts:type_name -> agent.v1.VMwareHost
-	21, // 21: agent.v1.VMwareInventory.virtual_machines:type_name -> agent.v1.VMwareVirtualMachine
-	23, // 22: agent.v1.SNMPInventory.interfaces:type_name -> agent.v1.SNMPInterface
-	0,  // 23: agent.v1.AgentService.Register:input_type -> agent.v1.RegisterRequest
-	3,  // 24: agent.v1.AgentService.Heartbeat:input_type -> agent.v1.HeartbeatRequest
-	5,  // 25: agent.v1.AgentService.ReportInventory:input_type -> agent.v1.InventoryReport
-	1,  // 26: agent.v1.AgentService.Register:output_type -> agent.v1.RegisterResponse
-	4,  // 27: agent.v1.AgentService.Heartbeat:output_type -> agent.v1.HeartbeatResponse
-	8,  // 28: agent.v1.AgentService.ReportInventory:output_type -> agent.v1.InventoryResponse
-	26, // [26:29] is the sub-list for method output_type
-	23, // [23:26] is the sub-list for method input_type
-	23, // [23:23] is the sub-list for extension type_name
-	23, // [23:23] is the sub-list for extension extendee
-	0,  // [0:23] is the sub-list for field type_name
+	29, // 0: agent.v1.RegisterRequest.metadata:type_name -> agent.v1.RegisterRequest.MetadataEntry
+	3,  // 1: agent.v1.RegisterResponse.server_config:type_name -> agent.v1.ServerConfig
+	31, // 2: agent.v1.HeartbeatRequest.timestamp:type_name -> google.protobuf.Timestamp
+	30, // 3: agent.v1.HeartbeatRequest.metrics:type_name -> agent.v1.HeartbeatRequest.MetricsEntry
+	31, // 4: agent.v1.HeartbeatResponse.server_time:type_name -> google.protobuf.Timestamp
+	31, // 5: agent.v1.InventoryReport.collected_at:type_name -> google.protobuf.Timestamp
+	7,  // 6: agent.v1.InventoryReport.hardware:type_name -> agent.v1.Hardware
+	8,  // 7: agent.v1.InventoryReport.operating_system:type_name -> agent.v1.OperatingSystem
+	10, // 8: agent.v1.InventoryReport.service_inventory:type_name -> agent.v1.ServiceInventory
+	12, // 9: agent.v1.InventoryReport.package_inventory:type_name -> agent.v1.PackageInventory
+	14, // 10: agent.v1.InventoryReport.docker_inventory:type_name -> agent.v1.DockerInventory
+	18, // 11: agent.v1.InventoryReport.network_inventory:type_name -> agent.v1.NetworkInventory
+	20, // 12: agent.v1.InventoryReport.vmware_inventory:type_name -> agent.v1.VMwareInventory
+	23, // 13: agent.v1.InventoryReport.snmp_inventory:type_name -> agent.v1.SNMPInventory
+	11, // 14: agent.v1.ServiceInventory.services:type_name -> agent.v1.DiscoveredService
+	13, // 15: agent.v1.PackageInventory.packages:type_name -> agent.v1.InstalledPackage
+	15, // 16: agent.v1.DockerInventory.engine:type_name -> agent.v1.DockerEngine
+	16, // 17: agent.v1.DockerInventory.containers:type_name -> agent.v1.DockerContainer
+	17, // 18: agent.v1.DockerInventory.images:type_name -> agent.v1.DockerImage
+	19, // 19: agent.v1.NetworkInventory.interfaces:type_name -> agent.v1.LocalNetworkInterface
+	21, // 20: agent.v1.VMwareInventory.hosts:type_name -> agent.v1.VMwareHost
+	22, // 21: agent.v1.VMwareInventory.virtual_machines:type_name -> agent.v1.VMwareVirtualMachine
+	24, // 22: agent.v1.SNMPInventory.interfaces:type_name -> agent.v1.SNMPInterface
+	0,  // 23: agent.v1.ReportServiceRestartRequest.outcome:type_name -> agent.v1.ServiceRestartOutcome
+	1,  // 24: agent.v1.AgentService.Register:input_type -> agent.v1.RegisterRequest
+	4,  // 25: agent.v1.AgentService.Heartbeat:input_type -> agent.v1.HeartbeatRequest
+	6,  // 26: agent.v1.AgentService.ReportInventory:input_type -> agent.v1.InventoryReport
+	25, // 27: agent.v1.AgentService.ClaimServiceRestart:input_type -> agent.v1.ClaimServiceRestartRequest
+	27, // 28: agent.v1.AgentService.ReportServiceRestart:input_type -> agent.v1.ReportServiceRestartRequest
+	2,  // 29: agent.v1.AgentService.Register:output_type -> agent.v1.RegisterResponse
+	5,  // 30: agent.v1.AgentService.Heartbeat:output_type -> agent.v1.HeartbeatResponse
+	9,  // 31: agent.v1.AgentService.ReportInventory:output_type -> agent.v1.InventoryResponse
+	26, // 32: agent.v1.AgentService.ClaimServiceRestart:output_type -> agent.v1.SignedServiceRestart
+	28, // 33: agent.v1.AgentService.ReportServiceRestart:output_type -> agent.v1.ReportServiceRestartResponse
+	29, // [29:34] is the sub-list for method output_type
+	24, // [24:29] is the sub-list for method input_type
+	24, // [24:24] is the sub-list for extension type_name
+	24, // [24:24] is the sub-list for extension extendee
+	0,  // [0:24] is the sub-list for field type_name
 }
 
 func init() { file_api_proto_agent_proto_init() }
@@ -2009,13 +2281,14 @@ func file_api_proto_agent_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_api_proto_agent_proto_rawDesc), len(file_api_proto_agent_proto_rawDesc)),
-			NumEnums:      0,
-			NumMessages:   26,
+			NumEnums:      1,
+			NumMessages:   30,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
 		GoTypes:           file_api_proto_agent_proto_goTypes,
 		DependencyIndexes: file_api_proto_agent_proto_depIdxs,
+		EnumInfos:         file_api_proto_agent_proto_enumTypes,
 		MessageInfos:      file_api_proto_agent_proto_msgTypes,
 	}.Build()
 	File_api_proto_agent_proto = out.File
