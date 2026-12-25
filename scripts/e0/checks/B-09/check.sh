@@ -18,7 +18,7 @@ NAME="e0-b09"
 PORT="3000"
 BASE="http://127.0.0.1:${PORT}"
 ADMIN_PASS="e0b09-admin-pass"
-ENCRYPTION="e0b09-access-key-encryption-32b!"
+ACCESS_KEY_ENCRYPTION="$(head -c 32 /dev/urandom | base64 | tr -d '\n')"
 mkdir -p e0-evidence
 REPORT="e0-evidence/${ID}-report.md"
 : > "$REPORT"
@@ -58,7 +58,7 @@ docker run -d --name "$NAME" -p "${PORT}:3000" \
   -e SEMAPHORE_ADMIN_PASSWORD="$ADMIN_PASS" \
   -e SEMAPHORE_ADMIN_NAME=Admin \
   -e SEMAPHORE_ADMIN_EMAIL=admin@example.com \
-  -e SEMAPHORE_ACCESS_KEY_ENCRYPTION="$ENCRYPTION" \
+  -e SEMAPHORE_ACCESS_KEY_ENCRYPTION="$ACCESS_KEY_ENCRYPTION" \
   semaphoreui/semaphore:v2.20.26-ansible2.16.5 >/dev/null || fail "semaphore did not start"
 
 say "waiting for the Semaphore web/API (up to 120 s)"

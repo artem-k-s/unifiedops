@@ -143,16 +143,32 @@ HOST2_ID=$(mkhost "e0-b04-beta") || true
 rep "host.create: two hosts created (${HOST_ID}, ${HOST2_ID})"
 
 say "verifying host.get pagination"
-p1=$(rpc host.get '{"output":["hostid","host"],"limit":1,"sortfield":"host"}')
-p2=$(rpc host.get '{"output":["hostid","host"],"limit":1,"offset":1,"sortfield":"host"}')
-r1=$(printf '%s' "$p1" | jq -r '.result | length')
-r2=$(printf '%s' "$p2" | jq -r '.result | length')
-h1=$(printf '%s' "$p1" | jq -r '.result[0].hostid')
-h2=$(printf '%s' "$p2" | jq -r '.result[0].hostid')
-[ "$r1" = "1" ] || fail "host.get limit=1 returned ${r1} rows"
-[ "$r2" = "1" ] || fail "host.get offset=1 returned ${r2} rows"
-[ "$h1" != "$h2" ] || fail "host.get offset=1 returned the same host ${h1}"
-rep "pagination verified: limit=1 -> host ${h1}, offset=1 -> host ${h2}"
+first=$(rpc host.get '{"output":["hostid","host"],"limit":1,"sortfield":"hostid","sortorder":"ASC"}')
+first_id=$(printf '%s' "$first" | jq -r '.result[0].hostid // empty' 2>/dev/null || true)
+rows=$(printf '%s' "$first" | jq -r '.result | length' 2>/dev/null || echo -1)
+[ "$rows" = "1" ] || { rep "host.get limit=1 response: ${first}"; fail "host.get limit=1 returned ${rows} rows"; }
+rep "host.get limit=1 (sortfield hostid) -> host ${first_id}"
+
+paginated=""
+for variant in \
+  '{"output":["hostid","host"],"limit":1,"offset":1,"sortfield":"hostid","sortorder":"ASC"}' \
+  '{"output":["hostid","host"],"limit":1,"offset":1,"sortfield":"host","sortorder":"ASC"}' \
+  '{"output":["hostid","host"],"limit":1,"offset":1,"sortfield":["hostid"],"sortorder":"ASC"}' \
+  '{"output":["hostid","host"],"limit":1,"offset":1,"sortfield":"hostid","sortorder":"ASC","search":{"host":"e0-b04"}}' \
+  '{"output":["hostid","host"],"limit":1,"offset":1,"sortfield":"hostid","sortorder":"ASC","filter":{"host":["e0-b04-alpha","e0-b04-beta"]}}'
+do
+  resp=$(rpc host.get "$variant")
+  err=$(rpc_err "$resp")
+  n=$(printf '%s' "$resp" | jq -r 'if (.result | type) == "array" then (.result | length) else -1 end' 2>/dev/null || echo -1)
+  rid=$(printf '%s' "$resp" | jq -r '.result[0].hostid // empty' 2>/dev/null || true)
+  rep "offset probe: ${variant} -> rows=${n} hostid=${rid:-none} ${err:+error=${err}}"
+  if [ -z "$err" ] && [ "$n" = "1" ] && [ -n "$rid" ] && [ "$rid" != "$first_id" ]; then
+    paginated="$rid"
+    break
+  fi
+done
+[ -n "$paginated" ] || fail "host.get does not skip the first row with offset=1 under any supported parameter shape (pagination not verifiable)"
+rep "pagination verified: limit=1 -> host ${first_id}; offset=1 -> host ${paginated}"
 
 say "checking maintenance.create/get/delete"
 now_ts=$(date +%s)

@@ -19,7 +19,7 @@ PORT="8085"
 BASE="http://127.0.0.1:${PORT}"
 DB_PASS="e0b05-db-pass"
 ROOT_PASS="e0b05-root-pass"
-APP_TOKEN="e0b05apptoken0123456789abcdef"
+APP_TOKEN="a1b2c3d4e5f60718293a4b5c6d7e8f90"
 mkdir -p e0-evidence
 REPORT="e0-evidence/${ID}-report.md"
 : > "$REPORT"
@@ -113,18 +113,28 @@ dbq "DELETE FROM glpi_apiclients WHERE name='e0-b05'" || true
 dbq "INSERT INTO glpi_apiclients (name,app_token,is_active,date_creation,date_mod) VALUES ('e0-b05','${APP_TOKEN}',1,NOW(),NOW())" \
   || dbq "INSERT INTO glpi_apiclients (name,app_token) VALUES ('e0-b05','${APP_TOKEN}')" \
   || fail "cannot provision an application token in glpi_apiclients"
+dbq "UPDATE glpi_apiclients SET is_active=1 WHERE app_token='${APP_TOKEN}'" || true
 enabled=$(dbq "SELECT value FROM glpi_configs WHERE name='enable_api' LIMIT 1")
 [ "$enabled" = "1" ] || fail "enable_api is not set (value=${enabled})"
-rep "API enabled; application token provisioned"
+row=$(dbq "SELECT id,app_token,is_active FROM glpi_apiclients WHERE app_token='${APP_TOKEN}'" | tr '\t' ' ')
+rep "API enabled; application token row: ${row:-not found}"
+[ -n "$row" ] || fail "application token row is missing in glpi_apiclients"
 
 BASIC=$(printf '%s' 'glpi:glpi' | base64 | tr -d '\n')
 SESS=""
 init=""
+attempt=0
 for _ in $(seq 1 10); do
+  attempt=$((attempt + 1))
   init=$(curl -sS --max-time 15 -X GET "${BASE}/apirest.php/initSession" \
     -H "App-Token: ${APP_TOKEN}" -H "Authorization: Basic ${BASIC}" || true)
   SESS=$(printf '%s' "$init" | jq -r '.session_token // empty' 2>/dev/null || true)
   [ -n "$SESS" ] && break
+  if [ "$attempt" = "5" ]; then
+    say "restarting GLPI to drop any cached API configuration"
+    docker restart "$GLPI" >/dev/null 2>&1 || true
+    sleep 10
+  fi
   sleep 3
 done
 if [ -z "$SESS" ]; then

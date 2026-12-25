@@ -11,12 +11,10 @@
 set -uo pipefail
 
 ID="B-06"
-NET="e0-b06-net"
 PG="e0-b06-pg"
 RD="e0-b06-redis"
 NB="e0-b06-netbox"
-PORT="8060"
-BASE="http://127.0.0.1:${PORT}"
+BASE="http://127.0.0.1:8000"
 DB_PASS="e0b06-db-pass"
 ADMIN_PASS="e0b06-admin-pass"
 SECRET="e0-b06-secret-key-0123456789abcdefghijkl"
@@ -31,7 +29,6 @@ fail() { rep "FAIL: $*"; exit 1; }
 
 cleanup() {
   docker rm -f "$NB" "$PG" "$RD" >/dev/null 2>&1 || true
-  docker network rm "$NET" >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
 
@@ -52,23 +49,33 @@ wait "$p1" || fail "cannot pull netboxcommunity/netbox:v4.7.8"
 wait "$p2" || fail "cannot pull postgres:16-alpine"
 wait "$p3" || fail "cannot pull redis:7-alpine"
 
-docker network create "$NET" >/dev/null 2>&1 || fail "cannot create docker network"
-
-docker run -d --name "$PG" --network "$NET" \
+docker run -d --name "$PG" --network host \
   -e POSTGRES_DB=netbox -e POSTGRES_USER=netbox -e POSTGRES_PASSWORD="$DB_PASS" \
   postgres:16-alpine >/dev/null || fail "postgres did not start"
-docker run -d --name "$RD" --network "$NET" redis:7-alpine >/dev/null || fail "redis did not start"
-docker run -d --name "$NB" --network "$NET" -p "${PORT}:8000" \
-  -e DB_HOST="$PG" -e DB_NAME=netbox -e DB_USER=netbox -e DB_PASSWORD="$DB_PASS" \
-  -e REDIS_HOST="$RD" -e REDIS_PORT=6379 -e REDIS_DATABASE=0 \
-  -e REDIS_CACHE_HOST="$RD" -e REDIS_CACHE_PORT=6379 -e REDIS_CACHE_DATABASE=1 \
+say "waiting for PostgreSQL"
+pg_ready=0
+for _ in $(seq 1 60); do
+  if docker exec "$PG" pg_isready -U netbox -d netbox >/dev/null 2>&1; then pg_ready=1; break; fi
+  sleep 2
+done
+if [ "$pg_ready" != "1" ]; then
+  docker ps -a 2>&1 | tee -a "$REPORT"
+  docker logs --tail 60 "$PG" 2>&1 | tee -a "$REPORT"
+  fail "PostgreSQL did not become ready"
+fi
+docker run -d --name "$RD" --network host redis:7-alpine >/dev/null || fail "redis did not start"
+docker run -d --name "$NB" --network host \
+  -e DB_HOST=127.0.0.1 -e DB_NAME=netbox -e DB_USER=netbox -e DB_PASSWORD="$DB_PASS" \
+  -e REDIS_HOST=127.0.0.1 -e REDIS_PORT=6379 -e REDIS_DATABASE=0 \
+  -e REDIS_CACHE_HOST=127.0.0.1 -e REDIS_CACHE_PORT=6379 -e REDIS_CACHE_DATABASE=1 \
+  -e DB_WAIT_TIMEOUT=120 -e REDIS_WAIT_TIMEOUT=120 \
   -e SECRET_KEY="$SECRET" -e API_TOKEN_PEPPER_1="$PEPPER" \
   -e ALLOWED_HOSTS='*' -e SKIP_SUPERUSER=true \
   netboxcommunity/netbox:v4.7.8 >/dev/null || fail "netbox did not start"
 
-say "waiting for the NetBox REST API (up to 180 s)"
+say "waiting for the NetBox REST API (up to 240 s)"
 ready=0
-for _ in $(seq 1 60); do
+for _ in $(seq 1 80); do
   code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "${BASE}/api/" || true)
   case "$code" in
     200|301|302|403) ready=1; break ;;
@@ -76,8 +83,10 @@ for _ in $(seq 1 60); do
   sleep 3
 done
 if [ "$ready" != "1" ]; then
-  docker logs --tail 60 "$NB" 2>&1 | tee -a "$REPORT"
-  fail "NetBox API did not become ready within 180 s"
+  docker ps -a 2>&1 | tee -a "$REPORT"
+  docker logs --tail 60 "$PG" 2>&1 | tee -a "$REPORT"
+  docker logs --tail 80 "$NB" 2>&1 | tee -a "$REPORT"
+  fail "NetBox API did not become ready within 240 s"
 fi
 
 say "provisioning an admin account and an API token"
