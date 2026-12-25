@@ -964,3 +964,17 @@ DEP-F08 VERIFIED positive: migrate-027 L59–78 stops CP, checks PG15 and expect
 DEP-F09 MEDIUM: schema detection L52–69 uses object presence rather than full ordered migration ledger/checksum; shell joins SQL using exact textual boundaries L74–78. Propose authoritative schema version/checksum ledger, drift detection, upgrade matrix and rollback compatibility tests. Preserve current atomicity.
 DEP-F10 MEDIUM: compose passthrough L8/36 bypasses maintenance lock; stopped() L30–34 is point-in-time. Document operator trust and prevent concurrent start during migration via controlled lifecycle wrapper.
 No tests, deployment or infrastructure changes. Automation excluded. Next product migration tests, Dockerfiles and PKI.
+
+
+## 35. PKI and container supply chain
+Baseline 9a83b5ebb2ab4b84a53aee04cc5a9e28e8a3c63c. Complete reads pki/generate-certs.sh L1–86, control-plane-go/Dockerfile L1–40, go-deployment/Dockerfile.postgres L1–3 (129 numbered lines).
+PKI-F03 VERIFIED positive: L3 private umask, L19–24 validated client name/SAN, L28–40 exclusive generation lock/no overwrite, L42–55 leaf RSA2048 SHA256 random serial 365 days and distinct EKU, L71–74 CA RSA3072 3650 days constrained key usage. No actual issuance performed.
+PKI-F04 HIGH lifecycle review: L60–65 client issuance needs CA private key on issuing host; CA and leaf keys unencrypted on disk (L51,71). Require offline/protected CA custody, per-agent key generation, renewal/revocation/CA rollover and recovery procedures. No actual compromise established.
+PKI-F05 MEDIUM: L27–40 existing parent ownership/modes/symlink trust not validated; L81–84 sequential publication can leave partial PKI after interruption. Define trusted directory, atomic generation and recoverable cleanup.
+PKI-F06 MEDIUM: L25 checks openssl existence only despite advertised minimum version; validate supported version and capabilities. Distinguish application key revocation from certificate revocation and expiry.
+IMAGE-F01 VERIFIED positive: CP Dockerfile L1/23 and PG Dockerfile L1 pin image digests; CP multi-stage build, readonly Go modules, trimpath, build secret CA mount, non-writable executable. Current pins Go1.27.5 Alpine, Alpine3.25.1, PG15.20 Alpine. Latest/CVE/EOL status not verified.
+IMAGE-F02 MEDIUM: CP Dockerfile L25–27 apk upgrade with minimum versions resolves mutable repository packages; base digest alone does not ensure reproducible final image. Record exact package versions, SBOM, repository snapshot/provenance; preserve security patches.
+IMAGE-F03 MEDIUM: runtime Dockerfile L23–39 lacks USER, relies on production Compose user override. Set nonroot default after checking compatibility; standalone docker run must not silently run root.
+IMAGE-F04 MEDIUM: Dockerfile Go1.27.5 differs from go.mod minimum1.26.0; verify exact toolchain across CI, release and source install, not automatically a defect. GOTOOLCHAIN local policy and build provenance needed.
+IMAGE-F05 MEDIUM: PG image copies init-db.sql only; verify fresh-install schema equals upgraded schema027 including ACL, constraints and indexes. No runtime test performed.
+Next product dependency/version matrix and schema parity. Automation excluded. No product modifications.
