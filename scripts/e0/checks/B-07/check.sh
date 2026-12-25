@@ -112,23 +112,6 @@ elif mode == "master":
 elif mode == "admin":
     base, token, path = sys.argv[2], sys.argv[3], sys.argv[4]
     result = get_json(base + path, token)
-elif mode == "adminpost":
-    base, token, path, body_path = sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5]
-    with open(body_path, "r", encoding="utf-8") as handle:
-        payload = handle.read().encode()
-    request = urllib.request.Request(
-        base + path,
-        data=payload,
-        headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"},
-        method="POST",
-    )
-    try:
-        with urllib.request.urlopen(request, timeout=30) as response:
-            result = {"status": response.status, "body": _decode(response.read().decode())}
-    except urllib.error.HTTPError as exc:
-        result = {"status": exc.code, "body": _decode(exc.read().decode())}
-    except Exception as exc:
-        result = {"status": 0, "body": {"error": str(exc)}}
 elif mode == "claims":
     token = sys.argv[2]
     payload = token.split(".")[1]
@@ -156,6 +139,25 @@ container_file() {
   docker exec -i "$KC" sh -c "cat > $1"
 }
 
+# Password-only login; used to prove the MFA gate and realm isolation.
+login_password() {
+  python3 "$ROOT/oidc.py" token "$BASE" "$1" e0-app "$CLIENT_SECRET" "$2" "$USER_PW" "${3:-}"
+}
+
+# Login with a fresh TOTP code; retries once across a 30-second code boundary.
+login_totp() {
+  local realm=$1 user=$2 code response status
+  code="$(python3 "$ROOT/oidc.py" totp "$TOTP_SECRET")"
+  response="$(python3 "$ROOT/oidc.py" token "$BASE" "$realm" e0-app "$CLIENT_SECRET" "$user" "$USER_PW" "$code")"
+  status="$(printf '%s' "$response" | jq -r '.status')"
+  if [ "$status" != "200" ]; then
+    sleep 2
+    code="$(python3 "$ROOT/oidc.py" totp "$TOTP_SECRET")"
+    response="$(python3 "$ROOT/oidc.py" token "$BASE" "$realm" e0-app "$CLIENT_SECRET" "$user" "$USER_PW" "$code")"
+  fi
+  printf '%s' "$response"
+}
+
 step "starting Keycloak (${IMG})"
 docker pull -q "$IMG" >/dev/null 2>"$ROOT/pull.err" || fail "cannot pull ${IMG}: $(tail -n 2 "$ROOT/pull.err")"
 docker run -d --name "$KC" -p "${PORT}:8080" \
@@ -172,7 +174,7 @@ for i in $(seq 1 90); do
   sleep 2
 done
 if [ "$READY" != 1 ]; then
-  docker logs --tail 40 "$KC" >&2 2>&1 || true
+  docker logs --tail 40 "$KC" 2>&1 || true
   fail "Keycloak did not become ready"
 fi
 ok "Keycloak is ready on ${BASE}"
@@ -180,10 +182,45 @@ ok "Keycloak is ready on ${BASE}"
 step "creating two organization realms"
 kc config credentials --server http://127.0.0.1:8080 --realm master --user admin --password "$ADMIN_PW" >"$ROOT/cred.log" 2>&1 \
   || fail "cannot authenticate the admin CLI: $(tail -n 3 "$ROOT/cred.log")"
-for realm in org-a org-b; do
-  kc create realms -s realm="$realm" -s enabled=true >"$ROOT/realm.log" 2>&1 \
-    || fail "cannot create realm ${realm}: $(tail -n 3 "$ROOT/realm.log")"
-done
+kc create realms -s realm=org-a -s enabled=true >"$ROOT/realm.log" 2>&1 \
+  || fail "cannot create realm org-a: $(tail -n 3 "$ROOT/realm.log")"
+
+# org-b is created from a realm import: the OIDC client and a user with a TOTP
+# credential are part of the realm configuration, exactly like a realm export.
+cat >"$ROOT/realm-b.json" <<JSON
+{
+  "realm": "org-b",
+  "enabled": true,
+  "clients": [
+    {
+      "clientId": "e0-app",
+      "protocol": "openid-connect",
+      "enabled": true,
+      "publicClient": false,
+      "secret": "${CLIENT_SECRET}",
+      "directAccessGrantsEnabled": true,
+      "standardFlowEnabled": true,
+      "redirectUris": ["${BASE}/callback"]
+    }
+  ],
+  "users": [
+    {
+      "username": "bob",
+      "enabled": true,
+      "email": "bob@e0.test",
+      "emailVerified": true,
+      "firstName": "Bob",
+      "lastName": "E0",
+      "credentials": [
+        {"type": "password", "value": "${USER_PW}", "temporary": false},
+        {"type": "otp", "secretData": "{\"value\":\"${TOTP_SECRET}\",\"device\":\"e0\"}", "credentialData": "{\"subType\":\"totp\",\"digits\":6,\"period\":30,\"algorithm\":\"HmacSHA1\"}"}
+      ]
+    }
+  ]
+}
+JSON
+kc create realms -f "$ROOT/realm-b.json" >"$ROOT/realm-b.log" 2>&1 \
+  || fail "cannot import realm org-b with its client and MFA user: $(tail -n 3 "$ROOT/realm-b.log")"
 REALMS="$(kc get realms --fields realm --format csv --noquotes 2>/dev/null | tr -d '\r' | tr '\n' ' ')"
 case "$REALMS" in
   *org-a*) ;;
@@ -195,7 +232,7 @@ case "$REALMS" in
 esac
 ok "realms org-a and org-b exist (realm-per-organization)"
 
-step "creating one OIDC client per realm"
+step "creating the OIDC client in the remaining realm"
 container_file /tmp/client.json <<JSON
 {
   "clientId": "e0-app",
@@ -207,9 +244,11 @@ container_file /tmp/client.json <<JSON
   "redirectUris": ["${BASE}/callback"]
 }
 JSON
+kc create clients -r org-a -f /tmp/client.json >"$ROOT/client.log" 2>&1 \
+  || fail "cannot create the OIDC client in org-a: $(tail -n 3 "$ROOT/client.log")"
 for realm in org-a org-b; do
-  kc create clients -r "$realm" -f /tmp/client.json >"$ROOT/client.log" 2>&1 \
-    || fail "cannot create the OIDC client in ${realm}: $(tail -n 3 "$ROOT/client.log")"
+  kc get clients -r "$realm" -q clientId=e0-app --fields clientId --format csv --noquotes 2>/dev/null \
+    | tr -d '\r' | grep -qx e0-app || fail "OIDC client e0-app is missing in realm ${realm}"
 done
 ok "OIDC client e0-app exists in both realms"
 
@@ -230,7 +269,7 @@ ISSUER_B="$(printf '%s' "$DISCOVERY_B" | jq -r '.body.issuer')"
 [ "$ISSUER_A" != "$ISSUER_B" ] || fail "both realms advertise the same issuer"
 ok "each realm exposes its own OIDC discovery document (${ISSUER_A} / ${ISSUER_B})"
 
-step "creating a local user with enforced MFA"
+step "MFA is enforced: password-only login must not produce a token"
 kc create users -r org-a -s username=alice -s enabled=true -s email=alice@e0.test \
   -s emailVerified=true -s firstName=Alice -s lastName=E0 >"$ROOT/user.log" 2>&1 \
   || fail "cannot create the test user: $(tail -n 3 "$ROOT/user.log")"
@@ -240,10 +279,8 @@ USER_ID="$(kc get users -r org-a -q username=alice --fields id --format csv --no
 [ -n "$USER_ID" ] || fail "cannot resolve the test user id"
 kc update "users/${USER_ID}" -r org-a -s 'requiredActions=["CONFIGURE_TOTP"]' >"$ROOT/ra.log" 2>&1 \
   || fail "cannot require TOTP for the test user: $(tail -n 3 "$ROOT/ra.log")"
-ok "user alice exists in org-a and TOTP is required (MFA cannot be deferred)"
 
-step "MFA is enforced: password-only login must not produce a token"
-R="$(python3 "$ROOT/oidc.py" token "$BASE" org-a e0-app "$CLIENT_SECRET" alice "$USER_PW")"
+R="$(login_password org-a alice)"
 STATUS="$(printf '%s' "$R" | jq -r '.status')"
 TOKEN="$(printf '%s' "$R" | jq -r '.body.access_token // empty')"
 if [ "$STATUS" = "200" ] || [ -n "$TOKEN" ]; then
@@ -253,60 +290,25 @@ grep -qiE 'not fully set up|invalid_grant|invalid credentials' <<<"$(printf '%s'
   || fail "password-only login failed for an unexpected reason: $(printf '%s' "$R" | jq -c '.body')"
 ok "password-only login is refused until the second factor is configured (status ${STATUS})"
 
-step "registering a TOTP credential and completing an MFA login"
-# Keycloak's admin API has no create-credential endpoint, so the second factor is
-# seeded through a realm partial import - the supported configuration path. The
-# user is recreated so the import takes the new-user path and definitely imports
-# both credentials.
-kc delete "users/${USER_ID}" -r org-a >"$ROOT/deluser.log" 2>&1 \
-  || fail "cannot recreate the test user for the second factor seed: $(tail -n 3 "$ROOT/deluser.log")"
-cat >"$ROOT/import.json" <<JSON
-{
-  "ifResourceExists": "OVERWRITE",
-  "users": [
-    {
-      "username": "alice",
-      "enabled": true,
-      "email": "alice@e0.test",
-      "emailVerified": true,
-      "firstName": "Alice",
-      "lastName": "E0",
-      "requiredActions": [],
-      "credentials": [
-        {"type": "password", "value": "${USER_PW}", "temporary": false},
-        {"type": "otp", "secretData": "{\"value\":\"${TOTP_SECRET}\",\"device\":\"e0\"}", "credentialData": "{\"subType\":\"totp\",\"digits\":6,\"period\":30,\"algorithm\":\"HmacSHA1\"}"}
-      ]
-    }
-  ]
-}
-JSON
-R="$(python3 "$ROOT/oidc.py" master "$BASE" admin "$ADMIN_PW")"
-[ "$(printf '%s' "$R" | jq -r '.status')" = "200" ] || fail "cannot obtain an admin token to seed the second factor: $(printf '%s' "$R" | jq -c '.body')"
-IMPORT_TOKEN="$(printf '%s' "$R" | jq -r '.body.access_token')"
-R="$(python3 "$ROOT/oidc.py" adminpost "$BASE" "$IMPORT_TOKEN" /admin/realms/org-a/partialImport "$ROOT/import.json")"
-STATUS="$(printf '%s' "$R" | jq -r '.status')"
-case "$STATUS" in
-  200|201|204) ;;
-  *) fail "cannot seed the TOTP credential through a realm import: $(printf '%s' "$R" | jq -c '.body')" ;;
-esac
-USER_ID="$(kc get users -r org-a -q username=alice --fields id --format csv --noquotes 2>/dev/null | tr -d '\r' | head -n 1)"
-[ -n "$USER_ID" ] || fail "the imported test user is missing from the realm"
-ok "TOTP credential seeded through a realm-configuration import (status ${STATUS})"
+R="$(login_password org-b bob)"
+if [ "$(printf '%s' "$R" | jq -r '.status')" = "200" ]; then
+  fail "a user with a TOTP credential obtained a token without the second factor"
+fi
+ok "a user with a TOTP credential cannot log in with the password only"
 
-TOTP="$(python3 "$ROOT/oidc.py" totp "$TOTP_SECRET")"
-R="$(python3 "$ROOT/oidc.py" token "$BASE" org-a e0-app "$CLIENT_SECRET" alice "$USER_PW" "$TOTP")"
+step "MFA login with a valid TOTP succeeds"
+R="$(login_totp org-b bob)"
 STATUS="$(printf '%s' "$R" | jq -r '.status')"
 TOKEN="$(printf '%s' "$R" | jq -r '.body.access_token // empty')"
 [ "$STATUS" = "200" ] && [ -n "$TOKEN" ] || fail "MFA login with a valid TOTP failed: $(printf '%s' "$R" | jq -c '.body')"
 CLAIMS="$(python3 "$ROOT/oidc.py" claims "$TOKEN")"
-[ "$(printf '%s' "$CLAIMS" | jq -r '.iss')" = "${BASE}/realms/org-a" ] || fail "access token issuer is not the org-a realm"
+[ "$(printf '%s' "$CLAIMS" | jq -r '.iss')" = "${BASE}/realms/org-b" ] || fail "access token issuer is not the org-b realm"
 [ "$(printf '%s' "$CLAIMS" | jq -r '.azp // .client_id // empty')" = "e0-app" ] || fail "access token was not issued to e0-app"
-[ "$(printf '%s' "$CLAIMS" | jq -r '.preferred_username')" = "alice" ] || fail "access token subject is not alice"
-ok "MFA login with a valid TOTP succeeds and the token is bound to org-a/e0-app/alice"
+[ "$(printf '%s' "$CLAIMS" | jq -r '.preferred_username')" = "bob" ] || fail "access token subject is not bob"
+ok "MFA login with a valid TOTP succeeds and the token is bound to org-b/e0-app/bob"
 
 WRONG_TOTP="$(python3 "$ROOT/oidc.py" totp "$TOTP_SECRET" 7)"
-[ "$WRONG_TOTP" != "$TOTP" ] || WRONG_TOTP="000000"
-R="$(python3 "$ROOT/oidc.py" token "$BASE" org-a e0-app "$CLIENT_SECRET" alice "$USER_PW" "$WRONG_TOTP")"
+R="$(login_password org-b bob "$WRONG_TOTP")"
 if [ "$(printf '%s' "$R" | jq -r '.status')" = "200" ]; then
   fail "login with an invalid TOTP succeeded"
 fi
@@ -314,11 +316,16 @@ fi
 ok "login with an invalid TOTP is refused"
 
 step "realm-per-organization isolation"
-R="$(python3 "$ROOT/oidc.py" token "$BASE" org-b e0-app "$CLIENT_SECRET" alice "$USER_PW" "$TOTP")"
+R="$(login_totp org-b alice)"
 if [ "$(printf '%s' "$R" | jq -r '.status')" = "200" ]; then
   fail "an org-a user obtained a token in the org-b realm (realm isolation broken)"
 fi
 ok "credentials of org-a do not work in the org-b realm (status $(printf '%s' "$R" | jq -r '.status'))"
+R="$(login_totp org-a bob)"
+if [ "$(printf '%s' "$R" | jq -r '.status')" = "200" ]; then
+  fail "an org-b user obtained a token in the org-a realm (realm isolation broken)"
+fi
+ok "credentials of org-b do not work in the org-a realm (status $(printf '%s' "$R" | jq -r '.status'))"
 
 step "break-glass administration"
 R="$(python3 "$ROOT/oidc.py" master "$BASE" admin "$ADMIN_PW")"
@@ -348,20 +355,18 @@ container_file /tmp/idp.json <<JSON
   }
 }
 JSON
-kc create identity-provider/instances -r org-a -f /tmp/idp.json >"$ROOT/idp.log" 2>&1 \
+kc create identity-provider/instances -r org-b -f /tmp/idp.json >"$ROOT/idp.log" 2>&1 \
   || fail "cannot add an external identity provider to the realm: $(tail -n 3 "$ROOT/idp.log")"
-kc get identity-provider/instances -r org-a --fields alias --format csv --noquotes 2>/dev/null | tr -d '\r' | grep -qx corp-oidc \
+kc get identity-provider/instances -r org-b --fields alias --format csv --noquotes 2>/dev/null | tr -d '\r' | grep -qx corp-oidc \
   || fail "the added identity provider is not listed in the realm"
-TOTP="$(python3 "$ROOT/oidc.py" totp "$TOTP_SECRET")"
-R="$(python3 "$ROOT/oidc.py" token "$BASE" org-a e0-app "$CLIENT_SECRET" alice "$USER_PW" "$TOTP")"
+R="$(login_totp org-b bob)"
 [ "$(printf '%s' "$R" | jq -r '.status')" = "200" ] || fail "local login stopped working after adding an external identity provider"
-kc delete identity-provider/instances/corp-oidc -r org-a >"$ROOT/idp2.log" 2>&1 \
+kc delete identity-provider/instances/corp-oidc -r org-b >"$ROOT/idp2.log" 2>&1 \
   || fail "cannot remove the external identity provider: $(tail -n 3 "$ROOT/idp2.log")"
-if kc get identity-provider/instances/corp-oidc -r org-a >/dev/null 2>&1; then
+if kc get identity-provider/instances/corp-oidc -r org-b >/dev/null 2>&1; then
   fail "the identity provider was not removed"
 fi
-TOTP="$(python3 "$ROOT/oidc.py" totp "$TOTP_SECRET")"
-R="$(python3 "$ROOT/oidc.py" token "$BASE" org-a e0-app "$CLIENT_SECRET" alice "$USER_PW" "$TOTP")"
+R="$(login_totp org-b bob)"
 [ "$(printf '%s' "$R" | jq -r '.status')" = "200" ] || fail "local login stopped working after removing the external identity provider"
 ok "an external IdP can be added and removed as realm configuration without rebuilding the realm or breaking local login"
 

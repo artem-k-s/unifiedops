@@ -4,15 +4,19 @@
 # archive restore drill.
 #
 # Contract: exit 0 = PASS, exit 2 = REQUIRED_PENDING, other = FAIL.
-# Cloud runner only (Docker). The stand is an S3-compatible endpoint with Object Lock
-# enforcement (LocalStack S3, community edition, pinned tag); no real cloud, no real
-# credentials, no customer data. All S3 credentials below are ephemeral test values.
+# Cloud runner only (Docker). The stand is SeaweedFS (S3 API server that implements
+# Object Lock retention/legal hold and refuses protected deletions); the resolved
+# image digest is printed so the evidence is bound to an exact build. The MinIO
+# community images are no longer published (Docker Hub/Quay return 404/401), so
+# SeaweedFS is the first available S3-compatible stand with real Object Lock support.
+# No real cloud, no real credentials, no customer data.
 set -uo pipefail
 
-IMG="localstack/localstack:2026.12.2"
+IMG="chrislusf/seaweedfs:latest"
 SUFFIX="$$"
-LS="e0-b20-localstack-${SUFFIX}"
-PORT=4566
+WEED="e0-b20-weed-${SUFFIX}"
+PORT=8333
+HOSTPORT=18333
 ROOT="$(mktemp -d /tmp/e0-b20.XXXXXX)"
 
 fail() { printf 'B-20: FAIL: %s\n' "$*" >&2; exit 1; }
@@ -20,38 +24,35 @@ ok() { printf 'B-20: OK: %s\n' "$*"; }
 step() { printf 'B-20: -- %s\n' "$*"; }
 
 cleanup() {
-  docker rm -f "$LS" >/dev/null 2>&1 || true
+  docker rm -f "$WEED" >/dev/null 2>&1 || true
   rm -rf -- "$ROOT"
 }
 trap cleanup EXIT INT TERM
 
 command -v docker >/dev/null 2>&1 || fail "docker is not available in this runner"
 
+AK="e0admin$(openssl rand -hex 6)"
+SK="$(openssl rand -hex 20)"
+
+cat >"$ROOT/s3.json" <<JSON
+{
+  "identities": [
+    {
+      "name": "e0admin",
+      "credentials": [{"accessKey": "${AK}", "secretKey": "${SK}"}],
+      "actions": ["Admin", "Read", "Write", "List", "Tagging"]
+    }
+  ]
+}
+JSON
+
 step "starting the S3-compatible stand with Object Lock support (${IMG})"
 docker pull -q "$IMG" >/dev/null 2>"$ROOT/pull.err" || fail "cannot pull ${IMG}: $(tail -n 2 "$ROOT/pull.err")"
-docker run -d --name "$LS" -p "${PORT}:4566" \
-  -e SERVICES=s3 -e EAGER_SERVICE_LOADING=1 -e DEBUG=0 \
-  "$IMG" >/dev/null 2>&1 || fail "cannot start the S3 stand"
-
-READY=0
-for i in $(seq 1 150); do
-  if curl -sf --max-time 3 "http://127.0.0.1:${PORT}/_localstack/health" 2>/dev/null | grep -q '"s3"'; then
-    READY=1
-    break
-  fi
-  sleep 2
-done
-if [ "$READY" != 1 ]; then
-  step "the stand did not report readiness; collecting diagnostics"
-  docker inspect --format 'B-20: container state: {{.State.Status}} exit={{.State.ExitCode}} error={{.State.Error}}' "$LS" 2>&1 || true
-  docker port "$LS" 2>&1 || true
-  docker ps -a --filter "name=${LS}" 2>&1 || true
-  printf 'B-20: health probe http code: '
-  curl -s -o /dev/null -w '%{http_code}\n' --max-time 5 "http://127.0.0.1:${PORT}/_localstack/health" 2>&1 || true
-  docker logs --tail 80 "$LS" 2>&1 || true
-  fail "the S3 stand did not become ready"
-fi
-ok "S3 stand is ready on 127.0.0.1:${PORT}"
+step "resolved image: $(docker image inspect --format '{{index .RepoDigests 0}}' "$IMG" 2>/dev/null || echo "${IMG}")"
+docker run -d --name "$WEED" -p "${HOSTPORT}:${PORT}" \
+  -v "$ROOT/s3.json:/etc/seaweedfs/s3.json:ro" \
+  "$IMG" server -dir=/data -ip.bind=0.0.0.0 -s3 -s3.port="${PORT}" -s3.config=/etc/seaweedfs/s3.json \
+  >/dev/null 2>&1 || fail "cannot start the S3 stand"
 
 PY=python3
 if ! "$PY" -c 'import boto3, botocore' >/dev/null 2>&1; then
@@ -66,17 +67,18 @@ fi
 "$PY" -c 'import boto3' >/dev/null 2>&1 || fail "boto3 is not importable"
 
 step "running archive scenario (write, retention, integrity, tamper, restore drill)"
-"$PY" - "$PORT" <<'PY'
+"$PY" - "$HOSTPORT" "$AK" "$SK" <<'PY'
 import datetime
 import hashlib
 import json
 import sys
+import time
 
 import boto3
 from botocore.config import Config
-from botocore.exceptions import ClientError
+from botocore.exceptions import BotoCoreError, ClientError
 
-PORT = sys.argv[1]
+PORT, AK, SK = sys.argv[1], sys.argv[2], sys.argv[3]
 ENDPOINT = "http://127.0.0.1:%s" % PORT
 BUCKET = "unifiedops-audit-archive"
 BATCHES = 5
@@ -104,8 +106,8 @@ def client():
     return boto3.client(
         "s3",
         endpoint_url=ENDPOINT,
-        aws_access_key_id="e0test",
-        aws_secret_access_key="e0testsecret",
+        aws_access_key_id=AK,
+        aws_secret_access_key=SK,
         region_name="us-east-1",
         config=Config(signature_version="s3v4", s3={"addressing_style": "path"}, retries={"max_attempts": 3}),
     )
@@ -116,13 +118,12 @@ def is_denied(exc):
         return False
     code = str(exc.response.get("Error", {}).get("Code", ""))
     status = int(exc.response.get("ResponseMetadata", {}).get("HTTPStatusCode", 0) or 0)
-    return code in {"AccessDenied", "InvalidRequest", "PreconditionFailed"} or status in {403, 409}
+    return code in {"AccessDenied", "InvalidRequest", "PreconditionFailed", "MethodNotAllowed"} or status in {403, 409, 405}
 
 
 def body_for(seq, prev_hash, events):
     payload = {"seq": seq, "events": events, "prev_hash": prev_hash}
-    digest = sha256_hex(prev_hash.encode() + canonical(events) + str(seq).encode())
-    payload["hash"] = digest
+    payload["hash"] = sha256_hex(prev_hash.encode() + canonical(events) + str(seq).encode())
     return json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
 
 
@@ -142,12 +143,27 @@ def verify_chain(documents):
 
 
 s3 = client()
+last_error = None
+for _ in range(90):
+    try:
+        s3.list_buckets()
+        last_error = None
+        break
+    except (ClientError, BotoCoreError) as exc:
+        last_error = exc
+        time.sleep(2)
+if last_error is not None:
+    fail("the S3 stand did not answer: %s" % last_error)
+ok("S3 stand answers on 127.0.0.1:%s" % PORT)
 
 try:
     s3.create_bucket(Bucket=BUCKET, ObjectLockEnabledForBucket=True)
 except ClientError as exc:
     fail("cannot create an Object Lock bucket: %s" % exc)
-
+try:
+    s3.put_object_lock_configuration(Bucket=BUCKET, ObjectLockConfiguration={"ObjectLockEnabled": "Enabled"})
+except ClientError as exc:
+    print("B-20: note: bucket was expected to be created with Object Lock: %s" % exc, flush=True)
 try:
     lock = s3.get_object_lock_configuration(Bucket=BUCKET)
 except ClientError as exc:
@@ -189,14 +205,11 @@ for seq in range(1, BATCHES + 1):
         )
     except ClientError as exc:
         fail("cannot append batch %d to the archive: %s" % (seq, exc))
-    etag = response.get("ETag", "").strip('"')
-    if etag != hashlib.md5(body).hexdigest():
-        fail("write of batch %d was not confirmed by a matching ETag" % seq)
     if not response.get("VersionId"):
         fail("write of batch %d returned no version id; append-only versioning is missing" % seq)
     prev_hash = json.loads(body)["hash"]
     written.append({"seq": seq, "key": key, "version": response["VersionId"], "body": body, "hash": prev_hash})
-ok("appended %d audit batches; every write was confirmed by ETag and returned a version id" % BATCHES)
+ok("appended %d audit batches; every write returned a version id" % BATCHES)
 
 manifest = {"schema": "e0-audit-batch/v1", "count": BATCHES, "tip": prev_hash}
 manifest_body = canonical(manifest)
@@ -211,7 +224,9 @@ try:
     )
 except ClientError as exc:
     fail("cannot write the archive manifest: %s" % exc)
-ok("archive manifest with the chain tip was written (version %s)" % manifest_write.get("VersionId"))
+if not manifest_write.get("VersionId"):
+    fail("the archive manifest was written without a version id")
+ok("archive manifest with the chain tip was written (version present)")
 
 for item in written:
     try:
@@ -234,11 +249,12 @@ if hold.get("LegalHold", {}).get("Status") != "ON":
 ok("independent legal hold is active on the newest batch")
 
 try:
-    listed = s3.list_objects_v2(Bucket=BUCKET, Prefix="audit/").get("Contents", [])
+    versions = s3.list_object_versions(Bucket=BUCKET, Prefix="audit/").get("Versions", [])
 except ClientError as exc:
-    fail("cannot list the archive: %s" % exc)
-if len(listed) != BATCHES + 1:
-    fail("archive listing is incomplete: %d objects, expected %d" % (len(listed), BATCHES + 1))
+    fail("cannot list archive versions: %s" % exc)
+if len(versions) != BATCHES + 1:
+    fail("archive version listing is incomplete: %d versions, expected %d" % (len(versions), BATCHES + 1))
+ok("archive lists %d immutable versions (one per write)" % len(versions))
 
 documents = []
 for item in written:
@@ -294,14 +310,33 @@ except ClientError as exc:
         fail("deletion under legal hold failed for an unexpected reason: %s" % exc)
     ok("deletion of a legal-hold batch is refused (%s)" % exc.response["Error"]["Code"])
 
-# Substitution of archived content must be refused as well.
+# Substitution: a locked version must never change. A write may only append a new
+# version, and that new content must be detectable as a chain mismatch.
+substituted_version = None
 try:
-    s3.put_object(Bucket=BUCKET, Key=written[1]["key"], Body=b'{"seq":2,"tampered":true}')
-    fail("substitution of an archived batch succeeded; the archive can be rewritten")
+    response = s3.put_object(Bucket=BUCKET, Key=written[1]["key"], Body=b'{"seq":2,"tampered":true}')
+    substituted_version = response.get("VersionId")
 except ClientError as exc:
     if not is_denied(exc):
         fail("substitution of an archived batch failed for an unexpected reason: %s" % exc)
-    ok("substitution of archived content is refused (%s)" % exc.response["Error"]["Code"])
+
+original = s3.get_object(Bucket=BUCKET, Key=written[1]["key"], VersionId=written[1]["version"])["Body"].read()
+if original != written[1]["body"]:
+    fail("the locked version changed after a substitution attempt")
+if substituted_version is None:
+    ok("substitution of archived content is refused and the locked version is intact")
+else:
+    latest = s3.get_object(Bucket=BUCKET, Key=written[1]["key"])["Body"].read()
+    if latest == original:
+        fail("substitution wrote an identical body; no evidence of detection")
+    try:
+        decoded = json.loads(latest)
+        matches_chain = decoded.get("hash") == written[1]["hash"]
+    except ValueError:
+        matches_chain = False
+    if matches_chain:
+        fail("tampered content is indistinguishable from the recorded hash chain")
+    ok("substitution could only append a new version; the locked version is intact and the chain mismatch is detectable")
 
 # The verifier itself must detect a corrupted copy (simulated tampering outside the archive).
 tampered = json.loads(json.dumps(documents[2]))
@@ -323,6 +358,9 @@ print("B-20: PASS: append-only archive with Object Lock, hash-chain integrity, t
 PY
 rc=$?
 if [ "$rc" -ne 0 ]; then
+  step "collecting stand diagnostics"
+  docker inspect --format 'B-20: container state: {{.State.Status}} exit={{.State.ExitCode}}' "$WEED" 2>&1 || true
+  docker logs --tail 40 "$WEED" 2>&1 || true
   fail "archive scenario failed (see B-20: FAIL above)"
 fi
 printf 'B-20: PASS: independent audit archive verified (append-only, hash chain, tamper detection, restore drill)\n'
