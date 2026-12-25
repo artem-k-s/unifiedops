@@ -1,12 +1,9 @@
 {
-    "id":  "B-17",
-    "stream":  "B",
-    "title":  "ИИ read-only: источники, RBAC, утечки, бюджет",
-    "runner_minutes_limit":  15,
-    "depends_on":  [
-
-                   ],
-    "pass_criteria":  "По критериям docs/E0_PLAN.md для этой проверки",
-    "implementation_status":  "pending_no_ai_integration",
-    "blocked_reason":  "Нет AI-интеграции (шлюз LiteLLM, LLM-клиент, цитаты источников, лимит бюджета, аудит вызовов); в репозитории только намерение в документации."
+    "id": "B-17",
+    "stream": "B",
+    "title": "ИИ read-only: источники, RBAC, утечки, бюджет",
+    "runner_minutes_limit": 15,
+    "depends_on": [],
+    "pass_criteria": "По критериям docs/E0_PLAN.md для этой проверки",
+    "implementation_status": "implemented"
 }

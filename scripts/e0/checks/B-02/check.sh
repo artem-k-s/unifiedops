@@ -1,65 +1,201 @@
 #!/usr/bin/env bash
-# B-02 SDK generation from OpenAPI and the contract operation set.
+# B-02 SDK generation from a real OpenAPI document.
 #
-# Hypothesis (docs/E0_PLAN.md): for products with OpenAPI a client is generated and
-# covers the contract operation set; generated code replaces hand-written code and
-# errors are typed. This audit looks for the executables of that hypothesis in the
-# repository: a machine-readable OpenAPI document, a generator configuration, the
-# generated client and contract tests. It does not imitate the product.
+# Hypothesis (docs/E0_PLAN.md): for a product with OpenAPI, a client is generated from
+# the published specification, covers the contract operation set, replaces hand-written
+# code and produces typed errors. This check takes the OpenAPI 3 document that NetBox
+# serves at /api/schema/, generates a Go client with oapi-codegen in an autonomous Go
+# module (scripts/e0/checks/B-02/gomod) and performs real read operations against the
+# running NetBox container through that generated client.
 set -uo pipefail
 
 ID="B-02"
+PG="e0-b02-pg"
+RD="e0-b02-redis"
+NB="e0-b02-netbox"
+BASE="http://127.0.0.1:8000"
+DB_PASS="e0b02-db-pass"
+ADMIN_PASS="e0b02-admin-pass"
+SECRET="0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+PEPPER="0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+WORK="/tmp/e0b02"
+SCHEMA="$WORK/netbox-openapi.yaml"
 mkdir -p e0-evidence
 REPORT="e0-evidence/${ID}-report.md"
 : > "$REPORT"
+
+say() { printf '[%s] %s\n' "$(date -u +%H:%M:%S)" "$*"; }
 rep() { printf '%s\n' "$*" | tee -a "$REPORT"; }
+fail() { rep "FAIL: $*"; exit 1; }
 
-rep "# B-02 - SDK generation from OpenAPI: prerequisite audit"
-rep "checked_at: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
-rep "commit: $(git rev-parse HEAD)"
+cleanup() {
+  docker rm -f "$NB" "$PG" "$RD" >/dev/null 2>&1 || true
+  rm -rf "$WORK"
+}
+trap cleanup EXIT
 
-specs=$(git grep -lE '^[[:space:]]*(openapi|swagger)[[:space:]]*:' -- '*.yaml' '*.yml' '*.json' 2>/dev/null || true)
-generators=$(git grep -lE 'oapi-codegen|openapi-generator|swagger-codegen|openapitools' -- '*.yml' '*.yaml' '*.json' 'Makefile' '*.mk' '*.sh' 'go.mod' ':(exclude)scripts/e0' 2>/dev/null || true)
-generated=$(git ls-files | grep -Ei '(^|/)(sdk|generated|gen)/.*\.(go|ts|js|py)$' || true)
-contracts=$(git grep -lE 'CreateTicket|LinkObject|provider_contract|contract test|conformance' -- '*_test.go' 2>/dev/null || true)
+pull() {
+  local img="$1"
+  for _ in 1 2 3; do
+    docker pull "$img" >/dev/null 2>&1 && return 0
+    sleep 5
+  done
+  return 1
+}
 
-spec_count=$(printf '%s' "$specs" | grep -c . || true)
-gen_count=$(printf '%s' "$generators" | grep -c . || true)
-generated_count=$(printf '%s' "$generated" | grep -c . || true)
-contract_count=$(printf '%s' "$contracts" | grep -c . || true)
+say "B-02: pulling images (netbox v4.7.8, postgres:16-alpine, redis:7-alpine)"
+pull "netboxcommunity/netbox:v4.7.8" & p1=$!
+pull "postgres:16-alpine" & p2=$!
+pull "redis:7-alpine" & p3=$!
+wait "$p1" || fail "cannot pull netboxcommunity/netbox:v4.7.8"
+wait "$p2" || fail "cannot pull postgres:16-alpine"
+wait "$p3" || fail "cannot pull redis:7-alpine"
 
-rep ""
-rep "## Evidence"
-rep "OpenAPI/Swagger documents: ${spec_count}"
-[ -n "$specs" ] && printf '%s\n' "$specs" | sed 's/^/  - /' | tee -a "$REPORT"
-rep "Generator configuration/references: ${gen_count}"
-[ -n "$generators" ] && printf '%s\n' "$generators" | sed 's/^/  - /' | tee -a "$REPORT"
-rep "Generated REST clients: ${generated_count}"
-[ -n "$generated" ] && printf '%s\n' "$generated" | sed 's/^/  - /' | tee -a "$REPORT"
-rep "Contract/conformance tests: ${contract_count}"
-[ -n "$contracts" ] && printf '%s\n' "$contracts" | sed 's/^/  - /' | tee -a "$REPORT"
+docker run -d --name "$PG" --network host \
+  -e POSTGRES_DB=netbox -e POSTGRES_USER=netbox -e POSTGRES_PASSWORD="$DB_PASS" \
+  postgres:16-alpine >/dev/null || fail "postgres did not start"
+say "waiting for PostgreSQL"
+pg_ready=0
+for _ in $(seq 1 60); do
+  if docker exec "$PG" pg_isready -U netbox -d netbox >/dev/null 2>&1; then pg_ready=1; break; fi
+  sleep 2
+done
+if [ "$pg_ready" != "1" ]; then
+  docker ps -a 2>&1 | tee -a "$REPORT"
+  docker logs --tail 40 "$PG" 2>&1 | tee -a "$REPORT"
+  fail "PostgreSQL did not become ready"
+fi
+docker run -d --name "$RD" --network host redis:7-alpine >/dev/null || fail "redis did not start"
+docker run -d --name "$NB" --network host \
+  -e DB_HOST=127.0.0.1 -e DB_NAME=netbox -e DB_USER=netbox -e DB_PASSWORD="$DB_PASS" \
+  -e REDIS_HOST=127.0.0.1 -e REDIS_PORT=6379 -e REDIS_DATABASE=0 \
+  -e REDIS_CACHE_HOST=127.0.0.1 -e REDIS_CACHE_PORT=6379 -e REDIS_CACHE_DATABASE=1 \
+  -e MAX_DB_WAIT_TIME=420 -e REDIS_WAIT_TIMEOUT=120 \
+  -e SECRET_KEY="$SECRET" -e API_TOKEN_PEPPER_1="$PEPPER" \
+  -e ALLOWED_HOSTS='*' -e SKIP_SUPERUSER=true \
+  netboxcommunity/netbox:v4.7.8 >/dev/null || fail "netbox did not start"
 
-rep ""
-rep "Existing contract assets: docs/api/control-plane-rest-api.md (prose), control-plane-go/api/proto/agent.proto + generate-proto.sh"
-rep "(protobuf/gRPC code generation only; it does not generate a REST client from an OpenAPI document)."
-
-if [ "$spec_count" -eq 0 ]; then
-  rep ""
-  rep "REQUIRED_PENDING B-02: the hypothesis cannot be executed because the repository has no machine-readable"
-  rep "OpenAPI document: the REST API is described only in prose (docs/api/control-plane-rest-api.md), there is no"
-  rep "OpenAPI generator configuration, no generated REST client and no contract test for the REST operation set."
-  rep "The existing protobuf generator (generate-proto.sh) does not satisfy B-02. Unblock: add the OpenAPI document,"
-  rep "wire a generator, commit the generated client and the contract test."
-  exit 2
+say "waiting for the NetBox REST API (up to 420 s)"
+ready=0
+for _ in $(seq 1 140); do
+  code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "${BASE}/api/" || true)
+  case "$code" in
+    200|301|302|403) ready=1; break ;;
+  esac
+  sleep 3
+done
+if [ "$ready" != "1" ]; then
+  docker ps -a 2>&1 | tee -a "$REPORT"
+  docker logs --tail 60 "$NB" 2>&1 | tee -a "$REPORT"
+  fail "NetBox API did not become ready within 420 s"
 fi
 
-if [ "$gen_count" -eq 0 ] || [ "$generated_count" -eq 0 ] || [ "$contract_count" -eq 0 ]; then
-  rep ""
-  rep "REQUIRED_PENDING B-02: an OpenAPI document exists but the generator, generated client or contract test is missing."
-  exit 2
+say "provisioning an admin account and an API token"
+mk_admin() {
+  docker exec -e DJANGO_SUPERUSER_PASSWORD="$ADMIN_PASS" "$NB" \
+    python /opt/netbox/netbox/manage.py createsuperuser --noinput \
+    --username admin --email admin@example.com >/dev/null 2>&1 && return 0
+  docker exec -e DJANGO_SUPERUSER_PASSWORD="$ADMIN_PASS" "$NB" \
+    python3 /opt/netbox/netbox/manage.py createsuperuser --noinput \
+    --username admin --email admin@example.com >/dev/null 2>&1 && return 0
+  return 1
+}
+mk_admin || say "admin already exists"
+TOKEN=""
+toks=""
+for _ in 1 2 3 4 5; do
+  toks=$(curl -sS --max-time 20 -X POST "${BASE}/api/users/tokens/provision/" \
+    -H 'Content-Type: application/json' \
+    -d "{\"username\":\"admin\",\"password\":\"${ADMIN_PASS}\"}" || true)
+  TOKEN=$(printf '%s' "$toks" | jq -r '.key // empty' 2>/dev/null || true)
+  [ -n "$TOKEN" ] && break
+  sleep 3
+done
+[ -n "$TOKEN" ] || fail "cannot provision an API token: ${toks:-no response}"
+AUTH="Token ${TOKEN}"
+code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 -H "Authorization: $AUTH" "${BASE}/api/dcim/devices/")
+if [ "$code" != "200" ]; then
+  AUTH="Bearer ${TOKEN}"
+  code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 -H "Authorization: $AUTH" "${BASE}/api/dcim/devices/")
 fi
+[ "$code" = "200" ] || fail "token authentication failed (HTTP $code)"
 
-rep ""
-rep "REQUIRED_PENDING B-02: prerequisites are present, but running the generator and the contract test is not wired"
-rep "into this check yet (the harness runs on the check repository, not on the product pipeline)."
-exit 2
+post() {
+  local path="$1" body="$2" resp
+  resp=$(curl -sS --max-time 20 -w $'\n%{http_code}' -X POST "${BASE}${path}" \
+    -H "Authorization: $AUTH" -H 'Content-Type: application/json' -d "$body")
+  CODE="${resp##*$'\n'}"
+  BODY="${resp%$'\n'*}"
+}
+
+say "creating fixtures so that the contract probe reads real objects"
+post /api/dcim/manufacturers/ '{"name":"E0 Vendor","slug":"e0-vendor"}'
+[ "$CODE" = "201" ] || fail "manufacturer create: HTTP $CODE $BODY"
+MAN=$(printf '%s' "$BODY" | jq -r '.id')
+post /api/dcim/device-types/ "{\"manufacturer\":${MAN},\"model\":\"E0 Model\",\"slug\":\"e0-model\"}"
+[ "$CODE" = "201" ] || fail "device-type create: HTTP $CODE $BODY"
+DT=$(printf '%s' "$BODY" | jq -r '.id')
+post /api/dcim/device-roles/ '{"name":"E0 Role","slug":"e0-role"}'
+[ "$CODE" = "201" ] || fail "device-role create: HTTP $CODE $BODY"
+ROLE=$(printf '%s' "$BODY" | jq -r '.id')
+post /api/dcim/sites/ '{"name":"E0 Site","slug":"e0-site"}'
+[ "$CODE" = "201" ] || fail "site create: HTTP $CODE $BODY"
+SITE=$(printf '%s' "$BODY" | jq -r '.id')
+post /api/dcim/devices/ "{\"device_type\":${DT},\"role\":${ROLE},\"site\":${SITE},\"name\":\"e0-device-1\",\"status\":\"active\"}"
+[ "$CODE" = "201" ] || fail "device create: HTTP $CODE $BODY"
+post /api/ipam/vlans/ "{\"vid\":110,\"name\":\"e0-vlan-110\",\"site\":${SITE},\"status\":\"active\"}"
+[ "$CODE" = "201" ] || fail "vlan create: HTTP $CODE $BODY"
+post /api/ipam/prefixes/ '{"prefix":"10.86.0.0/24","status":"active","description":"E0 B-02"}'
+[ "$CODE" = "201" ] || fail "prefix create: HTTP $CODE $BODY"
+rep "fixtures created through REST (site/device/vlan/prefix)"
+
+say "downloading the machine-readable OpenAPI document"
+mkdir -p "$WORK"
+curl -sS --max-time 60 -H "Authorization: $AUTH" -H 'Accept: application/yaml' \
+  "${BASE}/api/schema/" -o "$SCHEMA" || fail "cannot download /api/schema/"
+[ -s "$SCHEMA" ] || fail "OpenAPI document is empty"
+schema_size=$(wc -c < "$SCHEMA")
+if ! grep -qE '^[[:space:]]*"?openapi"?[[:space:]]*:' "$SCHEMA"; then
+  say "the first schema response did not look like OpenAPI; retrying with ?format=openapi"
+  curl -sS --max-time 60 -H "Authorization: $AUTH" \
+    "${BASE}/api/schema/?format=openapi" -o "$SCHEMA" || fail "cannot download /api/schema/?format=openapi"
+  [ -s "$SCHEMA" ] || fail "OpenAPI document is empty (format=openapi)"
+  schema_size=$(wc -c < "$SCHEMA")
+fi
+grep -qE '^[[:space:]]*"?openapi"?[[:space:]]*:' "$SCHEMA" || fail "the downloaded document is not an OpenAPI document"
+head -c 200 "$SCHEMA" | tr -d '\r' | head -5 | tee -a "$REPORT"
+schema_version=$(grep -m1 -E '^[[:space:]]*"?openapi"?[[:space:]]*:' "$SCHEMA" | sed -e 's/^[[:space:]]*//' -e 's/^"//' -e 's/".*$//' -e 's/^openapi:[[:space:]]*//' | tr -d '\r')
+path_count=$(grep -cE '^  /api/' "$SCHEMA" || true)
+if [ "${path_count:-0}" -lt 10 ]; then
+  path_count=$(grep -oE '"/api/[^"]+"' "$SCHEMA" | sort -u | wc -l | tr -d ' ')
+fi
+rep "OpenAPI document: ${schema_size} bytes, openapi=${schema_version:-unknown}, API paths=${path_count}"
+[ "${path_count:-0}" -ge 10 ] || fail "OpenAPI document has only ${path_count} API paths"
+
+say "generating a Go client with oapi-codegen (autonomous module in the check directory)"
+command -v go >/dev/null 2>&1 || fail "Go toolchain is not available on the runner"
+rep "go version: $(go version)"
+export GOBIN="$WORK/bin"
+mkdir -p "$WORK/bin" "$WORK/gomod/generated"
+cp -a scripts/e0/checks/B-02/gomod/. "$WORK/gomod/"
+export GOFLAGS="-mod=mod"
+go install github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.4.1 >/dev/null 2>&1 \
+  || fail "cannot install oapi-codegen v2.4.1"
+oapi_version=$("$WORK/bin/oapi-codegen" --version | head -1)
+rep "generator: ${oapi_version}"
+"$WORK/bin/oapi-codegen" -generate types,client -package generated \
+  -o "$WORK/gomod/generated/client.gen.go" "$SCHEMA" || fail "oapi-codegen failed on the NetBox OpenAPI document"
+generated_size=$(wc -c < "$WORK/gomod/generated/client.gen.go")
+generated_ops=$(grep -cE '^func \(c \*Client\) [A-Za-z0-9]+\(' "$WORK/gomod/generated/client.gen.go" || true)
+rep "generated client: ${generated_size} bytes, ${generated_ops} client operations, typed models included"
+[ "${generated_ops:-0}" -ge 50 ] || fail "generated client exposes only ${generated_ops} operations"
+
+say "compiling the generated client and running the contract probe"
+( cd "$WORK/gomod" && go build -o "$WORK/bin/b02probe" . ) || fail "the generated client does not compile"
+NETBOX_BASE="$BASE" NETBOX_TOKEN="$TOKEN" "$WORK/bin/b02probe" > "$WORK/probe.log" 2>&1
+probe_rc=$?
+cat "$WORK/probe.log" | tee -a "$REPORT"
+[ "$probe_rc" = "0" ] || fail "generated client contract probe failed (rc=${probe_rc})"
+
+rep "PASS B-02: OpenAPI document from NetBox (${schema_version:-unknown}, ${path_count} paths) -> oapi-codegen client (${generated_ops} operations) compiled in an autonomous Go module and executed 3 read operations against the NetBox container (devices, prefixes, VLANs) with typed list contract checks"
+exit 0

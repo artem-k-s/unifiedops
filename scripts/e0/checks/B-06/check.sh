@@ -68,14 +68,14 @@ docker run -d --name "$NB" --network host \
   -e DB_HOST=127.0.0.1 -e DB_NAME=netbox -e DB_USER=netbox -e DB_PASSWORD="$DB_PASS" \
   -e REDIS_HOST=127.0.0.1 -e REDIS_PORT=6379 -e REDIS_DATABASE=0 \
   -e REDIS_CACHE_HOST=127.0.0.1 -e REDIS_CACHE_PORT=6379 -e REDIS_CACHE_DATABASE=1 \
-  -e MAX_DB_WAIT_TIME=180 -e REDIS_WAIT_TIMEOUT=120 \
+  -e MAX_DB_WAIT_TIME=420 -e REDIS_WAIT_TIMEOUT=120 \
   -e SECRET_KEY="$SECRET" -e API_TOKEN_PEPPER_1="$PEPPER" \
   -e ALLOWED_HOSTS='*' -e SKIP_SUPERUSER=true \
   netboxcommunity/netbox:v4.7.8 >/dev/null || fail "netbox did not start"
 
-say "waiting for the NetBox REST API (up to 240 s)"
+say "waiting for the NetBox REST API (up to 420 s)"
 ready=0
-for _ in $(seq 1 80); do
+for _ in $(seq 1 140); do
   code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "${BASE}/api/" || true)
   case "$code" in
     200|301|302|403) ready=1; break ;;
@@ -86,7 +86,7 @@ if [ "$ready" != "1" ]; then
   docker ps -a 2>&1 | tee -a "$REPORT"
   docker logs --tail 60 "$PG" 2>&1 | tee -a "$REPORT"
   docker logs --tail 80 "$NB" 2>&1 | tee -a "$REPORT"
-  fail "NetBox API did not become ready within 240 s"
+  fail "NetBox API did not become ready within 420 s"
 fi
 
 say "provisioning an admin account and an API token"
