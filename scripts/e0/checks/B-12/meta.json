@@ -8,5 +8,7 @@
                        "B-01"
                    ],
     "pass_criteria":  "По критериям docs/E0_PLAN.md для этой проверки",
-    "implementation_status":  "stub"
+    "implementation_status":  "implemented",
+    "implementation_note":  "Builds the Go control plane, applies go-deployment/configs/init-db.sql and runs 12 tenant/organization/RBAC/session negative tests; zero successes, zero skips. Provider-level isolation pending (no adapters).",
+    "evidence_run":  "51794659150"
 }

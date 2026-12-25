@@ -7,5 +7,7 @@
 
                    ],
     "pass_criteria":  "По критериям docs/E0_PLAN.md для этой проверки",
-    "implementation_status":  "stub"
+    "implementation_status":  "implemented",
+    "implementation_note":  "SeaweedFS S3 stand (Object Lock, pinned digest in evidence) with boto3: append-only hash chain, GOVERNANCE retention + legal hold, integrity verification, refused deletion/substitution, tamper detection and archive restore drill. LocalStack and MinIO images were unusable (exit 55 / withdrawn).",
+    "evidence_run":  "51794659150"
 }
