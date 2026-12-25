@@ -21,6 +21,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"strings"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -100,6 +101,9 @@ func newClient(ctx context.Context, pool *pgxpool.Pool, schema string, queues ma
 	}
 	if rescueAfter > 0 {
 		config.RescueStuckJobsAfter = rescueAfter
+		// River requires RescueStuckJobsAfter > JobTimeout, and the default
+		// JobTimeout is one minute, so the crash worker uses a short one.
+		config.JobTimeout = rescueAfter / 2
 	}
 	client, err := river.NewClient(riverpgxv5.New(pool), config)
 	if err != nil {
@@ -577,10 +581,6 @@ func scenarioIsolation(ctx context.Context, dbURL string) {
 		fail("organization isolation: insert in org_b failed: %v", err)
 		return
 	}
-	if insertB.Job.ID == insertA.Job.ID {
-		fail("organization isolation: both organizations share job id %d", insertB.Job.ID)
-		return
-	}
 	countA, err := countJobs(ctx, poolA, "org_a", kindIsolation)
 	if err != nil {
 		fail("organization isolation: cannot count org_a rows: %v", err)
@@ -590,7 +590,27 @@ func scenarioIsolation(ctx context.Context, dbURL string) {
 		fail("organization isolation: org_a has %d jobs (expected only its own)", countA)
 		return
 	}
-	ok("organization isolation: schema-scoped clients see only their own jobs (org_a=%d, org_b=%d, distinct ids)", countA, countB)
+	// Each schema has its own river_job table and sequence, so the same numeric id
+	// can exist in both. The row resolved for that id must still be the caller's own.
+	rowFromA, err := clientA.client.JobGet(ctx, insertB.Job.ID)
+	if err != nil {
+		fail("organization isolation: org_a cannot read its own job %d: %v", insertB.Job.ID, err)
+		return
+	}
+	rowFromB, err := clientB.client.JobGet(ctx, insertA.Job.ID)
+	if err != nil {
+		fail("organization isolation: org_b cannot read its own job %d: %v", insertA.Job.ID, err)
+		return
+	}
+	if !strings.Contains(string(rowFromA.EncodedArgs), `"org-a"`) {
+		fail("organization isolation: org_a job %d resolves to foreign args %s", insertB.Job.ID, rowFromA.EncodedArgs)
+		return
+	}
+	if !strings.Contains(string(rowFromB.EncodedArgs), `"org-b"`) {
+		fail("organization isolation: org_b job %d resolves to foreign args %s", insertA.Job.ID, rowFromB.EncodedArgs)
+		return
+	}
+	ok("organization isolation: schema-scoped clients resolve only their own rows (same id %d -> org-a vs org-b args)", insertA.Job.ID)
 }
 
 func scenarioConcurrency(ctx context.Context, pool *pgxpool.Pool) {

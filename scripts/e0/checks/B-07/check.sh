@@ -195,8 +195,16 @@ def code_from_location(location):
 
 def browser_login(base, realm, client_id, client_secret, redirect_uri, username, password, flow, totp_secret, flag):
     steps = []
-    jar = http.cookiejar.CookieJar()
+    # Keycloak treats localhost as a secure context and therefore marks its auth
+    # cookies (AUTH_SESSION_ID, KC_RESTART) as Secure. The default cookie policy
+    # refuses to send Secure cookies over plain HTTP, so the login POST would be
+    # answered with "Restart login cookie not found". This policy makes the jar
+    # treat plain HTTP as a secure protocol for this ephemeral stand.
+    policy = http.cookiejar.DefaultCookiePolicy()
+    policy.secure_protocols = ("http", "https", "wss")
+    jar = http.cookiejar.CookieJar(policy)
     opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar), NoRedirect())
+    jar_names = lambda: sorted({cookie.name for cookie in jar})
     auth_url = base + "/realms/" + realm + "/protocol/openid-connect/auth?" + urllib.parse.urlencode(
         {
             "client_id": client_id,
@@ -209,7 +217,7 @@ def browser_login(base, realm, client_id, client_secret, redirect_uri, username,
     status, headers, body = fetch(opener, auth_url)
     steps.append("auth:%d" % status)
     if status != 200:
-        return {"ok": False, "stage": "auth", "error": "authorization endpoint returned %d" % status, "steps": steps}
+        return {"ok": False, "stage": "auth", "error": "authorization endpoint returned %d" % status, "steps": steps, "cookies": jar_names()}
 
     for _ in range(6):
         action, fields = pick_form(body)
@@ -220,6 +228,7 @@ def browser_login(base, realm, client_id, client_secret, redirect_uri, username,
                 "error": "no login/TOTP form on the page",
                 "steps": steps,
                 "page_error": error_text(body),
+                "cookies": jar_names(),
             }
         fields = dict(fields)
         if "username" in fields:
@@ -235,6 +244,7 @@ def browser_login(base, realm, client_id, client_secret, redirect_uri, username,
                     "stage": "configure-totp",
                     "error": "TOTP secret is not present on the configuration page",
                     "steps": steps,
+                    "cookies": jar_names(),
                 }
             fields["totp"] = totp_code(secret)
             fields["userLabel"] = "e0-harness"
@@ -251,14 +261,17 @@ def browser_login(base, realm, client_id, client_secret, redirect_uri, username,
                 "error": "unrecognized form fields",
                 "steps": steps,
                 "fields": sorted(fields),
+                "cookies": jar_names(),
             }
 
         status, headers, body = fetch(opener, html_lib.unescape(action), fields)
         steps.append("%s:%d" % (kind, status))
-        if 300 <= status < 400:
+        for _hop in range(4):
+            if not (300 <= status < 400):
+                break
             location = header(headers, "Location")
             if not location:
-                return {"ok": False, "stage": kind, "error": "redirect without Location", "steps": steps}
+                return {"ok": False, "stage": kind, "error": "redirect without Location", "steps": steps, "cookies": jar_names()}
             code = code_from_location(location)
             if code:
                 token_response = exchange_code(base, realm, client_id, client_secret, redirect_uri, code)
@@ -281,26 +294,20 @@ def browser_login(base, realm, client_id, client_secret, redirect_uri, username,
                 }
             status, headers, body = fetch(opener, urllib.parse.urljoin(base, location))
             steps.append("follow:%d" % status)
-            if 300 <= status < 400:
-                code = code_from_location(header(headers, "Location"))
-                if code:
-                    token_response = exchange_code(base, realm, client_id, client_secret, redirect_uri, code)
-                    token_body = token_response.get("body", {})
-                    if token_response.get("status") == 200 and token_body.get("access_token"):
-                        return {
-                            "ok": True,
-                            "token": token_body["access_token"],
-                            "claims": jwt_claims(token_body["access_token"]),
-                            "secret": totp_secret,
-                            "steps": steps,
-                            "flow": flow,
-                        }
-                return {"ok": False, "stage": kind, "error": "unexpected redirect after the form", "steps": steps}
-            continue
+        if kind == "otp" and flag == "wrong":
+            # Stop after the first rejected code so the stand records one failure,
+            # not a burst that could trip brute-force detection.
+            return {
+                "ok": False,
+                "stage": "otp",
+                "error": error_text(body) or "invalid TOTP code was rejected",
+                "steps": steps,
+                "cookies": jar_names(),
+            }
         message = error_text(body)
         if message and kind in ("login", "otp", "configure-totp"):
-            return {"ok": False, "stage": kind, "error": message, "steps": steps}
-    return {"ok": False, "stage": "loop", "error": "did not reach a token", "steps": steps}
+            return {"ok": False, "stage": kind, "error": message, "steps": steps, "cookies": jar_names()}
+    return {"ok": False, "stage": "loop", "error": "did not reach a token", "steps": steps, "cookies": jar_names()}
 
 
 mode = sys.argv[1]
@@ -356,11 +363,12 @@ browser() { # realm user flow [totp_secret] [flag]
   python3 "$ROOT/oidc.py" browser "$BASE" "$1" e0-app "$CLIENT_SECRET" "$BASE/callback" "$2" "$USER_PW" "$3" "${4:-}" "${5:-}"
 }
 browser_diag() {
-  printf 'B-07: -- flow stage=%s error=%s steps=%s page_error=%s\n' \
+  printf 'B-07: -- flow stage=%s error=%s steps=%s page_error=%s cookies=%s\n' \
     "$(printf '%s' "$1" | jq -r '.stage // "-"')" \
     "$(printf '%s' "$1" | jq -r '.error // "-"')" \
     "$(printf '%s' "$1" | jq -c '.steps // []')" \
-    "$(printf '%s' "$1" | jq -r '.page_error // "-"')"
+    "$(printf '%s' "$1" | jq -r '.page_error // "-"')" \
+    "$(printf '%s' "$1" | jq -c '.cookies // []')"
 }
 
 step "starting Keycloak (${IMG})"
