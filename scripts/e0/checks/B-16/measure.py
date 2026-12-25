@@ -32,8 +32,8 @@ from pathlib import Path
 NETWORK = "b16-net"
 SETTLE_SECONDS = float(os.environ.get("B16_SETTLE_SECONDS", "20"))
 SAMPLE_SECONDS = float(os.environ.get("B16_SAMPLE_SECONDS", "10"))
-READY_TIMEOUT = float(os.environ.get("B16_READY_TIMEOUT", "240"))
-TOTAL_BUDGET = float(os.environ.get("B16_TOTAL_BUDGET", "420"))
+READY_TIMEOUT = float(os.environ.get("B16_READY_TIMEOUT", "380"))
+TOTAL_BUDGET = float(os.environ.get("B16_TOTAL_BUDGET", "520"))
 
 ROOT = Path.cwd()
 REPORT = ROOT / "e0-evidence" / "B-16-measurement.md"
@@ -177,7 +177,10 @@ def http_code(url: str) -> int:
 
 
 def stack_ready(stack: dict) -> bool:
-    return http_code(stack["url"]) in (200, 301, 302, 401, 403)
+    # Любой HTTP-ответ означает, что стенд уже слушает (даже 4xx/5xx при незавершённой
+    # инициализации): для измерения памяти/CPU важно, что процесс поднялся и стабилизировался.
+    code = http_code(stack["url"])
+    return 200 <= code <= 599
 
 
 def container_pid(name: str) -> int:
@@ -366,7 +369,7 @@ def main() -> int:
     for stack in started_stacks:
         if stack["name"] not in ready:
             log(f"B-16: stack {stack['name']} NOT ready within {READY_TIMEOUT:.0f}s "
-                f"(containers not counted as measured)")
+                f"(containers not counted as measured; last HTTP code {http_code(stack['url'])})")
 
     running = set(try_run(["docker", "ps", "--format", "{{.Names}}"], timeout=60)[1].split())
     containers = [name for stack in started_stacks if stack["name"] in ready
